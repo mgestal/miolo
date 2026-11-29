@@ -197,8 +197,15 @@ class Provider:
     def on_error(self, mid, code, raw):
         pass
 
+    CTX_ERR = re.compile(r"reduce the length|context length|context window|maximum context|too many tokens|"
+                         r"prompt is too long|input is too long|exceeds the (model|maximum)", re.I)
+
     def error_message(self, raw, code):
-        return f"{self.name}: {parse_error(raw)[0] or raw[:300]}"
+        msg = parse_error(raw)[0] or raw[:300]
+        if self.CTX_ERR.search(msg or ""):
+            return (f"{self.name}: la conversación es demasiado larga para este modelo (no cabe en su contexto). "
+                    "Compacta la sesión (Más ▾ → Compactar), empieza una sesión nueva o elige un modelo con más contexto.")
+        return f"{self.name}: {msg}"
 
     def public(self):
         return {"id": self.id, "prefix": self.prefix, "name": self.name, "available": self.available(),
@@ -711,6 +718,8 @@ class Groq(Provider):
             return "El modelo de Groq está saturado o se ha superado su límite por minuto. Espera un poco."
         if code in (401, 403):
             return "Groq ha rechazado la clave de API."
+        if self.CTX_ERR.search(msg or ""):
+            return Provider.error_message(self, raw, code)
         if code == 413 or "too large" in msg.lower():
             return "La pregunta (con el historial y los adjuntos) supera el límite de tokens de ese modelo en Groq."
         if code == 404:

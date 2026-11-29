@@ -1716,7 +1716,8 @@ class Handler(BaseHTTPRequestHandler):
                         body = fixed
                         continue
                     prov.on_error(body.get("model"), e.code, raw)
-                    return None, (e.code, prov.error_message(raw, e.code))
+                    ctx_err = providers.Provider.CTX_ERR.search(providers.parse_error(raw)[0] or raw or "")
+                    return None, (e.code, providers.Provider.error_message(prov, raw, e.code) if ctx_err else prov.error_message(raw, e.code))
                 return None, (e.code, raw)
             except Exception as e:
                 return None, (503, (f"No se pudo contactar con {prov.name}: " if prov else "El modelo no responde: ") + str(e))

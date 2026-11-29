@@ -1337,6 +1337,7 @@ function statsHtml(s){
   if (s.ttft!=null) p.push(`<span title="Tiempo hasta el primer token">1er token ${s.ttft.toFixed(1)} s</span>`);
   if (s.seconds!=null) p.push(`${s.seconds.toFixed(1)} s`);
   if (s.finish==="length") p.push("⚠️ cortado por límite de tokens");
+  if (s.trimmed) p.push(`<span title="La conversación no cabe entera en el contexto de este modelo: se enviaron sólo los mensajes más recientes. Compacta la sesión (Más ▾ → Compactar) o elige un modelo con más contexto para que tenga en cuenta todo.">✂ ${s.trimmed} mensaje${s.trimmed === 1 ? "" : "s"} antiguo${s.trimmed === 1 ? "" : "s"} sin enviar (no caben)</span>`);
   if (s.stopped) p.push("⏹ detenido");
   return `<div class="stats">${p.join("<span>·</span>")}</div>`;
 }
@@ -1529,6 +1530,21 @@ function samplingDefaults(think){
                  : {temperature:0.7, top_p:0.8, top_k:20, min_p:0, presence_penalty:1.5};
   return think ? {temperature:0.6, top_p:0.95, top_k:20, min_p:0} : {temperature:0.7, top_p:0.8, top_k:20, min_p:0};
 }
+/* Si la conversación no cabe en el contexto del modelo (p. ej. 4.096 tokens), se envían sólo los mensajes más
+   recientes que caben (más las instrucciones) y se avisa de cuántos quedaron fuera. */
+function msgTok(m){
+  if (typeof m.content === "string") return estTok(m.content) + 4;
+  return (m.content || []).reduce((a, p) => a + (p.type === "text" ? estTok(p.text || "") : 600), 4);
+}
+function fitContext(h, ctx, maxTok){
+  if (!ctx) return {messages: h, dropped: 0};
+  const reserve = maxTok || Math.min(1024, Math.round(ctx * 0.25)), budget = ctx - reserve - 64;
+  const sys = h[0]?.role === "system" ? [h[0]] : [], rest = h.slice(sys.length);
+  let total = [...sys, ...rest].reduce((a, m) => a + msgTok(m), 0), dropped = 0;
+  while (total > budget && rest.length > 1){ total -= msgTok(rest.shift()); dropped++; }
+  while (rest.length > 1 && rest[0].role !== "user"){ total -= msgTok(rest.shift()); dropped++; }  // empezar siempre por una pregunta
+  return {messages: [...sys, ...rest], dropped};
+}
 function buildHistory(msgs, set){
   const h = []; const ls = lastSummaryIdx(msgs);
   let sys = (set.system||"").trim();
@@ -1604,6 +1620,11 @@ async function compact(auto=false){
   if (!recent.length) return false;
   let transcript = ls >= 0 ? `[Resumen previo]\n${msgs[ls].content}\n\n` : "";
   for (const m of recent) transcript += (m.role==="user" ? "Usuario: " : "Asistente: ") + fullContent(m) + "\n\n";
+  const n = ctxSize(), outTok = n ? Math.min(800, Math.round(n * 0.2)) : 800;
+  if (n){  // que quepa en el contexto del modelo: se conserva lo más reciente
+    const maxChars = Math.max(2000, Math.floor((n - outTok - 250) * 3.5));
+    if (transcript.length > maxChars) transcript = "[…se omite el principio de la conversación…]\n\n" + transcript.slice(-maxChars);
+  }
   const box = addMsg("summary"); box.innerHTML = '<div class="lbl">🗜 Compactando la conversación…</div>'; scroll();
   busy = true; updateSend();
   const res = await streamChat({
@@ -1611,7 +1632,7 @@ async function compact(auto=false){
       {role:"system", content:"Eres un asistente que resume conversaciones. Escribe en español un resumen fiel y compacto (máximo ~300 palabras) que conserve: el objetivo del usuario, los datos, nombres, cifras, código y decisiones importantes, y las preguntas pendientes. Usa viñetas. No añadas nada que no esté en la conversación."},
       {role:"user", content:"Resume esta conversación para poder continuarla más tarde:\n\n" + transcript}
     ],
-    chat_template_kwargs:{enable_thinking:false}, temperature:0.3, top_p:0.8, top_k:20, max_tokens:800,
+    chat_template_kwargs:{enable_thinking:false}, temperature:0.3, top_p:0.8, top_k:20, max_tokens:outTok,
   }, o => { box.innerHTML = '<div class="lbl">🗜 Compactando la conversación…</div>' + render(o.content); scroll(); });
   busy = false;
   if (res.error || res.stopped || !res.content.trim()){ box.remove(); updateSend(); if (res.error) await uiAlert("No se pudo compactar: "+res.error); return false; }
@@ -1658,6 +1679,7 @@ $("form").onsubmit = async e => {
   if (set.temperature!=null) body.temperature = set.temperature;
   if (set.max_tokens) body.max_tokens = set.max_tokens;
   const remote = isRemote();
+  const fit = fitContext(body.messages, ctxSize(), set.max_tokens); body.messages = fit.messages;
 
   box.innerHTML = '<span class="muted small">Procesando la pregunta…</span>';
   busy = true; updateSend();
@@ -1671,6 +1693,7 @@ $("form").onsubmit = async e => {
   });
   res.stats.model = remote ? (res.model || remoteInfo()?.id) : modelName(st.model?.file); res.stats.remote = remote;
   if (remote){ res.stats.provider = res.provider; res.stats.selected = remoteInfo()?.id; res.stats.cloud = provName(); res.stats.auto = !!st.provider?.auto && st.provider.auto === remoteInfo()?.id; if (res.fallback) res.stats.fallback_from = res.fallback.from; }
+  if (fit.dropped) res.stats.trimmed = fit.dropped;
   const msg = {role:"assistant", content: res.content + (res.error ? `\n\n⚠️ ${res.error}` : ""), stats: res.stats};
   if (res.reasoning) msg.reasoning = res.reasoning;
   box.dataset.idx = sess.messages.length;
