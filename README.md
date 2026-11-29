@@ -5,14 +5,15 @@
 **Miolo** («cerebro» en gallego; también **M**odelos **I**nteligentes **O**perando en **L**ocal y **O**nline) es una interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
 
 - un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
-- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq y NVIDIA NIM. Cada proveedor es opcional y se activa poniendo su clave de API.
+- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM y Cloudflare Workers AI. Cada proveedor es opcional y se activa poniendo su clave de API.
 
-> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM). The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
 
 ## Funciones
 
 - Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
 - Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
+- Con Cloudflare: 🎤 dictado por voz (Whisper), 🖼️ generación de imágenes (FLUX.1 schnell) y 🔊 lectura en voz alta de las respuestas (voz del navegador, gratis, o Deepgram Aura en español).
 - Buscador de modelos en todos los proveedores a la vez (por nombre, «razona», «imágenes» o «local»): pulsar un resultado lo activa.
 - Chat con streaming, razonamiento visible (🧠), imágenes en los modelos de visión (👁), PDF a texto, carpetas con documentos e instrucciones, plantillas, búsqueda y modo oscuro.
 - Página **Detalles de los modelos** (`/modelos`): un catálogo de todos los modelos por proveedor (contexto, parámetros, razonamiento, visión y límites), que se actualiza solo.
@@ -147,7 +148,12 @@ Cada clave va en un fichero dentro de `~/.config/llm-web/`, legible solo por tu 
 read -rs -p "Clave: " K && printf '%s' "$K" > ~/.config/llm-web/NOMBRE.key && chmod 600 ~/.config/llm-web/NOMBRE.key; unset K
 ```
 
-Sustituye `NOMBRE` por el del proveedor:
+Sustituye `NOMBRE` por el del proveedor. Cloudflare necesita además el ID de cuenta:
+
+```bash
+read -r -p "Account ID: " A && printf '%s' "$A" > ~/.config/llm-web/cloudflare.account && chmod 600 ~/.config/llm-web/cloudflare.account; unset A
+```
+
 
 | Proveedor | Fichero | Dónde se consigue la clave | Notas |
 |---|---|---|---|
@@ -155,6 +161,7 @@ Sustituye `NOMBRE` por el del proveedor:
 | Google Gemini | `gemini.key` | <https://aistudio.google.com/app/apikey> | Crea la clave en un proyecto **sin facturación** para no pagar nunca. Los límites por modelo se ven en <https://aistudio.google.com/rate-limit> y pueden apuntarse en la web. |
 | Groq | `groq.key` | <https://console.groq.com/keys> | Plan gratuito con límites de peticiones y tokens por modelo, que la web lee de las cabeceras. |
 | NVIDIA NIM | `nvidia.key` | <https://build.nvidia.com/settings/api-keys> | Gratis para prototipos, unas 40 peticiones por minuto en toda la cuenta. |
+| Cloudflare Workers AI | `cloudflare.key` **y** `cloudflare.account` | Token: <https://dash.cloudflare.com/profile/api-tokens> → *Create Token* → plantilla **Workers AI**. ID de cuenta (32 caracteres hexadecimales): panel de Cloudflare → menú de la cuenta → *Copy account ID* | Plan Free sin tarjeta: 10.000 «neuronas» al día para todo (chat, dictado, voz e imágenes), que se renuevan a las 00:00 UTC; al agotarse falla y nunca cobra. Activa también 🎤, 🖼️ y la voz Aura. Los modelos marcados `require_workers_paid` se ocultan. |
 
 Tras añadir o cambiar una clave, reinicia el servicio:
 
@@ -184,7 +191,8 @@ Se definen con líneas `Environment=` en `llm-webui.service`:
 | `DATA_DIR` | `<carpeta de app.py>/data` | Datos de la aplicación |
 | `IDLE_MINUTES` | `30` | Minutos sin uso antes de parar el modelo local (también se cambia en la web) |
 | `INITIAL_USERS` | `admin:admin` | Usuarios creados en el primer arranque (`nombre:rol,…`) |
-| `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE` | `~/.config/llm-web/<proveedor>.key` | Ubicación de cada clave |
+| `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE`, `CLOUDFLARE_KEY_FILE`, `CLOUDFLARE_ACCOUNT_FILE` | `~/.config/llm-web/<proveedor>.key` (y `cloudflare.account`) | Ubicación de cada clave |
+| `CF_IMAGES_PER_DAY`, `CF_STT_SECONDS_PER_DAY`, `CF_TTS_CHARS_PER_DAY` | `10`, `900`, `1000` | Topes diarios por persona de imágenes, segundos de dictado y caracteres de voz Aura (para repartir las neuronas de Cloudflare) |
 | `TELEGRAM_TOKEN_FILE`, `TELEGRAM_CHAT_FILE` | (sin definir) | Activan los avisos por Telegram |
 
 ## Actualizar

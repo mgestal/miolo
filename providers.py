@@ -930,6 +930,199 @@ class ThoughtFilter:
         out, self.buf = (self._line(self.buf) if self.buf else b""), b""
         return out
 
+# ------------------------------------------------------------ Cloudflare Workers AI
+class CloudflareError(Exception):
+    def __init__(self, msg, code=None, status=None):
+        super().__init__(msg)
+        self.code, self.status = code, status
+
+
+class Cloudflare(Provider):
+    """Workers AI (plan Free, sin tarjeta): 10.000 «neuronas» al día para TODO (chat, dictado, voz e imágenes),
+    compartidas por todos los usuarios. Se renuevan a las 00:00 UTC; al agotarse, las peticiones fallan (código
+    3036) y no se cobra nada. Algunos modelos exigen el plan de pago aunque queden neuronas (código 5035): se ocultan."""
+    id, prefix, name = "cf", "cf:", "Cloudflare"
+    key_file = Path(os.environ.get("CLOUDFLARE_KEY_FILE", KEY_DIR / "cloudflare.key"))
+    account_file = Path(os.environ.get("CLOUDFLARE_ACCOUNT_FILE", KEY_DIR / "cloudflare.account"))
+    rpm_limit = 300
+    limits_url = "https://dash.cloudflare.com/?to=/:account/ai/workers-ai"
+    # modelos que exigen Workers Paid (documentación de precios, 2026-11)
+    PAID = re.compile(r"kimi-k2\.[67]|glm-5\.|deepseek-v4|inkling", re.I)
+    AUTO_PREF = ("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/openai/gpt-oss-20b", "@cf/openai/gpt-oss-120b",
+                 "@cf/meta/llama-3.1-8b-instruct-fast")
+    REASON = re.compile(r"gpt-oss|qwq|qwen3|deepseek-r1|thinking|magistral|glm-4\.[5-9]|kimi", re.I)
+    VISION = re.compile(r"vision|llama-4|gemma-3|mistral-small-3\.1|-vl", re.I)
+    STT_MODEL = "@cf/openai/whisper-large-v3-turbo"
+    IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+    TTS_MODEL = "@cf/deepgram/aura-2-es"
+    TTS_VOICES = ("aquila", "carina", "diana", "javier", "alvaro", "celeste", "estrella", "selena", "nestor", "sirio")
+    SKIP = re.compile(r"guard|lora|safety", re.I)  # filtros de seguridad y variantes LoRA: no son modelos de chat
+    BLOCK_TTL = 86400
+
+    def __init__(self, state_file=None):
+        super().__init__()
+        self.state_file = state_file
+        self.blocked = {}
+        if state_file:
+            try:
+                self.blocked = json.loads(Path(state_file).read_text())
+            except (OSError, ValueError):
+                pass
+
+    def account(self):
+        a = _read(self.account_file)
+        return a if a and re.fullmatch(r"[0-9a-f]{32}", a) else None
+
+    def available(self):
+        return bool(self.key() and self.account())
+
+    @property
+    def api(self):
+        return f"https://api.cloudflare.com/client/v4/accounts/{self.account()}/ai"
+
+    @property
+    def base(self):
+        return self.api + "/v1"
+
+    def _get(self, url, timeout=20):
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {self.key()}", **UA})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+
+    @staticmethod
+    def _props(m):
+        out = {}
+        for p in m.get("properties") or []:
+            if isinstance(p, dict) and p.get("property_id"):
+                out[p["property_id"]] = p.get("value")
+        return out
+
+    def fetch_models(self):
+        items, page = [], 1
+        while page <= 5:
+            j = self._get(f"{self.api}/models/search?task={urllib.parse.quote('Text Generation')}&per_page=100&page={page}")
+            res = j.get("result") or []
+            items += res
+            if len(res) < 100:
+                break
+            page += 1
+        out = []
+        for m in items:
+            mid = m.get("name") or ""
+            props = self._props(m)
+            if not mid.startswith("@") or self.PAID.search(mid) or self.SKIP.search(mid):
+                continue
+            if str(props.get("require_workers_paid", "")).lower() == "true" or str(props.get("partner", "")).lower() == "true":
+                continue  # exigen el plan de pago (o son de socios): nunca se usan
+            ctx = props.get("context_window") or props.get("max_input_tokens")
+            try:
+                ctx = int(ctx) if ctx else None
+            except (TypeError, ValueError):
+                ctx = None
+            short = mid.split("/")[-1]
+            out.append({
+                "id": mid,
+                "name": self.pretty(short),
+                "context": ctx,
+                "max_completion": None,
+                "reasoning": str(props["reasoning"]).lower() == "true" if "reasoning" in props else bool(self.REASON.search(mid)),
+                "vision": str(props["vision"]).lower() == "true" if "vision" in props else bool(self.VISION.search(mid)),
+                "description": (m.get("description") or "")[:300],
+                "temperature": True, "default_temperature": None,
+                "beta": str(props.get("beta", "")).lower() == "true",
+                "developer": mid.split("/")[1] if mid.count("/") >= 2 else None,
+            })
+        ids = {x["id"] for x in out}
+        self.auto_id = next((p for p in self.AUTO_PREF if p in ids), None)
+        out.sort(key=lambda x: (x["id"] != self.auto_id, x["name"].lower()))
+        for x in out:
+            if x["id"] == self.auto_id:
+                x["name"] = f"Automático ({x['name']})"
+        return out
+
+    @staticmethod
+    def pretty(short):
+        n = re.sub(r"-(fp8|awq|int8|fast)\b", lambda k: " " + k.group(1).upper() if k.group(1) == "fast" else "", short)
+        n = n.replace("-instruct", " Instruct").replace("-it", "").replace("-", " ")
+        n = re.sub(r"\b(\d+(?:\.\d+)?)b\b", lambda k: k.group(1) + "B", n)
+        n = re.sub(r"\b(llama|qwen\w*|gemma|mistral|deepseek|phi|hermes|granite|kimi|glm)", lambda k: k.group(1).capitalize(), n, flags=re.I)
+        n = n.replace("gpt oss", "GPT-OSS").replace("Qwq", "QwQ").replace(" FAST", " Fast").strip()
+        fix = {"glm": "GLM", "eurollm": "EuroLLM", "phonellm": "PhoneLLM", "sea": "SEA", "lion": "LION", "omni": "Omni",
+               "flash": "Flash", "micro": "Micro", "vision": "Vision", "coder": "Coder", "small": "Small", "scout": "Scout",
+               "mini": "Mini", "alpha": "Alpha", "apertus": "Apertus", "clef": "Clef", "clairic": "Clairic", "granite": "Granite"}
+        n = " ".join(fix.get(w.lower(), w.upper() if re.fullmatch(r"a\d+b|\d+e|h", w) else w) for w in n.split())
+        return n
+
+    def visible(self, models):
+        now = time.time()
+        return [m for m in models if now - self.blocked.get(m["id"], 0) > self.BLOCK_TTL]
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        if model.get("reasoning"):  # probado 2026-11-29
+            if "gpt-oss" in model["id"]:  # gpt-oss siempre razona: «Pensar» elige cuánto
+                body["reasoning_effort"] = "high" if think else "low"
+            elif not think:  # Qwen3.x, GLM, Gemma 4…: se apaga con la plantilla
+                body["chat_template_kwargs"] = {"enable_thinking": False}
+        return body
+
+    def on_error(self, mid, code, raw):
+        msg, ecode = self.cf_error(raw)
+        if ecode == 5035 or code in (404, 410):  # exige plan de pago o retirado: se oculta un día
+            self.blocked[mid] = time.time()
+            if self.state_file:
+                try:
+                    Path(self.state_file).write_text(json.dumps(self.blocked))
+                except OSError:
+                    pass
+
+    @staticmethod
+    def cf_error(raw):
+        """(mensaje, código) de un error de Cloudflare ({errors:[{code,message}]}) o tipo OpenAI."""
+        try:
+            j = json.loads(raw)
+            e = (j.get("errors") or [None])[0] if isinstance(j, dict) else None
+            if isinstance(e, dict):
+                return e.get("message") or "", e.get("code")
+            m, c, _ = parse_error(raw)
+            return m, c
+        except (ValueError, AttributeError, TypeError):
+            return (raw or "")[:300], None
+
+    FRIENDLY = {3036: "Se ha agotado el cupo gratuito diario de Cloudflare (10.000 neuronas para todos los usuarios, "
+                      "compartidas entre chat, dictado, voz e imágenes). Se renueva a la 1:00 (hora peninsular; 2:00 en verano).",
+                5035: "Este modelo de Cloudflare exige el plan de pago: se ha ocultado de la lista.",
+                3040: "Cloudflare está saturado en este momento. Prueba de nuevo en unos segundos."}
+
+    def error_message(self, raw, code):
+        msg, ecode = self.cf_error(raw)
+        try:
+            ecode = int(ecode)
+        except (TypeError, ValueError):
+            pass
+        return "Cloudflare: " + (self.FRIENDLY.get(ecode) or msg or (raw or "")[:300])
+
+    def run(self, model, payload, timeout=120):
+        """Ejecuta un modelo de Workers AI (/ai/run). Devuelve (content_type, bytes). Lanza CloudflareError."""
+        req = urllib.request.Request(f"{self.api}/run/{model}", data=json.dumps(payload).encode(), headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {self.key()}", **UA})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.headers.get("Content-Type", ""), r.read()
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", "replace")
+            raise CloudflareError(self.error_message(raw, e.code), self.cf_error(raw)[1], e.code)
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise CloudflareError(f"Cloudflare no responde ({type(e).__name__}).")
+
+    def run_json(self, model, payload, timeout=120):
+        ctype, raw = self.run(model, payload, timeout)
+        if "json" not in ctype:
+            return {"_binary": raw, "_type": ctype}
+        j = json.loads(raw)
+        return j.get("result", j) if isinstance(j, dict) else j
+
+
 
 def init(data_dir):
     catalog_load(Path(data_dir) / "model_catalog.json")
@@ -938,6 +1131,7 @@ def init(data_dir):
                     limits_file=Path(data_dir) / "gemini_limits.json"))
     register(Groq(limits_file=Path(data_dir) / "groq_limits.json"))
     register(Nvidia(state_file=Path(data_dir) / "nvidia_blocked.json"))
+    register(Cloudflare(state_file=Path(data_dir) / "cloudflare_blocked.json"))
 
 
 def of(active):

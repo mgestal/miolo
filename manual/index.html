@@ -102,7 +102,7 @@ details.faq > :last-child{margin-bottom:12px}
 <main>
 <header class="hero">
   <h1>Manual de uso de Miolo</h1>
-  <p><b>Miolo</b> («cerebro» en gallego; también <b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline) es un asistente de inteligencia artificial que funciona en la Raspberry Pi —con un modelo instalado en ella— o con modelos gratuitos en la nube (OpenRouter, Google Gemini, Groq y NVIDIA).</p>
+  <p><b>Miolo</b> («cerebro» en gallego; también <b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline) es un asistente de inteligencia artificial que funciona en la Raspberry Pi —con un modelo instalado en ella— o con modelos gratuitos en la nube (OpenRouter, Google Gemini, Groq, NVIDIA y Cloudflare).</p>
   <p>Cada persona tiene su propia cuenta y sus conversaciones son privadas: nadie más las ve.</p>
 </header>
 
@@ -161,7 +161,7 @@ details.faq > :last-child{margin-bottom:12px}
 <figure class="mid"><img src="img/14-ajustes-openrouter.png" alt="Ventana Modelos con un modelo en la nube seleccionado" loading="lazy"><figcaption>🤖 Modelos con un modelo en la nube: primero el proveedor y después el modelo.</figcaption></figure>
 <ol>
   <li>Pulsa <span class="ui">🤖 Modelos</span>.</li>
-  <li>Elige <span class="ui">🏠 Local</span> o <span class="ui">☁ Gratis en la nube</span>. En la nube, escoge primero el <b>Proveedor</b> (OpenRouter, Google Gemini, Groq o NVIDIA NIM) y después el <b>Modelo</b>. Junto a cada uno: 🧠 = puede razonar (casilla «Pensar»), 👁 = entiende imágenes, y el tamaño de su contexto (p. ej. <code>262k</code>).</li>
+  <li>Elige <span class="ui">🏠 Local</span> o <span class="ui">☁ Gratis en la nube</span>. En la nube, escoge primero el <b>Proveedor</b> (OpenRouter, Google Gemini, Groq, NVIDIA NIM o Cloudflare) y después el <b>Modelo</b>. Junto a cada uno: 🧠 = puede razonar (casilla «Pensar»), 👁 = entiende imágenes, y el tamaño de su contexto (p. ej. <code>262k</code>).</li>
   <li><b>Automático</b>: en OpenRouter, elige en cada pregunta un modelo gratuito disponible (bajo cada respuesta verás cuál respondió); en Google es Gemini Flash-Lite en Groq, un modelo rápido y con cupo (hoy GPT OSS 20B), y en NVIDIA, Nemotron 3.5 Super VL: los que tienen más cupo gratuito, y los que responden si el modelo elegido está saturado.</li>
   <li>Pulsa <span class="ui">Guardar</span>.</li>
 </ol>
@@ -199,6 +199,7 @@ details.faq > :last-child{margin-bottom:12px}
   <li><b>Google Gemini</b>: cada modelo tiene su propio cupo por minuto y por día (Flash-Lite es el más generoso). Google no informa por su API ni del consumo ni de los límites: el contador muestra las consultas hechas hoy desde esta web a ese modelo y, si se conocen sus límites, el porcentaje (<i>3/15 por min · 40/1000 hoy</i>). El administrador puede apuntar los límites de cada modelo en 🤖 Modelos (cuadro <i>📏 Límites gratuitos</i>), copiándolos de <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">aistudio.google.com/rate-limit</a>; además, si Google rechaza una consulta por límite, el número se apunta solo. Con el límite por minuto apuntado, las preguntas esperan en cola en vez de fallar.</li>
   <li><b>Groq</b>: modelos abiertos (Llama, GPT-OSS, Qwen…) extremadamente rápidos. Cada modelo tiene su cupo, que Groq informa en cada respuesta: tras la primera consulta, la barra muestra lo usado y lo que queda en las últimas 24 h (de toda la cuenta), y el cupo se va recuperando poco a poco. Además limita los <b>tokens por minuto</b> (p. ej. 8000 de entrada en GPT OSS; Qwen sólo 1000 de salida): con documentos o conversaciones largas puede rechazar la pregunta, y para eso conviene usar Google. El cuadro 📏 de 🤖 Modelos muestra los límites de cada modelo, que se leen solos tras la primera consulta.</li>
   <li><b>NVIDIA NIM</b>: modelos abiertos muy grandes (Nemotron Ultra 550B, Mistral Large 4, Kimi, GLM, MiniMax…), gratis para uso personal, con un límite de unas <b>40 consultas por minuto</b> para toda la web y sin cupo diario conocido. Algunos modelos van muy rápidos y otros, a ratos, tardan mucho o no responden; si un modelo deja de estar disponible, se quita solo de la lista. Varios razonan siempre, aunque «Pensar» esté desmarcado. El cupo se renueva a medianoche de California (las 9:00 en España). Con «Pensar», Google muestra a veces un resumen del razonamiento (en inglés); otras veces razona sin mostrarlo. Si un modelo no está incluido en el plan gratuito, la aplicación lo quita de la lista al primer intento y responde con Flash-Lite.</li>
+  <li><b>Cloudflare</b> (Workers AI): unos 20 modelos abiertos (Llama 3.3 70B, Qwen3.8, GPT-OSS, Gemma 4, Mistral Small…) y, además, el <a href="#voz">dictado, la voz y las imágenes</a>. En lugar de consultas cuenta <b>«neuronas»</b>: <b>10.000 al día para todos</b> y para todo. Una consulta de chat gasta entre 2 y 100 según el modelo y la longitud; una imagen, unas 170; un minuto de dictado, unas 60; leer una respuesta con la voz de Cloudflare, unas 3 por carácter. La barra muestra <i>317/10.000 neuronas hoy</i>. Se renuevan a las 00:00 UTC (01:00 en invierno, 02:00 en verano). Al agotarse, Cloudflare deja de responder hasta el día siguiente, pero nunca cobra.</li>
   <li>Los contadores se ponen <b>naranjas</b> al acercarse al límite y <b>rojos</b> al alcanzarlo.</li>
   <li>Si se llega a 20 en un minuto, tu pregunta <b>espera en cola</b> y se envía sola en cuanto hay hueco (<i>⏳ En cola… se enviará en ~12 s</i>).</li>
   <li>Si el modelo elegido está <b>saturado o caído</b>, se reintenta automáticamente con otro modelo gratuito y la respuesta lo indica: <i>⚠️ Modelo X no disponible → respondió Y</i>.</li>
@@ -244,6 +245,15 @@ details.faq > :last-child{margin-bottom:12px}
 <h3>Estadísticas de cada respuesta</h3>
 <figure><img src="img/05-respuesta.png" alt="Respuesta con un bloque de código y estadísticas" loading="lazy"></figure>
 <p>Debajo de cada respuesta: modelo y proveedor que respondió (con «Automático», <i>Automático → modelo elegido</i>), tokens de entrada, de salida y total, velocidad (tok/s), tiempo hasta la primera palabra y tiempo total. Se pueden ocultar en <span class="ui">🤖 Modelos</span> → <i>Mostrar estadísticas</i>.</p>
+
+<h3 id="voz">Dictar, escuchar y crear imágenes</h3>
+<p>Si el administrador ha configurado Cloudflare, junto al 📎 aparecen dos botones más, y cada respuesta lleva un botón para escucharla:</p>
+<ul>
+  <li><span class="ui">🎤</span> <b>Dictar</b>: púlsalo, habla y vuelve a pulsarlo (muestra los segundos mientras graba; máximo 3 minutos). El texto aparece en el cuadro de escribir para que lo revises antes de enviarlo. Entiende español, gallego y otros idiomas. El micrófono sólo funciona si la web se abre con <code>https://</code>; la primera vez el navegador pide permiso.</li>
+  <li><span class="ui">🖼️</span> <b>Crear una imagen</b>: escribe en el cuadro lo que quieres («un faro gallego al atardecer, estilo acuarela») y pulsa 🖼️. La imagen (1024×1024, con FLUX.1 schnell) aparece en la conversación en un par de segundos; pulsándola se abre a tamaño completo. FLUX entiende mejor las descripciones en inglés. Al modelo de chat sólo le llega que se generó una imagen, no la imagen.</li>
+  <li><span class="ui">🔊 Escuchar</span>, debajo de cada respuesta: la lee en voz alta (vuelve a pulsar para parar). En <span class="ui">🤖 Modelos → Voz</span> eliges <b>la del navegador</b> (gratis, sin límite; la calidad depende del equipo) o <b>Cloudflare Aura</b> (diez voces en español, más naturales, pero gastan mucho cupo). <span class="ui">▶ Probar</span> deja oír la voz elegida.</li>
+</ul>
+<div class="box tip"><b class="t">Topes por persona</b><p>Para que nadie agote solo las neuronas diarias compartidas, cada persona puede hacer al día hasta <b>10 imágenes</b>, <b>15 minutos de dictado</b> y <b>1000 caracteres</b> con la voz de Cloudflare (unas pocas respuestas). La voz del navegador no tiene tope.</p></div>
 
 <h3>Copiar código</h3>
 <figure class="mid"><img src="img/06-copiar.png" alt="Bloque de código con el botón Copiar" loading="lazy"></figure>

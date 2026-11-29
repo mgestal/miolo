@@ -210,6 +210,15 @@ footer{padding:8px 14px 10px;background:var(--panel);border-top:1px solid var(--
 footer form{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
 #input{flex:1;resize:none;padding:8px 10px;border-radius:8px;min-height:42px;max-height:200px}
 footer.dragging{outline:2px dashed var(--accent);outline-offset:-4px}
+footer .media{font-size:18px;padding:6px 8px}
+#micBtn.rec{background:var(--danger);color:#fff;border-color:var(--danger);animation:micpulse 1.2s infinite}
+#micBtn.busy,#imgBtn.busy{opacity:.6;cursor:progress}
+@keyframes micpulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--danger) 25%,transparent)}}
+.mact{margin-top:6px;display:flex;gap:6px}
+.mact button{font-size:12px;padding:2px 9px}
+.mact button.on{background:var(--accent-soft);border-color:var(--accent)}
+.msg .lbl.gen{color:var(--muted);font-size:12.5px;margin-bottom:2px}
+.msg.assistant .imgs.gen img{max-width:min(512px,100%);max-height:none;border-radius:10px}
 
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);padding:0;width:min(480px,94vw)}
 dialog::backdrop{background:#0006}
@@ -302,7 +311,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 }
 @media print{
   body{display:block;overflow:visible;height:auto;background:#fff;color:#000}
-  aside,header,#notice,#info,#sessbar,#sysbox,footer,.oldnote,.codewrap .copy{display:none!important}
+  aside,header,#notice,#info,#sessbar,#sysbox,footer,.oldnote,.codewrap .copy,.mact{display:none!important}
   .mainwrap,main{display:block;overflow:visible;padding:0}
   #printhead{display:block!important;margin-bottom:12px}
   .msg{break-inside:avoid;border-color:#ccc;background:#fff!important}
@@ -398,6 +407,8 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <div id="chips"></div>
     <form id="form">
       <button type="button" id="attachBtn" class="ghost" title="Adjuntar archivos de texto (también puedes arrastrarlos aquí)" style="font-size:18px;padding:6px 8px">📎</button>
+      <button type="button" id="micBtn" class="ghost media" title="Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar" hidden>🎤</button>
+      <button type="button" id="imgBtn" class="ghost media" title="Generar una imagen (FLUX en Cloudflare) con lo que escribas en el cuadro" hidden>🖼️</button>
       <input type="file" id="fileInput" multiple hidden>
       <input type="file" id="docInput" multiple hidden>
       <textarea id="input" rows="1" placeholder="Escribe tu pregunta… (Enter envía, Mayús+Enter nueva línea)"></textarea>
@@ -433,6 +444,10 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
       <span class="help">4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.</span></div>
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
     </div>
+    <div class="row"><label for="cfgTts">Voz para «🔊 Escuchar» las respuestas</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="cfgTts" style="flex:1;min-width:180px"><option value="browser">Del navegador (gratis y sin límite)</option><option value="cf">Cloudflare Aura (más natural, con cupo diario)</option></select>
+        <select id="cfgTtsVoice" style="flex:1;min-width:160px" aria-label="Voz"></select><button type="button" id="cfgTtsTest">▶ Probar</button></div>
+      <span class="help" id="cfgTtsHelp"></span></div>
     <div class="row"><label class="check"><input type="checkbox" id="cfgStats"><span>Mostrar estadísticas debajo de las respuestas</span></label>
       <span class="help">Tokens, velocidad y tiempos de cada respuesta. Se guarda en este navegador.</span></div>
     <div id="cfgMsg" class="help"></div>
@@ -623,6 +638,7 @@ setInterval(tickLoading, 1000);
 async function refresh(){
   try { st = await api("status"); } catch(e){ $("status").textContent="Sin conexión con la interfaz"; return; }
   const dot=$("dot"), s=$("status"), p=$("power"); s.title = "";
+  $("micBtn").hidden = $("imgBtn").hidden = !st.media?.cloudflare;
   $("mtitle").textContent = (isRemote() ? remoteName() : modelName(st.model?.file)) + " · Pi";
   $("mtitle").title = $("mtitle").textContent;
   if (isRemote()){
@@ -773,6 +789,7 @@ async function openCfg(msg=""){
   $("cfgTitle").textContent = "Modelos";
   $("cfgMsg").textContent = msg;
   $("cfgFind").value = ""; renderFind();
+  fillTtsCfg();
   updateCfgDel();
   if (!$("cfgDlg").open) $("cfgDlg").showModal();
 }
@@ -832,6 +849,28 @@ $("cfgFindRes").addEventListener("keydown", e => {
   if (e.key === "ArrowDown"){ e.preventDefault(); (b.nextElementSibling || b).focus(); }
   if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling || $("cfgFind")).focus(); }
 });
+/* voz de lectura (se guarda en este navegador al momento) */
+const CF_VOICES = {aquila: "Aquila", carina: "Carina", diana: "Diana", javier: "Javier", alvaro: "Álvaro", celeste: "Celeste", estrella: "Estrella", selena: "Selena", nestor: "Néstor", sirio: "Sirio"};
+function fillTtsCfg(){
+  const cf = !!st.media?.cloudflare, mode = cf && lsGet("ttsMode") === "cf" ? "cf" : "browser";
+  $("cfgTts").querySelector('[value=cf]').disabled = !cf;
+  $("cfgTts").value = mode;
+  if (mode === "cf"){
+    $("cfgTtsVoice").innerHTML = Object.entries(CF_VOICES).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+    $("cfgTtsVoice").value = lsGet("ttsCfVoice") || "aquila";
+    $("cfgTtsHelp").textContent = `Voces en español de Deepgram Aura, en Cloudflare. Gastan bastante cupo: cada persona puede escuchar hasta ${fmtN(st.media?.limits?.tts || 3000)} caracteres al día (unas pocas respuestas), y comparte las neuronas diarias con el dictado y las imágenes.`;
+  } else {
+    const vs = (window.speechSynthesis?.getVoices() || []).filter(v => /^es/i.test(v.lang));
+    const cur = browserVoice();
+    $("cfgTtsVoice").innerHTML = vs.length ? vs.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`).join("") : `<option value="">Voz por defecto</option>`;
+    if (cur) $("cfgTtsVoice").value = cur.voiceURI;
+    $("cfgTtsHelp").textContent = "Usa las voces instaladas en este equipo o móvil: no gasta nada y funciona sin conexión a la nube. La calidad depende del dispositivo." + (cf ? "" : " (La voz de Cloudflare aparece cuando el administrador configura Cloudflare.)");
+  }
+}
+window.speechSynthesis?.addEventListener?.("voiceschanged", () => { if ($("cfgDlg").open) fillTtsCfg(); });
+$("cfgTts").onchange = () => { lsSet("ttsMode", $("cfgTts").value); fillTtsCfg(); };
+$("cfgTtsVoice").onchange = () => lsSet($("cfgTts").value === "cf" ? "ttsCfVoice" : "ttsVoice", $("cfgTtsVoice").value);
+$("cfgTtsTest").onclick = () => speak($("cfgTtsTest"), "Hola, soy Miolo. Así sonarán las respuestas cuando pulses Escuchar.");
 /* proveedor elegido en el desplegable y sus modelos */
 const cfgProvider = () => (cfgData?.providers||[]).find(p => p.prefix === $("cfgProv").value);
 const provOf = act => (cfgData?.providers||[]).find(p => (act||"").startsWith(p.prefix));
@@ -1306,9 +1345,11 @@ function filesHtml(m){
   return imgs + (m.files||[]).map(f => `<details class="file"><summary>${f.pdf ? "📕" : "📄"} ${esc(f.name)} <span class="muted">(${fmtB(f.size ?? f.text.length)}, ~${fmtN(estTok(f.text))} tokens)</span></summary><pre><code>${esc(f.text)}</code></pre></details>`).join("");
 }
 function msgHtml(m){
-  if (m.role==="user") return render(m.content) + filesHtml(m);
+  if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : "") + render(m.content) + filesHtml(m);
+  if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
-  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + render(m.content||"") + statsHtml(m.stats);
+  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + render(m.content||"") + statsHtml(m.stats) +
+    (m.stats && (m.content||"").trim() ? `<div class="mact"><button type="button" class="ghost speak" title="Leer la respuesta en voz alta">🔊 Escuchar</button></div>` : "");
 }
 const lastSummaryIdx = msgs => { for (let i = msgs.length-1; i >= 0; i--) if (msgs[i].role==="summary") return i; return -1; };
 function renderChat(){
@@ -1365,13 +1406,14 @@ function renderModelBadge(){
   $("orUsage").className = pct >= 95 || mfull ? "full" : pct >= 80 || mwarn ? "warn" : "";
   const perMin = mfull ? `⏳ ${m.used}/${m.limit} · ${m.free_in} s` : m.limit ? `☁ ${m.used}/${m.limit} por min` : `☁ ${m.used} en el último min`;
   const pctTxt = `${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %`;
-  const today = u.tokens ? `${fmtK(u.used)}/${fmtK(u.limit)} tokens/mes (${pctTxt})` : u.limit ? `${fmtN(u.used)}/${fmtN(u.limit)} ${u.rolling ? "24 h" : "hoy"} (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)` : `${fmtN(u.used)} hoy`;
+  const today = u.neurons ? `${fmtN(u.used)}/${fmtN(u.limit)} neuronas hoy (${pctTxt})` : u.tokens ? `${fmtK(u.used)}/${fmtK(u.limit)} tokens/mes (${pctTxt})` : u.limit ? `${fmtN(u.used)}/${fmtN(u.limit)} ${u.rolling ? "24 h" : "hoy"} (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)` : `${fmtN(u.used)} hoy`;
   $("orUsage").innerHTML = `<span>${perMin}</span><span>${today}</span>`;
   const reset = u.tz === "America/Los_Angeles" ? "a medianoche del Pacífico (9:00 hora peninsular)" : "a las 00:00 UTC (01:00 en invierno, 02:00 en verano, hora peninsular)";
   $("orUsage").title = (m.limit ? `Por minuto: ${m.used} de ${m.limit} peticiones a ${pn} en los últimos 60 s (toda la web, todos los usuarios).` : `Último minuto: ${m.used} peticiones a ${pn} desde esta web (todos los usuarios).`) +
     (mfull ? ` Límite alcanzado: habrá hueco en ${m.free_in} s.` : "") +
     `\nLo cuenta esta web (${pn} no lo informa): no incluye usos de la clave desde otros sitios.` +
-    (u.tokens ? `\n\nEste mes: ${fmtN(u.used)} de ${fmtN(u.limit)} tokens gratuitos (toda la cuenta de ${pn}, todos los modelos) — quedan ${fmtN(u.remaining)}.\nLo informa ${pn} en cada respuesta.`
+    (u.neurons ? `\n\nHoy: ${fmtN(u.used)} de ${fmtN(u.limit)} neuronas gratuitas de Cloudflare (todas las personas; también el dictado, la voz y las imágenes) — quedan ${fmtN(u.remaining)}. Una consulta de chat gasta de 2 a 100 según el modelo y su longitud; una imagen, unas 170.\nLo informa Cloudflare en cada respuesta; no incluye usos de la clave desde fuera de esta web.`
+    : u.tokens ? `\n\nEste mes: ${fmtN(u.used)} de ${fmtN(u.limit)} tokens gratuitos (toda la cuenta de ${pn}, todos los modelos) — quedan ${fmtN(u.remaining)}.\nLo informa ${pn} en cada respuesta.`
     : u.account ? `\n\nÚltimas 24 h: ${fmtN(u.used)} de ${fmtN(u.limit)} consultas a este modelo (toda la cuenta de ${pn}, también desde fuera de esta web) — quedan ${fmtN(u.remaining)}.\nLo informa ${pn} en cada respuesta; el cupo se va recuperando poco a poco.`
     : !u.local ? `\n\nHoy: ${fmtN(u.used)} de ${fmtN(u.limit)} consultas a modelos gratuitos (toda la cuenta) — quedan ${fmtN(u.remaining)}.\nConsultarlo no gasta peticiones; se actualiza tras cada consulta.`
       : !st.provider?.limits_per_model ? `\n\nHoy: ${fmtN(u.used)} consultas a este modelo desde esta web.\n${pn} no informa del consumo ni tiene cupo diario conocido; su límite es de unas ${m.limit || "?"} consultas por minuto para toda la cuenta.`
@@ -1493,6 +1535,10 @@ function buildHistory(msgs, set){
   if (ls >= 0) sys += (sys ? "\n\n" : "") + "Resumen de la conversación anterior (los mensajes antiguos ya no están disponibles):\n" + msgs[ls].content;
   if (sys) h.push({role:"system", content: sys});
   for (const m of msgs.slice(ls+1)) if (m.role==="user" || m.role==="assistant"){
+    if (m.gen==="image"){  // imágenes de FLUX: al modelo de chat sólo le llega una descripción
+      h.push({role:m.role, content: m.role==="user" ? `(Pedí generar una imagen con otra herramienta: «${m.content}»)` : (m.images?.length ? "(Imagen generada con FLUX.1 schnell.)" : m.content || "(No se pudo generar la imagen.)")});
+      continue;
+    }
     if (m.role==="user" && m.images?.length)  // el servidor sustituye llmfile:ID por la imagen (comprobando que es tuya)
       h.push({role:"user", content: [{type:"text", text: fullContent(m) || "(imagen)"}, ...m.images.map(im => ({type:"image_url", image_url:{url:"llmfile:"+im.id}}))]});
     else h.push({role:m.role, content: fullContent(m)});
@@ -1635,6 +1681,109 @@ $("form").onsubmit = async e => {
   if (cur?.id===sess.id) renderCtx();
   loadTree();
 };
+
+/* ---------- Cloudflare Workers AI: dictado (Whisper), imágenes (FLUX) y lectura en voz alta ---------- */
+const blobToDataUrl = b => new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = ko; fr.readAsDataURL(b); });
+let micRec = null, micTimer = null;
+function micUi(state, secs){
+  const b = $("micBtn"); b.classList.toggle("rec", state==="rec"); b.classList.toggle("busy", state==="busy");
+  b.textContent = state==="rec" ? `⏹ ${Math.floor(secs||0)} s` : state==="busy" ? "⏳" : "🎤";
+  b.title = state==="rec" ? "Grabando… pulsa para terminar y transcribir" : state==="busy" ? "Transcribiendo…" : "Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar";
+}
+$("micBtn").onclick = async () => {
+  if (micRec){ micRec.stop(); return; }
+  if ($("micBtn").classList.contains("busy")) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+    return uiAlert("Este navegador no permite grabar audio aquí. El micrófono sólo funciona si la web se abre con https:// (o en el propio equipo).");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
+  catch(e){ return uiAlert(e.name === "NotAllowedError" ? "No hay permiso para usar el micrófono. Actívalo en el candado de la barra de direcciones." : "No se pudo usar el micrófono: " + e.message); }
+  const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"].find(t => MediaRecorder.isTypeSupported?.(t)) || "";
+  const chunks = [], t0 = Date.now();
+  micRec = new MediaRecorder(stream, type ? {mimeType: type} : undefined);
+  micRec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  micRec.onstop = async () => {
+    clearInterval(micTimer); stream.getTracks().forEach(t => t.stop());
+    const secs = (Date.now() - t0) / 1000; micRec = null;
+    const blob = new Blob(chunks, {type: chunks[0]?.type || type || "audio/webm"});
+    if (secs < 0.7 || !blob.size){ micUi(); return; }
+    micUi("busy");
+    try {
+      const data = (await blobToDataUrl(blob)).replace(/^data:([^;,]+)[^,]*?;base64,/, "data:$1;base64,");
+      const r = await api("stt", "POST", {data, seconds: Math.round(secs)});
+      if (r.error) await uiAlert("Dictado: " + r.error);
+      else if (r.text){ const i = $("input"); i.value = (i.value.trim() ? i.value.trimEnd() + " " : "") + r.text; i.dispatchEvent(new Event("input")); i.focus(); }
+      else await uiAlert("No se ha entendido nada en la grabación. Prueba a hablar más cerca del micrófono.");
+    } catch(e){ if (e.message !== "login") await uiAlert("Dictado: " + e.message); }
+    micUi();
+  };
+  micRec.start(250); micUi("rec", 0);
+  micTimer = setInterval(() => { const s = (Date.now() - t0) / 1000; micUi("rec", s); if (s >= 180) micRec?.stop(); }, 500);  // máx. 3 min
+};
+$("imgBtn").onclick = async () => {
+  const prompt = $("input").value.trim();
+  if (busy || $("imgBtn").classList.contains("busy")) return;
+  if (!prompt){ await uiAlert("Escribe en el cuadro qué imagen quieres (por ejemplo: «un faro gallego al atardecer, estilo acuarela») y pulsa 🖼️.\n\nFLUX entiende mejor las descripciones en inglés, pero también funciona en español."); $("input").focus(); return; }
+  if (!canSend()) return;
+  if (!cur) await newSession(prompt.replace(/\s+/g, " ").slice(0, 60));
+  else if (!cur.messages.length && cur.title === "Nueva sesión"){ cur.title = prompt.replace(/\s+/g, " ").slice(0, 60); $("stitle").value = cur.title; }
+  const sess = cur, um = {role: "user", content: prompt, gen: "image"};
+  $("input").value = ""; $("input").style.height = "auto";
+  sess.messages.push(um);
+  const ud = addMsg("user"); ud.dataset.idx = sess.messages.length - 1; ud.innerHTML = msgHtml(um);
+  const box = addMsg("assistant"); box.innerHTML = '<span class="muted small">🖼️ Generando la imagen con FLUX (unos segundos)…</span>'; scroll();
+  busy = true; updateSend(); $("imgBtn").classList.add("busy");
+  let r; try { r = await api("image", "POST", {prompt}); } catch(e){ r = {error: e.message}; }
+  const msg = r.error ? {role: "assistant", gen: "image", content: "⚠️ " + r.error}
+    : {role: "assistant", gen: "image", content: "", images: [{id: r.id, name: r.name, size: r.size}],
+       stats: {model: "FLUX.1 schnell (Cloudflare)", seconds: r.seconds}};
+  box.dataset.idx = sess.messages.length; box.innerHTML = msgHtml(msg);
+  sess.messages.push(msg);
+  busy = false; updateSend(); $("imgBtn").classList.remove("busy"); scroll();
+  await saveSession(sess); loadTree();
+};
+/* 🔊 Escuchar: voz del navegador (gratis, sin límite) o Aura de Cloudflare (más natural, gasta cupo) */
+let speaking = null;  // {btn, audio?}
+function plainForSpeech(md){
+  return (md || "").replace(/```[\s\S]*?```/g, " (bloque de código) ").replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*[#>|-]+\s*/gm, "").replace(/[*_~|#]/g, "").replace(/\n{2,}/g, ". ").replace(/\s+/g, " ").trim();
+}
+function stopSpeaking(){
+  if (!speaking) return;
+  try { speechSynthesis.cancel(); } catch(e){}
+  speaking.audio?.pause(); speaking.btn.classList.remove("on"); speaking.btn.textContent = speaking.btn.id === "cfgTtsTest" ? "▶ Probar" : "🔊 Escuchar"; speaking = null;
+}
+function browserVoice(){
+  const vs = speechSynthesis.getVoices(), pref = lsGet("ttsVoice") || "";
+  return vs.find(v => v.voiceURI === pref) || vs.find(v => /^es-ES/i.test(v.lang) && /natural|online|google/i.test(v.name)) || vs.find(v => /^es-ES/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang));
+}
+async function speak(btn, text){
+  if (speaking?.btn === btn){ stopSpeaking(); return; }
+  stopSpeaking();
+  text = plainForSpeech(text); if (!text) return;
+  speaking = {btn}; btn.classList.add("on"); btn.textContent = "⏹ Parar";
+  const done = () => { if (speaking?.btn === btn) stopSpeaking(); };
+  if ((lsGet("ttsMode") || "browser") === "cf" && st.media?.cloudflare){
+    btn.textContent = "⏳ Preparando voz…";
+    try {
+      const r = await fetch("api/tts", {method: "POST", headers: {"X-LLM": "1", "Content-Type": "application/json"}, body: JSON.stringify({text, voice: lsGet("ttsCfVoice") || "aquila"})});
+      if (!r.ok){ const d = await r.json().catch(() => ({})); done(); return uiAlert("Voz de Cloudflare: " + (d.error || r.statusText)); }
+      if (speaking?.btn !== btn) return;
+      const a = new Audio(URL.createObjectURL(await r.blob())); speaking.audio = a; btn.textContent = "⏹ Parar";
+      a.onended = done; a.play().catch(done);
+    } catch(e){ done(); }
+    return;
+  }
+  if (!window.speechSynthesis){ done(); return uiAlert("Este navegador no puede leer en voz alta."); }
+  // en trozos de frases: algunos navegadores cortan las lecturas largas
+  const parts = text.match(/[^.!?¿¡]{1,220}[.!?]*|[^.!?]+/g) || [text], v = browserVoice();
+  parts.forEach((t, i) => { const u = new SpeechSynthesisUtterance(t.trim()); u.lang = v?.lang || "es-ES"; if (v) u.voice = v; if (i === parts.length - 1) u.onend = done; u.onerror = done; speechSynthesis.speak(u); });
+}
+$("chat").addEventListener("click", e => {
+  const b = e.target.closest(".mact .speak"); if (!b) return;
+  const i = +b.closest(".msg")?.dataset.idx, m = cur?.messages?.[i]; if (m) speak(b, m.content);
+});
 
 /* ---------- usuarios: login, perfil, administración ---------- */
 let me = null, timersOn = false;
