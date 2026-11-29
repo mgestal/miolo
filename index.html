@@ -237,6 +237,13 @@ dialog.wide form{overflow-x:auto}
 .ufilters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .ufilters label{display:flex;gap:6px;align-items:center;color:var(--muted)}
 .ufilters select{width:auto}
+#uToday[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.ufilters.today label:first-of-type select{opacity:.55}
+#uDayBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;font-size:14px}
+#uDayBar[hidden]{display:none}
+#uChart .col[data-d]{cursor:pointer}
+#uChart .mlabel{fill:var(--text);font-size:11.5px}
+#uChart .mval{fill:var(--text);font-size:12px;font-weight:600}
 .usum{display:flex;gap:22px;flex-wrap:wrap;margin:4px 0 10px}
 .usum div{display:flex;flex-direction:column}
 .usum b{font-size:20px}
@@ -457,9 +464,11 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
   <form method="dialog">
     <h2>Uso</h2>
     <div class="ufilters">
+      <button type="button" id="uToday" aria-pressed="false" title="Uso de cada modelo en el día de hoy">Hoy</button>
       <label>Periodo <select id="uDays"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option><option value="365">1 año</option></select></label>
       <label id="uUserL">Usuario <select id="uUser"></select></label>
     </div>
+    <div id="uDayBar" hidden><b id="uDayTxt"></b><button type="button" id="uDayBack" class="ghost">← Volver al periodo</button></div>
     <div class="usum" id="uSum"></div>
     <div class="ulegend" id="uLegend"></div>
     <div id="uChart"></div>
@@ -467,8 +476,8 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <p class="help" style="margin:6px 0 0">Cuenta cada consulta enviada desde esta web (también las compactaciones). Los errores son consultas rechazadas, p. ej. por saturación de los modelos gratuitos. Se registra desde el 28 nov 2026.</p>
     <div class="btns"><button value="close">Cerrar</button></div>
   </form>
+  <div id="uTip" hidden></div>
 </dialog>
-<div id="uTip" hidden></div>
 <div id="sliderPop" class="spop" hidden></div>
 <dialog id="usersDlg" class="wide">
   <form method="dialog">
@@ -1617,7 +1626,7 @@ function lastSeenText(ms){
   return d.toLocaleDateString("es-ES", {day:"numeric", month:"short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric"}) + ", " + hm;
 }
 /* ---------- uso: histórico por día y modelo ---------- */
-let usage = null;
+let usage = null, uDay = null;  // uDay: "AAAA-MM-DD" cuando se ve un solo día
 async function loadUsage(){
   const q = new URLSearchParams({days: $("uDays").value});
   if (usage?.admin && $("uUser").value) q.set("user", $("uUser").value);
@@ -1632,8 +1641,15 @@ async function loadUsage(){
   renderUsage();
 }
 function usageLabel(row){ return row.source === "local" ? "🏠 " + modelName(row.model) : "☁ " + orName(row.model); }
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 function renderUsage(){
-  const rows = usage.rows, days = usage.days, f = n => fmtN(n);
+  const days = usage.days, f = n => fmtN(n), today = !!uDay;  // "today" = vista de un día (hoy u otro pulsado en la gráfica)
+  const rows = uDay ? usage.rows.filter(r => r.date === uDay) : usage.rows;
+  const isToday = uDay === isoDay(new Date());
+  $("uToday").setAttribute("aria-pressed", isToday); $("uToday").closest(".ufilters").classList.toggle("today", today);
+  $("uDayBar").hidden = !uDay;
+  if (uDay) $("uDayTxt").textContent = (isToday ? "Hoy, " : "") + new Date(uDay + "T12:00").toLocaleDateString("es-ES", {weekday:"long", day:"numeric", month:"long"});
+  $("uDayBack").textContent = `← Volver a ${$("uDays").selectedOptions[0].textContent}`;
   // totales por modelo: los 6 más usados con color propio, el resto en "Otros" (gris)
   const byModel = {};
   for (const r of rows){
@@ -1641,7 +1657,7 @@ function renderUsage(){
     m.n += r.n; m.ok += r.ok; m.prompt += r.prompt; m.completion += r.completion;
   }
   const models = Object.entries(byModel).sort((a,b) => b[1].n - a[1].n);
-  const top = models.slice(0, models.length > 7 ? 6 : 7).map(([k]) => k);
+  const top = (today ? models : models.slice(0, models.length > 7 ? 6 : 7)).map(([k]) => k);
   const color = k => { const i = top.indexOf(k); return i < 0 || i > 5 ? "var(--s7)" : `var(--s${i+1})`; };
   const series = top.map(k => ({k, label: byModel[k].label, color: color(k)}));
   if (models.length > top.length) series.push({k: "otros", label: `Otros (${models.length - top.length})`, color: "var(--s7)"});
@@ -1649,8 +1665,11 @@ function renderUsage(){
 
   const tot = models.reduce((a,[,m]) => ({n:a.n+m.n, ok:a.ok+m.ok, tk:a.tk+m.prompt+m.completion}), {n:0, ok:0, tk:0});
   $("uSum").innerHTML = `<div><b>${f(tot.n)}</b><span>consultas</span></div><div><b>${f(tot.n - tot.ok)}</b><span>errores</span></div>` +
-    `<div><b>${f(tot.tk)}</b><span>tokens</span></div><div><b>${f(Math.round(tot.n / days * 10) / 10)}</b><span>consultas/día de media</span></div>`;
-  $("uLegend").innerHTML = series.length > 1 ? series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join("") : "";
+    `<div><b>${f(tot.tk)}</b><span>tokens</span></div>` +
+    (today ? `<div><b>${f(models.length)}</b><span>modelo${models.length === 1 ? "" : "s"} usado${models.length === 1 ? "" : "s"}</span></div>`
+           : `<div><b>${(tot.n / days).toLocaleString("es-ES", {maximumFractionDigits: 1})}</b><span>consultas/día de media</span></div>`);
+  $("uLegend").innerHTML = !today && series.length > 1 ? series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join("") : "";
+  if (today) renderUsageToday(models, color, f); else {
 
   // gráfica de barras apiladas: consultas por día
   const dayList = [], perDay = {};
@@ -1666,6 +1685,8 @@ function renderUsage(){
   let svg = "";
   for (let v = 0; v <= yMax; v += step) svg += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
   const every = Math.ceil(days / 10);
+  // al pulsar la barra de un día se ve el uso de cada modelo en ese día
+  $("uChart").onclick = e => { const c = e.target.closest(".col"); if (c?.dataset.d){ uDay = c.dataset.d; $("uTip").hidden = true; renderUsage(); } };
   dayList.forEach((d, i) => {
     const x = L + i*cw + (cw - bw)/2, segs = perDay[d] || {};
     let acc = 0, g = "";
@@ -1687,6 +1708,7 @@ function renderUsage(){
     tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (e.clientY + 14) + "px";
   };
   $("uChart").onmouseleave = () => $("uTip").hidden = true;
+  }
 
   // tablas (también sirven de vista accesible de la gráfica)
   const tr = (cells) => `<tr>${cells.join("")}</tr>`, num = v => `<td class="n">${f(v)}</td>`;
@@ -1701,8 +1723,50 @@ function renderUsage(){
   }
   $("uTables").innerHTML = html;
 }
-$("mUsage").onclick = async () => { $("profDd").classList.remove("open"); $("usageDlg").showModal(); await loadUsage(); };
-$("uDays").onchange = loadUsage;
+/* "Hoy": una barra por modelo, todas en el eje horizontal (sin apilar) */
+function renderUsageToday(models, color, f){
+  if (!models.length){ $("uChart").innerHTML = `<p class="muted" style="margin:24px 0;text-align:center">${uDay === isoDay(new Date()) ? "Hoy todavía no hay consultas." : "Ese día no hubo consultas."}</p>`; $("uChart").onmousemove = null; return; }
+  const maxN = Math.max(1, ...models.map(([, m]) => m.n));
+  const step = [1,2,5,10,20,50,100,200,500,1000].find(s => maxN / s <= 4) || 2000, yMax = Math.ceil(maxN / step) * step;
+  const W = Math.max(300, Math.round($("uChart").clientWidth) || 780), H = 230, L = 34, B = 44, T = 18, cw = (W - L) / models.length, bw = Math.max(8, Math.min(56, cw * 0.62));
+  const y = v => T + (H - T - B) * (1 - v / yMax);
+  const maxCh = Math.max(6, Math.floor(cw / 6.4));
+  const lines = label => {  // hasta 2 líneas que quepan bajo la barra
+    const words = label.replace(/^(☁|🏠) /, "$1\u00a0").split(" "), out = [""];
+    for (const w of words){
+      const cur = out[out.length-1];
+      if ((cur + " " + w).trim().length <= maxCh) out[out.length-1] = (cur + " " + w).trim();
+      else if (out.length < 2) out.push(w);
+      else { out[1] = (out[1] + " " + w).trim(); }
+    }
+    return out.map(l => l.length > maxCh ? l.slice(0, maxCh - 1) + "…" : l);
+  };
+  let svg = "";
+  for (let v = 0; v <= yMax; v += step) svg += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  models.forEach(([k, m], i) => {
+    const cx = L + i*cw + cw/2, x = cx - bw/2;
+    svg += `<g class="col" data-i="${i}"><rect class="hit" x="${L+i*cw}" y="${T-14}" width="${cw}" height="${H-T+14}" fill="transparent"/>` +
+      `<rect class="seg" x="${x}" y="${y(m.n)}" width="${bw}" height="${y(0)-y(m.n)}" rx="4" fill="${color(k)}"/>` +
+      `<text class="mval" x="${cx}" y="${y(m.n)-5}" text-anchor="middle">${f(m.n)}</text>` +
+      lines(m.label).map((l, j) => `<text class="mlabel" x="${cx}" y="${H-B+16+j*14}" text-anchor="middle">${esc(l)}</text>`).join("") + `</g>`;
+  });
+  $("uChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Consultas del día por modelo">${svg}</svg>`;
+  $("uChart").onclick = null;
+  $("uChart").onmousemove = e => {
+    const c = e.target.closest(".col"), tip = $("uTip");
+    if (!c){ tip.hidden = true; return; }
+    const [k, m] = models[+c.dataset.i];
+    tip.innerHTML = `<span class="sw" style="background:${color(k)}"></span><b>${esc(m.label)}</b><br>${f(m.n)} consulta${m.n===1?"":"s"} · ${f(m.n - m.ok)} error${m.n - m.ok===1?"":"es"}` +
+      `<br>Tokens: ${f(m.prompt)} entrada · ${f(m.completion)} salida`;
+    tip.hidden = false;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (e.clientY + 14) + "px";
+  };
+}
+addEventListener("resize", () => { if (uDay && usage && $("usageDlg").open) renderUsage(); });
+$("uToday").onclick = () => { const t = isoDay(new Date()); uDay = uDay === t ? null : t; $("uTip").hidden = true; renderUsage(); };
+$("uDayBack").onclick = () => { uDay = null; renderUsage(); };
+$("mUsage").onclick = async () => { $("profDd").classList.remove("open"); uDay = null; $("usageDlg").showModal(); await loadUsage(); };
+$("uDays").onchange = () => { uDay = null; loadUsage(); };
 $("uUser").onchange = loadUsage;
 
 /* ---------- plantillas de instrucciones (personales y compartidas por el admin) ---------- */
