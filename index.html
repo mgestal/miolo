@@ -355,6 +355,20 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 .seg label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);font-weight:600}
 .seg input{margin:0;width:auto}
 .seg label{white-space:nowrap}
+#cfgAdmin .seg{flex-wrap:nowrap;gap:6px}
+#cfgAdmin .seg label{flex:1 1 auto;justify-content:center;padding:7px 8px;min-width:0}
+#srcAuto{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:6px;margin-bottom:6px}
+#srcAuto label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:8px 10px;cursor:pointer;font-weight:400;white-space:normal}
+#srcAuto label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+#srcAuto label.off{opacity:.5;cursor:not-allowed}
+#srcAuto input{margin:3px 0 0;width:auto;flex:none}
+#srcAuto b{display:block;font-size:14px}
+#srcAuto small{display:block;color:var(--muted);font-size:12px;line-height:1.35;margin-top:2px}
+details.consensus{font-size:13px;margin:8px 0 2px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--panel)}
+details.consensus>summary{cursor:pointer;color:var(--muted);display:flex;align-items:center;gap:6px}
+details.consensus .ans{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+details.consensus .ans h4{margin:0 0 4px;font-size:13px}
+details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 
 @media (max-width:760px){
   aside{position:fixed;inset:0 auto 0 0;z-index:10;transform:translateX(-100%);transition:transform .2s;box-shadow:2px 0 12px #0003}
@@ -375,7 +389,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 </style>
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
 <div id="login">
   <form id="loginForm" class="lbox" autocomplete="on">
     <div class="lhead">
@@ -487,9 +501,12 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
       <div class="msearch"><input id="cfgFind" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Buscar en todos los proveedores: «qwen», «imágenes», «razona»…" aria-label="Buscar modelo">
         <div id="cfgFindRes" hidden></div></div>
       <div class="seg">
-        <label><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local (Raspberry)</label>
-        <label id="srcOrLbl"><input type="radio" name="cfgSrc" value="cloud"> <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg> Gratis en la nube</label>
+        <label id="srcAutoLbl" title="Miolo elige el modelo en cada pregunta"><input type="radio" name="cfgSrc" value="auto"> <svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg> Miolo automático</label>
+        <label title="El modelo de la Raspberry: nada sale de casa"><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local</label>
+        <label id="srcOrLbl" title="Eliges tú un modelo gratuito concreto de un proveedor en la nube"><input type="radio" name="cfgSrc" value="cloud"> <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg> Nube gratis</label>
       </div>
+      <div id="srcAuto" hidden role="radiogroup" aria-label="Perfil automático"></div>
+      <div class="help" id="srcAutoHelp" hidden>Miolo elige en cada pregunta el modelo gratuito más adecuado según lo que preguntas (código, razonamiento, imágenes, longitud), lo que queda de cada cupo y la velocidad medida. Si el elegido falla, prueba con el siguiente. Debajo de cada respuesta verás qué modelo contestó y por qué.</div>
       <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
         <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Actualizar lista</button></div>
@@ -709,10 +726,11 @@ async function refresh(){
   $("micBtn").hidden = $("imgBtn").hidden = !st.media?.cloudflare;
   $("webBtn").hidden = !st.web?.available; setWebBtn($("webBtn").classList.contains("on"));
   // «modelo · proveedor» (en local, la Raspberry hace de proveedor)
-  $("mtitle").textContent = (isRemote() ? remoteName() + " · " + provName() : modelName(st.model?.file) + " · Raspberry");
-  $("mtitle").title = $("mtitle").textContent;
+  $("mtitle").textContent = st.auto ? st.auto.name + " · " + (st.auto.id === "private" ? "Raspberry" : "automático")
+    : (isRemote() ? remoteName() + " · " + provName() : modelName(st.model?.file) + " · Raspberry");
+  $("mtitle").title = st.auto ? `${st.auto.name}: ${st.auto.desc}` + (st.auto_last ? `\nÚltima respuesta: ${st.auto_last.name} (${st.auto_last.provider})` : "") : $("mtitle").textContent;
   if (isRemote()){
-    dot.className="dot ok hide"; s.innerHTML = I("cloud") + " En la nube";  // en la nube el punto no aporta: el estado real va junto al nombre s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en la Raspberry`;
+    dot.className="dot ok hide"; s.innerHTML = st.auto ? I("spark") + " Elige el modelo en cada pregunta" : I("cloud") + " En la nube";  // en la nube el punto no aporta: el estado real va junto al nombre s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en la Raspberry`;
   } else if (st.service==="active" && st.ready){
     dot.className="dot ok";
     s.textContent = `Listo · ${fmtB(st.proc.memory)} RAM` + (st.idle_left_s!=null ? ` · auto-parada en ${Math.ceil(st.idle_left_s/60)} min` : "");
@@ -835,7 +853,7 @@ async function openCfg(msg=""){
   const c = cfgData = await api("config");
   const act = c.my_active || c.config.active || "local";
   $("cfgDefault").checked = false;
-  $("cfgDefaultInfo").textContent = "Modelo por defecto ahora: " + (c.config.active === "local" ? "🏠 Local" : "☁ " + orName((c.config.active || "").replace(/^[a-z]{2}:/, "")));
+  $("cfgDefaultInfo").textContent = "Modelo por defecto ahora: " + (c.config.active === "local" ? "🏠 Local" : autoOf(c.config.active) ? "✨ " + autoOf(c.config.active).name : "☁ " + orName((c.config.active || "").replace(/^[a-z]{2}:/, "")));
   $("cfgModel").disabled = me?.role !== "admin";
   $("cfgModel").title = me?.role !== "admin" ? "El archivo del modelo local lo elige el administrador (es el mismo para todos)" : "";
   $("cfgModel").innerHTML = c.models.map(m => `<option value="${esc(m.file)}">${esc(m.file)} (${fmtB(m.size)})</option>`).join("");
@@ -848,7 +866,8 @@ async function openCfg(msg=""){
   fillRemote();
   if (provOf(act)) $("cfgRemote").value = act;
   $("srcOrLbl").hidden = !avail.length;
-  document.querySelector(`input[name=cfgSrc][value=${provOf(act) ? "cloud" : "local"}]`).checked = true;
+  fillAuto(act);
+  document.querySelector(`input[name=cfgSrc][value=${srcOf(act)}]`).checked = true;
   showSrc(); showRemoteInfo();
   $("cfgCtx").innerHTML = c.ctx_options.map(n => `<option value="${n}" ${n===c.config.ctx?"selected":""}>${fmtN(n)}</option>`).join("");
   $("cfgThreads").max = c.ncpu; $("cfgThreads").value = c.config.threads;
@@ -864,6 +883,18 @@ async function openCfg(msg=""){
   updateCfgDel();
   if (!$("cfgDlg").open) $("cfgDlg").showModal();
 }
+/* Miolo automático: perfiles que eligen el modelo en cada pregunta */
+const autoOf = act => (cfgData?.auto_profiles || []).find(p => p.key === act);
+const srcOf = act => autoOf(act) ? "auto" : provOf(act) ? "cloud" : "local";
+function fillAuto(act){
+  const ps = cfgData?.auto_profiles || [], cloud = (cfgData?.providers || []).some(p => p.available);
+  $("srcAutoLbl").hidden = !ps.length;
+  $("srcAuto").innerHTML = ps.map(p => {
+    const off = p.id !== "private" && !cloud;
+    return `<label class="${off ? "off" : ""}" title="${off ? "Hace falta configurar al menos un proveedor en la nube" : esc(p.desc)}"><input type="radio" name="cfgAuto" value="${esc(p.key)}" ${p.key === act ? "checked" : ""} ${off ? "disabled" : ""}><span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></span></label>`;
+  }).join("");
+  if (!document.querySelector("input[name=cfgAuto]:checked")) document.querySelector("input[name=cfgAuto]:not(:disabled)")?.click();
+}
 /* buscador de modelos: todos los proveedores a la vez; al pulsar un resultado se activa ese modelo */
 function findModels(q){
   const norm = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -876,6 +907,7 @@ function findModels(q){
   });
   const out = [], c = cfgData || {};
   if (c.config?.model) out.push({active: "local", name: modelName(c.config.model), prov: "🏠 Local", hay: norm("local raspberry " + c.config.model), local: true});
+  for (const p of c.auto_profiles || []) out.push({active: p.key, name: p.name, prov: "✨ Automático", hay: norm(["miolo automatico auto", p.name, p.short, p.desc].join(" ")), auto: true});
   for (const p of (c.providers || []).filter(p => p.available))
     for (const m of p.models || []){
       const name = m.id === p.auto ? (p.id === "or" ? "Automático (cualquier gratuito)" : "Automático: " + (m.name.match(/\(([^,)]*)/)?.[1] || m.id)) : m.name;
@@ -904,8 +936,9 @@ async function activateFound(x){
   cfgData.my_active = r.my_active || x.active;
   // reflejar la elección en los desplegables de abajo
   const p = provOf(x.active);
-  document.querySelector(`input[name=cfgSrc][value=${p ? "cloud" : "local"}]`).checked = true;
+  document.querySelector(`input[name=cfgSrc][value=${srcOf(x.active)}]`).checked = true;
   if (p){ $("cfgProv").value = p.prefix; fillRemote(); $("cfgRemote").value = x.active; }
+  if (autoOf(x.active)) fillAuto(x.active);
   showSrc(); showRemoteInfo(); renderFind();
   $("cfgMsg").innerHTML = `✓ Activado: <b>${esc(x.name)}</b> (${esc(x.prov)}). Ya lo usan tus sesiones.` + (r.stopped_local ? " El modelo local se ha detenido porque ya nadie lo usa." : "");
   refresh();
@@ -976,8 +1009,9 @@ $("cfgRefresh").onclick = async () => {
 };
 const cfgSrc = () => document.querySelector("input[name=cfgSrc]:checked")?.value || "local";
 function showSrc(){
-  const local = cfgSrc()==="local";
-  $("srcLocal").style.display = local ? "flex" : "none"; $("srcRemote").hidden = local;
+  const local = cfgSrc()==="local", auto = cfgSrc()==="auto";
+  $("srcLocal").style.display = local ? "flex" : "none"; $("srcRemote").hidden = local || auto;
+  $("srcAuto").hidden = $("srcAutoHelp").hidden = !auto;
   updateCfgDel();
 }
 document.querySelectorAll("input[name=cfgSrc]").forEach(r => r.addEventListener("change", showSrc));
@@ -1040,7 +1074,8 @@ $("cfgDlg").addEventListener("close", async () => {
   lsSet("showStats", $("cfgStats").checked ? "1" : "0");
   lsSet("notifyDone", $("cfgNotify").checked ? "1" : "0");
   const admin = me?.role==="admin";
-  const choice = cfgSrc()==="local" ? {active:"local", ...(admin ? {model: $("cfgModel").value} : {})} : {active: $("cfgRemote").value};
+  const choice = cfgSrc()==="local" ? {active:"local", ...(admin ? {model: $("cfgModel").value} : {})}
+    : cfgSrc()==="auto" ? {active: document.querySelector("input[name=cfgAuto]:checked")?.value || "auto:auto"} : {active: $("cfgRemote").value};
   const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked} : {};
   const r = await api("config","PUT",{...choice, ...extra, apply: v==="apply"});
   if (r.error){ await uiAlert("Error: "+r.error); return; }
@@ -1298,7 +1333,7 @@ function fullContent(m){
 function statsText(s){
   if (!s) return "";
   const p = [];
-  if (s.model) p.push((s.remote ? "☁ " : "🏠 ") + s.model);
+  if (s.model) p.push((s.miolo ? "✨ " + s.miolo.name + " → " : s.remote ? "☁ " : "🏠 ") + s.model);
   if (s.prompt!=null) p.push(`entrada ${s.prompt}` + (s.cached ? ` (${s.cached} en caché)` : ""));
   if (s.completion!=null) p.push(`salida ${s.completion}` + (s.reasoning ? ` (${s.reasoning} razonando)` : ""));
   if (s.total!=null) p.push(`total ${s.total} tokens`);
@@ -1315,7 +1350,7 @@ $("exportMd").onclick = () => {
   for (const m of cur.messages){
     if (m.role==="user") md += `\n## 🧑 Usuario\n\n${fullContent(m)}\n`;
     else if (m.role==="summary") md += `\n## 🗜 Resumen de la conversación anterior\n\n${m.content}\n`;
-    else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats?.web?.sources?.length) md += `\nFuentes:\n` + m.stats.web.sources.map((x, i) => `${i + 1}. [${x.title}](${x.url})`).join("\n") + "\n"; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
+    else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats?.web?.sources?.length) md += `\nFuentes:\n` + m.stats.web.sources.map((x, i) => `${i + 1}. [${x.title}](${x.url})`).join("\n") + "\n"; if (m.stats?.consensus?.length) md += `\n<details><summary>Respuestas de cada modelo (consenso)</summary>\n\n` + m.stats.consensus.map(x => `### ${x.name} (${x.provider || ""})\n\n${x.text || "_No respondió: " + (x.error || "?") + "_"}`).join("\n\n") + `\n\n</details>\n`; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], {type:"text/markdown;charset=utf-8"}));
@@ -1406,7 +1441,10 @@ function statsHtml(s, speakable){
   if (!s) return "";
   const p = [];
   const sp = speakable ? `<span class="macts"><button type="button" class="ghost speak" title="Escuchar: leer la respuesta en voz alta">${I("volume")}</button><button type="button" class="ghost mcopy" title="Copiar la respuesta entera (en Markdown)">${I("copy")}</button></span>` : "";
-  if (s.model && s.remote){
+  if (s.model && s.miolo){
+    const mi = s.miolo;
+    p.push(`<span class="mname" title="${esc(`${mi.name} eligió ${s.model} (${s.cloud || ""}) para esta pregunta (${mi.category}): ${mi.reason}.` + (mi.skipped?.length ? `\nAntes probó sin éxito: ${mi.skipped.join(", ")}.` : "") + (s.consensus ? "\nRedactó la respuesta común a partir de las respuestas de varios modelos." : ""))}">${I("spark")}${esc(mi.name.replace(/^Miolo /, ""))} → <span class="mn">${esc(s.model)}</span></span>`);
+  } else if (s.model && s.remote){
     const auto = s.selected === "openrouter/free" && !s.fallback_from, fb = s.fallback_from, pn = s.cloud || "OpenRouter";
     p.push(`<span class="mname" title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">${I("cloud")}${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}<span class="mn">${esc(orName(s.model))}</span></span>`);
   } else if (s.model) p.push(`<span class="mname" title="Modelo local de la Raspberry">${I("home")}${esc(s.model)}</span>`);
@@ -1431,7 +1469,7 @@ function msgHtml(m){
   if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : "") + render(m.content) + filesHtml(m);
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
-  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + linkCites(render((m.content||"").replace(/^\s+/, "")), m.stats?.web) + sourcesHtml(m.stats?.web) + statsHtml(m.stats, !!(m.content||"").trim()) +
+  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + linkCites(render((m.content||"").replace(/^\s+/, "")), m.stats?.web) + sourcesHtml(m.stats?.web) + consensusHtml(m.stats?.consensus) + statsHtml(m.stats, !!(m.content||"").trim()) +
     (m.error ? `<div class="errbar"><button type="button" class="retry">${I("retry")}Reintentar</button><button type="button" class="ghost othermodel">${I("bot")}Probar con otro modelo</button></div>` : "");
 }
 const lastSummaryIdx = msgs => { for (let i = msgs.length-1; i >= 0; i--) if (msgs[i].role==="summary") return i; return -1; };
@@ -1576,6 +1614,12 @@ function setWebBtn(on){
                 : "Buscar en internet antes de responder (para noticias, precios, el tiempo o cualquier dato reciente). Los modelos sólo saben lo que aprendieron al entrenarse.") + quota;
 }
 $("webBtn").onclick = () => { setWebBtn(!$("webBtn").classList.contains("on")); saveSettingsSoon(); };
+function consensusHtml(list){
+  if (!list?.length) return "";
+  const ok = list.filter(x => x.text);
+  return `<details class="consensus"><summary>${I("spark")}Consenso a partir de ${ok.length} respuesta${ok.length === 1 ? "" : "s"}: ${list.map(x => esc(x.name)).join(" · ")}</summary>` +
+    list.map(x => `<div class="ans${x.text ? "" : " err"}"><h4>${esc(x.name)} <span class="muted small">(${esc(x.provider || "")}${x.ms ? ` · ${(x.ms / 1000).toFixed(1)} s` : ""})</span></h4>${x.text ? render(x.text) : `<span class="muted">No respondió: ${esc(x.error || "?")}</span>`}</div>`).join("") + `</details>`;
+}
 function sourcesHtml(w){
   if (!w) return "";
   if (w.error) return `<div class="sources err">${I("globe")}<span>No se pudo buscar en internet (${esc(w.error)}). La respuesta sale sólo de la memoria del modelo.</span></div>`;
@@ -1745,6 +1789,10 @@ async function streamChat(body, onUpdate){
         let j; try{ j = JSON.parse(line.slice(6)); }catch(_){ continue; }
         if (j.error){ out.error = j.error.message || String(j.error); continue; }
         if (j.llm_web){ out.web = j.llm_web; continue; }
+        if (j.llm_auto){ out.auto = j.llm_auto; out.retry = null; continue; }
+        if (j.llm_consensus){ out.consensus = j.llm_consensus.answers; continue; }
+        if (j.llm_notice?.type === "consensus"){ out.consensusWait = j.llm_notice; continue; }
+        if (j.llm_notice?.type === "auto_retry"){ out.retry = {from: j.llm_notice.from, code: j.llm_notice.code, auto: true}; continue; }
         if (j.llm_notice?.type === "web"){ out.web = {searching: true, query: j.llm_notice.query}; continue; }
         if (j.llm_notice){ const n = j.llm_notice; if (n.type === "queue") out.queue = n.seconds; else if (n.type === "retry") out.retry = n; else if (n.type === "fallback"){ out.fallback = n; out.retry = null; } continue; }
         if (j.model) out.model = j.model;
@@ -1864,14 +1912,24 @@ async function runTurn(sess, um){
     const waiting = !o.content && !o.reasoning;
     const note = waiting && o.web?.searching ? `${I("globe")} Buscando en internet: «${esc(o.web.query)}»…`
       : waiting && o.web?.sources?.length && !o.retry && !o.queue ? `${I("globe")} ${o.web.sources.length} resultados encontrados; el modelo los está leyendo… ${secs.toFixed(0)} s`
+      : waiting && o.consensus ? `${I("spark")} Han respondido ${o.consensus.filter(x => x.text).length} modelos; redactando la respuesta común… ${secs.toFixed(0)} s`
+      : waiting && o.consensusWait ? `${I("spark")} Preguntando a la vez a ${o.consensusWait.models.map(m => esc(m.name)).join(", ")}… (${o.consensusWait.done}/${o.consensusWait.models.length} han respondido) ${secs.toFixed(0)} s`
+      : waiting && o.retry?.auto ? `⚠️ ${esc(o.retry.from)} no responde (${o.retry.code === 429 ? "saturado o sin cupo" : "error " + o.retry.code}); Miolo prueba con el siguiente modelo…`
+      : waiting && o.auto ? `${I("spark")} ${esc(o.auto.profile_name)} → <b>${esc(o.auto.name)}</b> (${esc(o.auto.provider)}) · ${secs.toFixed(0)} s`
       : waiting && o.retry ? `⚠️ ${esc(orName(o.retry.from))} no responde (${o.retry.code === 429 ? "saturado" : "error " + o.retry.code}); probando con otro modelo gratuito…`
       : waiting && o.queue ? `⏳ En cola: ${esc(provName())} admite ${st.remote_rpm?.limit || 20} consultas por minuto. Se enviará en ~${o.queue} s…`
       : `Generando… ${secs.toFixed(0)} s`;
-    box.innerHTML = msgHtml({role:"assistant", content:o.content, reasoning:o.reasoning, stats: o.web?.sources ? {web: o.web} : undefined}).replace(/<div class="stats">[\s\S]*$/, "") + `<div class="stats live">${note}</div>`;
+    box.innerHTML = msgHtml({role:"assistant", content:o.content, reasoning:o.reasoning, stats: o.web?.sources || o.consensus ? {web: o.web?.sources ? o.web : undefined, consensus: o.consensus} : undefined}).replace(/<div class="stats">[\s\S]*$/, "") + `<div class="stats live">${note}</div>`;
     scroll();
   });
   res.stats.model = remote ? (res.model || remoteInfo()?.id) : modelName(st.model?.file); res.stats.remote = remote;
   if (remote){ res.stats.provider = res.provider; res.stats.selected = remoteInfo()?.id; res.stats.cloud = provName(); res.stats.auto = !!st.provider?.auto && st.provider.auto === remoteInfo()?.id; if (res.fallback) res.stats.fallback_from = res.fallback.from; }
+  if (res.auto){  // Miolo automático: el modelo que respondió de verdad y por qué
+    const a = res.auto;
+    Object.assign(res.stats, {model: a.name, remote: !a.local, cloud: a.provider, provider: null, selected: a.id, auto: false, fallback_from: null,
+      miolo: {profile: a.profile, name: a.profile_name, reason: a.reason, category: a.category, skipped: a.skipped}});
+  }
+  if (res.consensus) res.stats.consensus = res.consensus;
   if (fit.dropped) res.stats.trimmed = fit.dropped;
   if (res.web && !res.web.searching) res.stats.web = res.web;
   const msg = {role:"assistant", content: res.error ? (res.content.trim() ? res.content + "\n\n" : "") + `⚠️ ${res.error}` : res.content, stats: res.stats};

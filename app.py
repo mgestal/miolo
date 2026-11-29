@@ -288,7 +288,10 @@ def user_active(user, cfg=None):
     """Modelo efectivo de un usuario: el suyo o, si no eligió (o su proveedor ya no está configurado), el por defecto."""
     cfg = cfg or load_config()
     act = load_user_models().get(user) if user else None
-    if act and act != "local":
+    if act and act.startswith(router.PREFIX):
+        if not router.profile_of(act):
+            act = None
+    elif act and act != "local":
         prov, _ = providers.of(act)
         if not prov or not prov.available():
             act = None
@@ -297,7 +300,7 @@ def user_active(user, cfg=None):
 
 def anyone_uses_local(cfg=None):
     cfg = cfg or load_config()
-    return any(user_active(u, cfg) == "local" for u in load_users())
+    return any(user_active(u, cfg) in ("local", "auto:private") for u in load_users())
 
 
 def status(user=None):
@@ -316,6 +319,15 @@ def status(user=None):
     st["web"] = {"available": True, "keyless": not has_key, "used": web_used_month(), "limit": WEB_MONTHLY if has_key else None}
     if st["media"]["cloudflare"]:
         st["media"]["neurons"] = {"used": cf_neurons_today(), "limit": CF_DAILY_NEURONS}
+    prof = router.profile_of(cfg.get("active"))
+    if prof:  # Miolo automático: un modelo «virtual» que elige el real en cada pregunta
+        st["auto"] = router.public(prof["id"])
+        st["auto_last"] = router.last_choice.get(user)
+        if prof["id"] != "private":
+            st["provider"] = {"id": "auto", "prefix": router.PREFIX, "name": "Miolo", "available": True, "auto": None,
+                              "limits_per_model": False, "limits": {}}
+            st["remote"] = {"id": prof["id"], "name": prof["name"], "context": 131072, "vision": True,
+                            "reasoning": True, "temperature": True, "default_temperature": None}
     prov, rid = providers.of(cfg.get("active", "local"))
     if prov:
         st["provider"] = prov.public()
@@ -376,7 +388,37 @@ def background():
 
 # ------------------------------------------------- proveedores en la nube
 import providers  # noqa: E402  (OpenRouter, Google Gemini… ver providers.py)
+import router  # noqa: E402  (Miolo automático: elige el modelo para cada pregunta)
 providers.init(DATA_DIR)
+
+
+def usage_records(last=20000):
+    try:
+        with usage_lock:
+            lines = USAGE_LOG.read_text().splitlines()[-last:]
+    except OSError:
+        return []
+    out = []
+    for ln in lines:
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            pass
+    return out
+
+
+def local_state():
+    """Para el enrutador: ¿está listo el modelo local? (nombre, archivo y contexto)."""
+    cfg = load_config()
+    ready = service_metrics()["state"] == "active" and llm_health() == "ok"
+    info = model_cache.get("info") or {}
+    return {"ready": ready, "file": cfg["model"], "name": modelname_local(cfg["model"]),
+            "ctx": info.get("n_ctx") or cfg["ctx"]}
+
+
+router.init(usage_records, lambda pid, mid, tz: local_daily_count(pid, mid, tz),
+            lambda: max(0, CF_DAILY_NEURONS - cf_neurons_today()) if cloudflare() else None, local_state)
+router.load_cooldown(DATA_DIR / "auto_cooldown.json")
 
 
 def all_remote_names():
@@ -1378,7 +1420,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"config": cfg, "my_active": user_active(ctx["user"], cfg),
                             "own_choice": ctx["user"] in load_user_models(), "models": models, "ctx_options": CTX_OPTIONS,
                             "ncpu": os.cpu_count(),
-                            "providers": [dict(p.public(), models=p.models()) for p in providers.PROVIDERS.values()]})
+                            "providers": [dict(p.public(), models=p.models()) for p in providers.PROVIDERS.values()],
+                            "auto_profiles": [router.public(x["id"]) for x in router.PROFILES]})
         elif p == ["api", "search"]:
             self.send_json(search_sessions(ctx["user"], self.query().get("q", [""])[0]))
         elif p == ["api", "tree"]:
@@ -1657,7 +1700,7 @@ class Handler(BaseHTTPRequestHandler):
         ctx = getattr(self, "ctx", None) or {}
         admin = ctx.get("role") == "admin"
         if not admin:
-            extra = set(b) - {"active"}
+            extra = set(b) - {"active", "apply"}  # «apply» lo manda siempre el diálogo; sin admin no hace nada
             if extra:
                 return self.err(403, "Sólo el administrador puede cambiar " + ", ".join(sorted(extra)) + ".")
         act = None
@@ -1669,6 +1712,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.err(400, f"{prov.name} no está configurado.")
                 if not prov.find(rid):
                     return self.err(400, f"Ese modelo de {prov.name} no está disponible o no es gratuito.")
+            elif router.profile_of(act):
+                pass
             elif act != "local":
                 return self.err(400, "modelo no válido")
         with config_lock:
@@ -1826,6 +1871,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if j.get("error"):
             rec["error"] = str((j["error"] or {}).get("code") or "stream") if isinstance(j["error"], dict) else "stream"
+        if "_t1" not in rec and isinstance(j.get("choices"), list) and j["choices"]:
+            d = (j["choices"][0] or {}).get("delta") or {}
+            if d.get("content") or d.get("reasoning_content") or d.get("reasoning"):
+                rec["_t1"] = time.time()  # primer token: para medir la velocidad real de cada modelo
         if j.get("model"):
             rec["model"] = j["model"]
         if j.get("provider"):
@@ -1945,6 +1994,9 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.body_json()
         ctx = getattr(self, "ctx", None) or {}
         active = user_active(ctx.get("user"))  # el modelo elegido por ese usuario (o el por defecto), nunca el que mande el navegador
+        prof = router.profile_of(active)
+        if prof:
+            return self.auto_chat(prof["id"], payload, ctx)
         prov, rid = providers.of(active)
         remote = prov is not None
         web = payload.pop("web", None)
@@ -1963,7 +2015,7 @@ class Handler(BaseHTTPRequestHandler):
                "model": None, "provider": None, "prompt": None, "completion": None, "ok": False}
         if ctx.get("as"):
             rec["by"] = ctx.get("real")  # admin actuando como este usuario
-        upstream = error = first_error = None
+        upstream = error = first_error = body = None
         try:
             if remote:
                 # modelo elegido y, si está saturado o caído, el «automático» del proveedor como alternativa
@@ -1973,6 +2025,7 @@ class Handler(BaseHTTPRequestHandler):
                     body, _model, error = self.build_remote(prov, cand, payload)
                     if error:
                         break
+                    rec["_t0"] = time.time()
                     upstream, error = self.open_upstream(None, prov, body)
                     if upstream:
                         if i > 0:
@@ -1990,34 +2043,54 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if has_images:
                     return self.err(400, "El modelo local no admite imágenes. Elige en Ajustes un modelo en la nube con visión 👁.")
-                last_activity = time.time()
-                for k in ("model", "folder"):
-                    payload.pop(k, None)
-                clamp_sampling(payload, (model_cache.get("info") or {}).get("n_ctx") or load_config()["ctx"])
-                payload["stream"] = True
-                payload["stream_options"] = {"include_usage": True}
-                req = urllib.request.Request(LLM_URL + "/v1/chat/completions",
-                                             data=json.dumps(payload).encode(),
-                                             headers={"Content-Type": "application/json"})
-                upstream, error = self.open_upstream(req, False)
+                rec["_t0"] = time.time()
+                upstream, error = self.open_local(payload)
         except (BrokenPipeError, ConnectionResetError):
             rec.update(error="cliente", model=rec["selected"])  # el navegador se fue mientras esperaba en cola
-            log_usage(rec)
+            self.log_chat(rec)
             return
         if error:
             rec.update(error=error[0], model=rec["selected"])
-            log_usage(rec)
+            self.log_chat(rec)
             if first_error and first_error is not error:
                 error = (first_error[0], first_error[1] + f" Tampoco respondió el modelo alternativo ({prov.auto_name()}); prueba de nuevo en un rato.")
             return self.chat_error(*error)
+        self.relay(upstream, prov if remote else None, body, rec)
 
+    @staticmethod
+    def log_chat(rec):
+        """Registro de uso, con la espera hasta el 1er token y la duración (para aprender la velocidad real)."""
+        t0, t1 = rec.pop("_t0", None), rec.pop("_t1", None)
+        if t0 and t1 and rec.get("ok"):
+            rec["ttft"] = round((t1 - t0) * 1000)
+            rec["dur"] = round((time.time() - t0) * 1000)
+        log_usage(rec)
+
+    def open_local(self, payload):
+        """Petición a llama-server (el modelo local). Devuelve (respuesta, error)."""
+        global last_activity
+        last_activity = time.time()
+        p = dict(payload)
+        for k in ("model", "folder"):
+            p.pop(k, None)
+        clamp_sampling(p, (model_cache.get("info") or {}).get("n_ctx") or load_config()["ctx"])
+        p["stream"] = True
+        p["stream_options"] = {"include_usage": True}
+        req = urllib.request.Request(LLM_URL + "/v1/chat/completions", data=json.dumps(p).encode(),
+                                     headers={"Content-Type": "application/json"})
+        return self.open_upstream(req, False)
+
+    def relay(self, upstream, prov, body, rec):
+        """Pasa al navegador la respuesta (SSE) del modelo, leyendo de paso los datos para el registro de uso."""
+        global last_activity
+        remote = prov is not None
         if not self.sse_started:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.sse_started = True
-        sniff = b""  # se leen al vuelo los datos de las líneas SSE para el registro de uso
+        sniff = b""
         filt = prov.stream_filter(body.get("model")) if remote else None  # p. ej. Gemini: <thought> -> reasoning_content
         try:
             while True:
@@ -2049,9 +2122,231 @@ class Handler(BaseHTTPRequestHandler):
             if not remote:
                 rec["model"] = rec["selected"]  # llama-server devuelve un alias, mejor el archivo
             rec["ok"] = rec["completion"] is not None and "error" not in rec or bool(rec.get("stopped"))
-            log_usage(rec)
+            self.log_chat(rec)
             if remote:
                 prov.after_chat()
+
+    # ---------------------------------------------------------------- Miolo automático
+    RESEARCH_PROMPT = (
+        "Modo investigación. Responde como un analista riguroso: basa la respuesta en los resultados de la búsqueda "
+        "y cita cada dato con su número entre corchetes [n]; contrasta las fuentes entre sí y señala si se contradicen "
+        "o si alguna parece poco fiable; distingue los hechos comprobados de las opiniones o estimaciones e indica las "
+        "fechas cuando importen. Termina con una línea «Grado de confianza: alto, medio o bajo» y el motivo. Si los "
+        "resultados no bastan para responder, dilo claramente en lugar de inventar.")
+    CONSENSUS_PROMPT = (
+        "Modo consenso. Varios modelos de IA han respondido por separado a la última pregunta del usuario; sus "
+        "respuestas están abajo. Redacta tú la respuesta final para el usuario: quédate con lo que es correcto y en lo "
+        "que coinciden, corrige los errores que detectes y completa lo que falte. Si discrepan en algo importante, "
+        "añade al final una sección breve «Discrepancias» que explique en qué y cuál es más probable que sea correcta "
+        "y por qué. Fuera de esa sección no hables de «la respuesta A» ni de los modelos: responde directamente. "
+        "Si las respuestas citan fuentes con [n], conserva esas citas.")
+
+    @staticmethod
+    def add_system(payload, text):
+        msgs = payload["messages"]
+        if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str):
+            msgs[0]["content"] += "\n\n" + text
+        else:
+            msgs.insert(0, {"role": "system", "content": text})
+
+    def auto_chat(self, prof, payload, ctx):
+        """Miolo automático: elige el modelo para esta pregunta según el perfil y, si falla antes de responder,
+        prueba el siguiente candidato. Avisa al navegador del modelo elegido y por qué (llm_auto)."""
+        web = payload.pop("web", None)
+        payload.pop("model", None)
+        try:
+            has_images = self.prepare_messages(payload, ctx)
+        except ValueError as e:
+            return self.err(400, str(e))
+        think = bool((payload.get("chat_template_kwargs") or {}).get("enable_thinking"))
+        think = True if prof in ("think",) else False if prof == "fast" else think
+        payload["chat_template_kwargs"] = {"enable_thinking": think}
+        users = [m for m in payload["messages"] if m.get("role") == "user"]
+        try:
+            if prof == "private":
+                if web:
+                    self.sse_send({"llm_web": {"query": "", "sources": [],
+                                               "error": "Miolo Private no busca en internet: nada sale de la Raspberry."}})
+            else:
+                if prof == "research":
+                    if not isinstance(web, dict):
+                        web = {"query": router.text_of(users[-1]) if users else "",
+                               "prev": router.text_of(users[-2])[:200] if len(users) > 1 else ""}
+                    self.add_system(payload, self.RESEARCH_PROMPT)
+                if isinstance(web, dict):
+                    self.add_web_results(web, payload, ctx)
+            a = router.analyze(payload["messages"], think, has_images, payload.get("max_tokens"))
+            if prof == "consensus":
+                cands = self.consensus_step(a, payload, ctx)
+            else:
+                cands = router.plan(prof, a)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        if prof == "private" and has_images:
+            return self.chat_error(400, "Miolo Private usa sólo el modelo local, que no admite imágenes. "
+                                        "Elige otro perfil (por ejemplo Miolo Auto) para preguntar sobre imágenes.")
+        if not cands:
+            return self.chat_error(503, "Ahora mismo no hay ningún modelo gratuito disponible para esta pregunta "
+                                        "(cupos agotados, proveedores saturados o la conversación es demasiado larga). "
+                                        "Prueba en un rato o compacta la sesión.")
+        tried, first_error, upstream, chosen, body = [], None, None, None, None
+        rec = {}
+        for c in cands[:4]:
+            local = bool(c.get("local"))
+            rec = {"t": now_ms(), "user": ctx.get("user"), "source": "local" if local else "remote",
+                   "cloud": None if local else c["pid"], "selected": load_config()["model"] if local else c["id"],
+                   "model": None, "provider": None, "prompt": None, "completion": None, "ok": False, "auto": prof}
+            if ctx.get("as"):
+                rec["by"] = ctx.get("real")
+            try:
+                if local:
+                    if has_images or llm_health() != "ok":
+                        error = (503, "El modelo local está detenido: arráncalo con «Arrancar modelo».")
+                    else:
+                        rec["_t0"] = time.time()
+                        upstream, error = self.open_local(payload)
+                else:
+                    body, _m, error = self.build_remote(c["prov"], c["id"], payload)
+                    if not error:
+                        rec["_t0"] = time.time()
+                        upstream, error = self.open_upstream(None, c["prov"], body)
+                        c["prov"].after_chat()
+            except (BrokenPipeError, ConnectionResetError):
+                rec.update(error="cliente", model=rec["selected"])
+                self.log_chat(rec)
+                return
+            if upstream:
+                chosen = c
+                break
+            tried.append(c["name"])
+            first_error = first_error or error
+            rec.update(error=error[0], model=rec["selected"])
+            self.log_chat(rec)
+            if not local and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410)):
+                router.penalize(c["pid"], c["id"], error[0])
+            if prof == "private":
+                break
+            try:
+                self.sse_send({"llm_notice": {"type": "auto_retry", "from": c["name"], "code": error[0]}})
+            except (BrokenPipeError, ConnectionResetError):
+                return
+        if not upstream:
+            if prof == "private":
+                return self.chat_error(*first_error)
+            return self.chat_error(first_error[0] if first_error else 503,
+                                   f"Miolo no ha conseguido respuesta de ningún modelo (probados: {', '.join(tried)}). "
+                                   + (f"Primer error: {first_error[1]} " if first_error else "") + "Prueba de nuevo en un rato.")
+        info = {"profile": prof, "profile_name": router.BY_ID[prof]["name"], "key": chosen["key"], "id": chosen["id"],
+                "name": chosen["name"], "provider": chosen["provider"], "local": bool(chosen.get("local")),
+                "reason": chosen.get("reason", ""), "category": a["category"], "skipped": tried}
+        router.last_choice[ctx.get("user")] = dict(info, t=now_ms())
+        try:
+            self.sse_send({"llm_auto": info})
+        except (BrokenPipeError, ConnectionResetError):
+            upstream.close()
+            return
+        self.relay(upstream, None if chosen.get("local") else chosen["prov"], body, rec)
+
+    def consensus_step(self, a, payload, ctx):
+        """Miolo Consensus: pregunta a la vez a tres modelos distintos, manda sus respuestas al navegador
+        (llm_consensus) y prepara la petición para que otro modelo redacte la respuesta común."""
+        members, synth = router.consensus_members(a)
+        if len(members) < 2:
+            self.sse_send({"llm_notice": {"type": "consensus_off"}})
+            return router.plan("think", a)
+        names = [{"name": m["name"], "provider": m["provider"]} for m in members]
+        self.sse_send({"llm_notice": {"type": "consensus", "models": names, "done": 0}})
+        results = [None] * len(members)
+        member_payload = dict(payload, max_tokens=min(payload.get("max_tokens") or 2000, 2000))
+
+        def work(i, c):
+            results[i] = self.collect(c, member_payload, ctx)
+
+        for i, c in enumerate(members):
+            threading.Thread(target=work, args=(i, c), daemon=True).start()
+        t0, second = time.time(), None
+        while True:
+            done = sum(r is not None for r in results)
+            ok = sum(1 for r in results if r and r.get("text"))
+            if done == len(members) or time.time() - t0 > 150:
+                break
+            if ok >= 2 and second is None:
+                second = time.time()
+            if second and time.time() - second > 25:  # no esperar indefinidamente al más lento
+                break
+            self.sse_send({"llm_notice": {"type": "consensus", "models": names, "done": done}})
+            time.sleep(1.5)
+        answers = [dict(r) if r else {"name": c["name"], "provider": c["provider"], "key": c["key"],
+                                      "error": "no respondió a tiempo"} for r, c in zip(list(results), members)]
+        self.sse_send({"llm_consensus": {"answers": answers}})
+        good = [x for x in answers if x.get("text")]
+        if not good:
+            return router.plan("auto", a)
+        letters = "ABCDE"
+        block = self.CONSENSUS_PROMPT + "\n\n" + "\n\n".join(
+            f"--- Respuesta {letters[i]} ---\n{x['text'][:8000]}" for i, x in enumerate(good)) + "\n\n--- Fin de las respuestas ---"
+        self.add_system(payload, block)
+        a2 = router.analyze(payload["messages"], a["think"], a["vision"], payload.get("max_tokens"))
+        for c in synth:
+            c["reason"] = f"redacta la respuesta común a partir de {len(good)} respuestas"
+        return [c for c in synth if c["context"] >= a2["need_ctx"]] or synth
+
+    def collect(self, c, payload, ctx):
+        """Respuesta completa (sin streaming hacia el navegador) de un modelo, para el modo consenso."""
+        prov, out = c["prov"], {"name": c["name"], "provider": c["provider"], "key": c["key"]}
+        body, _m, error = self.build_remote(prov, c["id"], payload)
+        if error:
+            return dict(out, error=error[1])
+        for _ in range(40):  # cola: como mucho ~20 s
+            if not prov.try_acquire(c["id"]):
+                break
+            time.sleep(0.5)
+        else:
+            return dict(out, error="límite por minuto ocupado")
+        rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote", "cloud": prov.id, "selected": c["id"],
+               "model": None, "provider": None, "prompt": None, "completion": None, "ok": False, "auto": "consensus",
+               "_t0": time.time()}
+        text, err = [], None
+        try:
+            resp = urllib.request.urlopen(prov.request(body), timeout=120)
+            prov.on_response(body.get("model"), resp.headers)
+            filt, buf = prov.stream_filter(body.get("model")), b""
+            while True:
+                chunk = resp.read1(4096)
+                last = not chunk
+                if filt:
+                    chunk = filt.flush() if last else filt.feed(chunk)
+                buf += chunk or b""
+                *lines, buf = buf.split(b"\n")
+                for ln in lines:
+                    self.sniff_sse(ln, rec)
+                    if ln.startswith(b"data: ") and not ln.startswith(b"data: [DONE]"):
+                        try:
+                            j = json.loads(ln[6:])
+                            d = ((j.get("choices") or [{}])[0] or {}).get("delta") or {}
+                            if d.get("content"):
+                                text.append(d["content"])
+                        except (ValueError, AttributeError, IndexError):
+                            pass
+                if last:
+                    break
+            resp.close()
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode(errors="replace")
+            prov.on_error(body.get("model"), e.code, raw)
+            err = prov.error_message(raw, e.code)
+            rec["error"] = e.code
+            if e.code in providers.RETRY_CODES:
+                router.penalize(prov.id, c["id"], e.code)
+        except Exception as e:
+            err = f"no responde ({type(e).__name__})"
+            rec["error"] = "red"
+        txt = re.sub(r"<think>.*?</think>", "", "".join(text), flags=re.S).strip()
+        rec["model"] = rec["model"] or c["id"]
+        rec["ok"] = bool(txt) and "error" not in rec
+        self.log_chat(rec)
+        prov.after_chat()
+        return dict(out, text=txt, ms=round((time.time() - rec["t"] / 1000) * 1000), error=None if txt else (err or "respuesta vacía"))
 
 if __name__ == "__main__":
     if not ENV_FILE.exists():

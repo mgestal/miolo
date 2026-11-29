@@ -85,7 +85,7 @@ details.faq > :last-child{margin-bottom:12px}
   <ol>
     <li><a href="#entrar"><span class="n">1</span>Entrar y contraseña</a></li>
     <li><a href="#pantalla"><span class="n">2</span>La pantalla</a></li>
-    <li><a href="#modelos"><span class="n">3</span>Modelos: local y en la nube</a></li>
+    <li><a href="#modelos"><span class="n">3</span>Modelos: automático, local y nube</a></li>
     <li><a href="#conversar"><span class="n">4</span>Conversar</a></li>
     <li><a href="#adjuntos"><span class="n">5</span>Adjuntar archivos</a></li>
     <li><a href="#sesiones"><span class="n">6</span>Sesiones y carpetas</a></li>
@@ -144,8 +144,8 @@ details.faq > :last-child{margin-bottom:12px}
 
 <!-- ============================================================ 3 -->
 <section id="modelos">
-<h2><span class="n">3</span>Modelos: local y en la nube</h2>
-<p>El «modelo» es la inteligencia artificial que responde. Hay dos tipos y <b>cada usuario elige el suyo</b>, que se usa en todas sus sesiones:</p>
+<h2><span class="n">3</span>Modelos: automático, local y en la nube</h2>
+<p>El «modelo» es la inteligencia artificial que responde. <b>Cada usuario elige el suyo</b>, que se usa en todas sus sesiones. Lo más cómodo es <a href="#auto">✨ Miolo automático</a>: Miolo elige en cada pregunta el más adecuado. También puedes fijar tú un modelo, que puede ser de dos tipos:</p>
 <div class="tablewrap"><table>
   <tr><th></th><th>🏠 Local (Raspberry)</th><th>☁ Gratis en la nube</th></tr>
   <tr><td><b>Dónde funciona</b></td><td>En la propia Raspberry Pi</td><td>En servidores de Internet</td></tr>
@@ -157,11 +157,35 @@ details.faq > :last-child{margin-bottom:12px}
   <tr><td><b>Coste</b></td><td>Gratis</td><td>Gratis (sólo se permiten modelos gratuitos)</td></tr>
 </table></div>
 
+<h3 id="auto">✨ Miolo automático</h3>
+<figure class="mid"><img src="img/24-miolo-auto.png" alt="Ventana Modelos con Miolo automático y sus siete perfiles" loading="lazy"><figcaption>🤖 Modelos → ✨ Miolo automático: eliges un perfil y Miolo elige el modelo en cada pregunta.</figcaption></figure>
+<p>Hay cientos de modelos gratuitos y cada uno tiene sus puntos fuertes, sus cupos y su velocidad. Con <b>Miolo automático</b> no hace falta conocerlos: eliges un <b>perfil</b> (qué te importa más) y, <b>en cada pregunta</b>, Miolo escoge el modelo que mejor encaja. No es sólo un modelo de reserva: la elección se hace siempre, mirando:</p>
+<ul>
+  <li><b>Qué preguntas</b>: si es de programación, de razonamiento (cálculos, demostraciones, análisis), una consulta sencilla, si lleva imágenes (hace falta un modelo con visión 👁) o si la conversación es muy larga (hace falta más contexto).</li>
+  <li><b>Lo capaz que es cada modelo</b> (tamaño y familia) y su especialidad.</li>
+  <li><b>La velocidad</b>: una estimación inicial que se corrige con lo que tardan de verdad las respuestas en esta web.</li>
+  <li><b>Los cupos</b>: lo que queda del cupo diario de cada modelo, si su límite por minuto obligaría a esperar en cola, y los fallos recientes. Los modelos con poco cupo (como los «Pro») se reservan para lo difícil.</li>
+</ul>
+<p>Si el modelo elegido falla antes de empezar a responder (saturado, sin cupo…), Miolo prueba <b>al momento con el siguiente</b>, de otro proveedor si puede, y aparta unos minutos el que falló.</p>
+<div class="tablewrap"><table>
+  <tr><th>Perfil</th><th>Qué prioriza</th></tr>
+  <tr><td><b>Miolo Auto</b></td><td>Equilibrio general: un modelo rápido para lo sencillo y uno más capaz para lo difícil. El recomendado para el día a día.</td></tr>
+  <tr><td><b>Miolo Fast</b></td><td>La respuesta más rápida: modelos ligeros en los proveedores más veloces. Desactiva «Pensar».</td></tr>
+  <tr><td><b>Miolo Think</b></td><td>El mayor razonamiento: modelos grandes que piensan paso a paso (activa «Pensar»). Más lento.</td></tr>
+  <tr><td><b>Miolo Private</b></td><td>Ejecución exclusivamente local: siempre el modelo de la Raspberry, nada sale de casa (tampoco búsquedas en internet). Hay que arrancarlo y no admite imágenes.</td></tr>
+  <tr><td><b>Miolo Code</b></td><td>Programación: modelos que destacan escribiendo y corrigiendo código.</td></tr>
+  <tr><td><b>Miolo Research</b></td><td>Investigación: <b>siempre busca en internet</b> (aunque 🌐 esté apagado), contrasta las fuentes, señala contradicciones, las cita con [n] y termina con el grado de confianza. Gasta una búsqueda del cupo mensual por pregunta.</td></tr>
+  <tr><td><b>Miolo Consensus</b></td><td>Consenso: pregunta <b>a la vez a tres modelos distintos</b> (de proveedores diferentes) y un cuarto redacta la respuesta común, corrigiendo errores y explicando las discrepancias. Es más lento y gasta cuatro consultas.</td></tr>
+</table></div>
+<p>Debajo de cada respuesta, la línea de datos dice qué perfil eligió qué modelo, por ejemplo <i>✨ Auto → GPT OSS 20B</i>. Pasa el ratón por encima para ver <b>por qué</b> (tipo de pregunta, «de los más rápidos», «bueno con código», cupo que le queda…) y si antes probó otros que fallaron. En la cabecera aparece el perfil (<i>Miolo Auto · automático</i>) y, al pasar el ratón, el modelo de la última respuesta.</p>
+<figure><img src="img/25-consenso.png" alt="Respuesta de Miolo Consensus con las respuestas de cada modelo desplegadas" loading="lazy"><figcaption>Miolo Consensus: la respuesta común y, en el desplegable, lo que respondió cada modelo (aquí uno de los tres no respondió y el consenso se hizo con dos).</figcaption></figure>
+<div class="box tip"><b class="t">¿Y si quiero un modelo concreto?</b><p>Elige <span class="ui">🏠 Local</span> o <span class="ui">☁ Nube gratis</span> y fija el modelo que quieras, como siempre. En el buscador de modelos, escribir <i>auto</i> o <i>miolo</i> muestra también los perfiles automáticos.</p></div>
+
 <h3>Elegir el modelo</h3>
 <figure class="mid"><img src="img/14-ajustes-openrouter.png" alt="Ventana Modelos con un modelo en la nube seleccionado" loading="lazy"><figcaption>🤖 Modelos con un modelo en la nube: primero el proveedor y después el modelo.</figcaption></figure>
 <ol>
   <li>Pulsa <span class="ui">🤖 Modelos</span>.</li>
-  <li>Elige <span class="ui">🏠 Local</span> o <span class="ui">☁ Gratis en la nube</span>. En la nube, escoge primero el <b>Proveedor</b> (OpenRouter, Google Gemini, Groq, NVIDIA NIM o Cloudflare) y después el <b>Modelo</b>. Junto a cada uno: 🧠 = puede razonar (casilla «Pensar»), 👁 = entiende imágenes, y el tamaño de su contexto (p. ej. <code>262k</code>).</li>
+  <li>Elige <span class="ui">✨ Miolo automático</span> (y un perfil: ver arriba), <span class="ui">🏠 Local</span> o <span class="ui">☁ Nube gratis</span>. En la nube, escoge primero el <b>Proveedor</b> (OpenRouter, Google Gemini, Groq, NVIDIA NIM o Cloudflare) y después el <b>Modelo</b>. Junto a cada uno: 🧠 = puede razonar (casilla «Pensar»), 👁 = entiende imágenes, y el tamaño de su contexto (p. ej. <code>262k</code>).</li>
   <li><b>Automático</b>: en OpenRouter, elige en cada pregunta un modelo gratuito disponible (bajo cada respuesta verás cuál respondió); en Google es Gemini Flash-Lite en Groq, un modelo rápido y con cupo (hoy GPT OSS 20B), y en NVIDIA, Nemotron 3.5 Super VL: los que tienen más cupo gratuito, y los que responden si el modelo elegido está saturado.</li>
   <li>Pulsa <span class="ui">Guardar</span>.</li>
 </ol>

@@ -12,6 +12,7 @@
 ## Funciones
 
 - Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
+- ✨ **Miolo automático**: modelos «virtuales» que eligen en cada pregunta el modelo gratuito más adecuado según la pregunta (código, razonamiento, imágenes, longitud), la capacidad de cada modelo, los cupos que quedan y la velocidad medida, con siete perfiles: Auto (equilibrio), Fast (latencia), Think (razonamiento), Private (sólo local), Code (programación), Research (busca y contrasta fuentes) y Consensus (tres modelos a la vez y un cuarto redacta la respuesta común). Si el elegido falla, prueba el siguiente.
 - Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
 - Con Cloudflare: 🎤 dictado por voz (Whisper), 🖼️ generación de imágenes (FLUX.1 schnell) y 🔊 lectura en voz alta de las respuestas (voz del navegador, gratis, o Deepgram Aura en español).
 - Buscador de modelos en todos los proveedores a la vez (por nombre, «razona», «imágenes» o «local»): pulsar un resultado lo activa.
@@ -37,6 +38,7 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 |---|---|
 | `app.py` | Servidor HTTP: login, API, proxy de streaming, control de llama-server y estadísticas |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
+| `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
 | `index.html` | La aplicación web completa (HTML, CSS y JS en un solo fichero) |
 | `modelos.html` | Página «Detalles de los modelos» |
 | `manual/` | Manual de usuario con capturas |
@@ -226,6 +228,10 @@ systemctl --user restart llm-webui.service
 ## Añadir otro proveedor
 
 En `providers.py`, crea una subclase de `Provider` con `id`, `prefix`, `name`, `key_file` y `base`. Si la API es compatible con OpenAI, normalmente basta con redefinir `fetch_models()` (lista y filtro de modelos) y, si hace falta, `build_body()`. Después regístrala en `init()`. Las clases `Groq` y `Nvidia` son buenos ejemplos.
+
+## Ajustar Miolo automático
+
+`router.py` puntúa cada modelo con una capacidad estimada (tabla `QUALITY`, expresiones regulares sobre el nombre; si nada coincide, se deduce del tamaño), una velocidad inicial por proveedor (`PROV_SPEED`) que se corrige con la medida real (espera hasta el primer token y tokens/s, guardados en `data/usage.jsonl` como `ttft` y `dur`) y el cupo que queda. Para un modelo nuevo que destaque, basta con añadirlo a `QUALITY` (o a `CODE_STRONG` si es de programación). Los modelos que fallan quedan apartados un tiempo (`data/auto_cooldown.json`).
 
 ## Solución de problemas
 
