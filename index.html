@@ -216,9 +216,8 @@ footer .media{font-size:18px;padding:6px 8px}
 #micBtn.rec{background:var(--danger);color:#fff;border-color:var(--danger);animation:micpulse 1.2s infinite}
 #micBtn.busy,#imgBtn.busy{opacity:.6;cursor:progress}
 @keyframes micpulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--danger) 25%,transparent)}}
-.mact{margin-top:6px;display:flex;gap:6px}
-.mact button{font-size:12px;padding:2px 9px}
-.mact button.on{background:var(--accent-soft);border-color:var(--accent)}
+.stats .speak{font-size:12px;line-height:1;padding:2px 5px;min-width:26px;text-align:center;border-radius:6px;margin-right:-4px}
+.stats .speak.on{background:var(--accent-soft);border-color:var(--accent)}
 .msg .lbl.gen{color:var(--muted);font-size:12.5px;margin-bottom:2px}
 .msg.assistant .imgs.gen img{max-width:min(512px,100%);max-height:none;border-radius:10px}
 
@@ -313,7 +312,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 }
 @media print{
   body{display:block;overflow:visible;height:auto;background:#fff;color:#000}
-  aside,header,#notice,#info,#sessbar,#sysbox,footer,.oldnote,.codewrap .copy,.mact{display:none!important}
+  aside,header,#notice,#info,#sessbar,#sysbox,footer,.oldnote,.codewrap .copy,.stats .speak{display:none!important}
   .mainwrap,main{display:block;overflow:visible;padding:0}
   #printhead{display:block!important;margin-bottom:12px}
   .msg{break-inside:avoid;border-color:#ccc;background:#fff!important}
@@ -1331,9 +1330,10 @@ async function loadOrNames(){
   const r = await api("remote-models").catch(() => null);
   addNames(r?.names);
 }
-function statsHtml(s){
+function statsHtml(s, speakable){
   if (!s) return "";
   const p = [];
+  const sp = speakable ? `<button type="button" class="ghost speak" title="Escuchar: leer la respuesta en voz alta">🔊</button> ` : "";
   if (s.model && s.remote){
     const auto = s.selected === "openrouter/free" && !s.fallback_from, fb = s.fallback_from, pn = s.cloud || "OpenRouter";
     p.push(`<span title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">☁ ${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}${esc(orName(s.model))}${s.provider ? ` <span class="muted">(${esc(s.provider)})</span>` : ""}</span>`);
@@ -1348,6 +1348,7 @@ function statsHtml(s){
   if (s.finish==="length") p.push("⚠️ cortado por límite de tokens");
   if (s.trimmed) p.push(`<span title="La conversación no cabe entera en el contexto de este modelo: se enviaron sólo los mensajes más recientes. Compacta la sesión (Más ▾ → Compactar) o elige un modelo con más contexto para que tenga en cuenta todo.">✂ ${s.trimmed} mensaje${s.trimmed === 1 ? "" : "s"} antiguo${s.trimmed === 1 ? "" : "s"} sin enviar (no caben)</span>`);
   if (s.stopped) p.push("⏹ detenido");
+  if (sp) p[0] = sp + (p[0] || "");
   return `<div class="stats">${p.join("<span>·</span>")}</div>`;
 }
 function filesHtml(m){
@@ -1358,8 +1359,7 @@ function msgHtml(m){
   if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : "") + render(m.content) + filesHtml(m);
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
-  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + render(m.content||"") + statsHtml(m.stats) +
-    (m.stats && (m.content||"").trim() ? `<div class="mact"><button type="button" class="ghost speak" title="Leer la respuesta en voz alta">🔊 Escuchar</button></div>` : "");
+  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + render(m.content||"") + statsHtml(m.stats, !!(m.content||"").trim());
 }
 const lastSummaryIdx = msgs => { for (let i = msgs.length-1; i >= 0; i--) if (msgs[i].role==="summary") return i; return -1; };
 function renderChat(){
@@ -1799,25 +1799,33 @@ function plainForSpeech(md){
 function stopSpeaking(){
   if (!speaking) return;
   try { speechSynthesis.cancel(); } catch(e){}
-  speaking.audio?.pause(); speaking.btn.classList.remove("on"); speaking.btn.textContent = speaking.btn.id === "cfgTtsTest" ? "▶ Probar" : "🔊 Escuchar"; speaking = null;
+  speaking.audio?.pause(); speaking.btn.classList.remove("on"); speakLabel(speaking.btn, "idle"); speaking = null;
 }
 function browserVoice(){
   const vs = speechSynthesis.getVoices(), pref = lsGet("ttsVoice") || "";
   return vs.find(v => v.voiceURI === pref) || vs.find(v => /^es-ES/i.test(v.lang) && /natural|online|google/i.test(v.name)) || vs.find(v => /^es-ES/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang));
 }
+// El botón de prueba (Modelos) lleva texto; el de cada respuesta, sólo icono con explicación al pasar el ratón
+function speakLabel(btn, state){
+  const test = btn.id === "cfgTtsTest";
+  const L = {idle: [test ? "▶ Probar" : "🔊", "Escuchar: leer la respuesta en voz alta"],
+             play: [test ? "⏹ Parar" : "⏹", "Parar la lectura"],
+             prep: [test ? "⏳ Preparando voz…" : "⏳", "Preparando la voz…"]}[state];
+  btn.textContent = L[0]; if (!test) btn.title = L[1];
+}
 async function speak(btn, text){
   if (speaking?.btn === btn){ stopSpeaking(); return; }
   stopSpeaking();
   text = plainForSpeech(text); if (!text) return;
-  speaking = {btn}; btn.classList.add("on"); btn.textContent = "⏹ Parar";
+  speaking = {btn}; btn.classList.add("on"); speakLabel(btn, "play");
   const done = () => { if (speaking?.btn === btn) stopSpeaking(); };
   if ((lsGet("ttsMode") || "browser") === "cf" && st.media?.cloudflare){
-    btn.textContent = "⏳ Preparando voz…";
+    speakLabel(btn, "prep");
     try {
       const r = await fetch("api/tts", {method: "POST", headers: {"X-LLM": "1", "Content-Type": "application/json"}, body: JSON.stringify({text, voice: lsGet("ttsCfVoice") || "aquila"})});
       if (!r.ok){ const d = await r.json().catch(() => ({})); done(); return uiAlert("Voz de Cloudflare: " + (d.error || r.statusText)); }
       if (speaking?.btn !== btn) return;
-      const a = new Audio(URL.createObjectURL(await r.blob())); speaking.audio = a; btn.textContent = "⏹ Parar";
+      const a = new Audio(URL.createObjectURL(await r.blob())); speaking.audio = a; speakLabel(btn, "play");
       a.onended = done; a.play().catch(done);
     } catch(e){ done(); }
     return;
@@ -1828,7 +1836,7 @@ async function speak(btn, text){
   parts.forEach((t, i) => { const u = new SpeechSynthesisUtterance(t.trim()); u.lang = v?.lang || "es-ES"; if (v) u.voice = v; if (i === parts.length - 1) u.onend = done; u.onerror = done; speechSynthesis.speak(u); });
 }
 $("chat").addEventListener("click", e => {
-  const b = e.target.closest(".mact .speak"); if (!b) return;
+  const b = e.target.closest(".stats .speak"); if (!b) return;
   const i = +b.closest(".msg")?.dataset.idx, m = cur?.messages?.[i]; if (m) speak(b, m.content);
 });
 
