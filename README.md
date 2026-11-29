@@ -21,6 +21,7 @@
 - Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas de la Raspberry (RAM, temperatura, CPU).
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
+- Copiar la respuesta entera, «Reintentar» cuando un modelo falla y copia de seguridad diaria de los datos (local y con rclone).
 
 ## Arquitectura
 
@@ -176,6 +177,18 @@ En la web, cada usuario elige el proveedor y el modelo en **🤖 Modelos**. Un p
 ### 8. Avisos por Telegram (opcional)
 
 Crea un bot con [@BotFather](https://t.me/BotFather). Guarda el token en un fichero con permisos 600 y el chat en otro con el contenido `{"chat_id": 123456789}`. Después descomenta las dos líneas `TELEGRAM_*` de `llm-webui.service`, ejecuta `systemctl --user daemon-reload` y reinicia el servicio. Los usuarios cuyo nombre empieza por `zz` no generan avisos; están pensados para pruebas.
+
+### 9. Copia de seguridad diaria (recomendada)
+
+`deploy/backup.sh` comprime la carpeta `data/` (usuarios, sesiones, carpetas, plantillas, ficheros subidos y registro de uso), conserva las copias de los últimos 15 días en `~/llm/backups` y, si tienes [rclone](https://rclone.org) configurado, las sube también a un remoto (Google Drive, por ejemplo) y comprueba que han llegado enteras. Si están los ficheros de Telegram, avisa del resultado. Las claves de los proveedores no se copian.
+
+```bash
+crontab -e
+# añade (ajusta el destino de rclone; vacío = sólo copia local):
+30 1 * * * RCLONE_DEST=GoogleDrive:Raspberry/Miolo /var/www/llm/deploy/backup.sh >> $HOME/llm/backups/backup.log 2>&1
+```
+
+Variables: `MIOLO_DATA`, `BACKUP_DIR`, `RETENTION_DAYS`, `RCLONE_DEST`, `TELEGRAM_TOKEN_FILE` y `TELEGRAM_CHAT_FILE` (los valores por defecto están al principio del script). Para restaurar: detén `llm-webui`, descomprime `miolo_data_FECHA.tar.gz` dentro de `/var/www/llm` (recrea `data/`) y vuelve a arrancarlo.
 
 ## Configuración por variables de entorno
 

@@ -98,6 +98,7 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 #menu{display:none}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--off);flex:none}
+.dot.hide{display:none}
 .dot.ok{background:var(--ok)}.dot.warn{background:var(--warn);animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.35}}
 #notice{display:none;padding:6px 14px;background:var(--sum);border-bottom:1px solid var(--sum-line);font-size:13px}
@@ -129,6 +130,7 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 #orUsage,#cfUsage{color:var(--muted);white-space:nowrap;font-size:11.5px;line-height:1.2;display:flex;flex-direction:column;align-items:flex-end;cursor:help}
 #orUsage[hidden],#cfUsage[hidden]{display:none}
 #orUsage b{font-weight:600}
+#orUsage .ic,#cfUsage .ic{width:12px;height:12px;vertical-align:-1px}
 #orUsage.warn,#cfUsage.warn{color:#e8912d;font-weight:600}
 #orUsage.full,#cfUsage.full{color:#d33;font-weight:600}
 .sysbtn{padding:3px 10px;font-size:13px;border-radius:7px;border-style:dashed;color:var(--muted)}
@@ -156,7 +158,12 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 .dd .menu .themesel{display:flex;gap:2px;margin:4px 6px;padding:2px;border-radius:8px;background:var(--line)}
 .dd .menu .themesel button{flex:1;width:auto;text-align:center;padding:4px 8px;font-size:12.5px;border-radius:6px;white-space:nowrap;color:var(--muted)}
 .dd .menu .themesel button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px #0002}
-.dd .menu button{display:block;width:100%;text-align:left;border:0;background:none}
+.dd .menu button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none}
+.ic{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+button .ic+span,button .ic~span{vertical-align:middle}
+.ic.spin{animation:icspin 1s linear infinite}@keyframes icspin{to{transform:rotate(360deg)}}
+header button,#sessbar button,.btns button,dialog .row button{display:inline-flex;align-items:center;gap:6px}
+.dd .menu .themesel button{justify-content:center;gap:5px}
 .dd .menu button:hover,.dd .menu label.mitem:hover{background:var(--line)}
 .dd .menu label.mitem{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:8px;cursor:pointer;color:var(--text);white-space:nowrap}
 #sysbox{display:none;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
@@ -164,15 +171,18 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 #sysbox textarea{width:100%;min-height:60px;resize:vertical}
 
 main{flex:1;overflow-y:auto;padding:16px}
-.wrap{max-width:860px;margin:0 auto}
+.wrap{max-width:48em;margin:0 auto}
 .msg{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere}
-.msg.user{background:var(--user);border-color:transparent;margin-left:12%}
+.msg.user{background:var(--user);border-color:transparent;margin-left:auto;width:fit-content;max-width:85%;min-width:min(200px,85%);border-radius:14px 14px 4px 14px}
+.msg.assistant{position:relative;border-radius:4px 14px 14px 14px}
+.msg.assistant::before{content:"";position:absolute;left:-40px;top:2px;width:28px;height:28px;border-radius:8px;background:url(icons/icon.svg) center/contain no-repeat}
+@media (max-width:1100px){.msg.assistant::before{display:none}.msg.assistant{border-radius:10px}}
 .msg.summary{background:var(--sum);border-color:var(--sum-line)}
 .msg.summary .lbl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
 .msg.old{opacity:.55}
 .msg.flash{outline:3px solid var(--accent);transition:outline .3s}
 .oldnote{text-align:center;font-size:12px;color:var(--muted);margin:-4px 0 14px}
-.stats{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
+.stats{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
 .stats b{color:var(--text);font-weight:600}
 body.hide-stats .msg .stats:not(.live){display:none}
 details.think{font-size:13px;color:var(--muted);margin-bottom:6px;white-space:pre-wrap}
@@ -187,7 +197,7 @@ pre{background:var(--code);padding:10px;border-radius:6px;overflow-x:auto}
 .imgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .imgs img{max-width:220px;max-height:160px;border-radius:6px;border:1px solid var(--line);display:block}
 .chip img{width:22px;height:22px;object-fit:cover;border-radius:4px}
-#docsChip{cursor:pointer;color:var(--muted);white-space:nowrap;font-size:13px}
+#docsChip{cursor:pointer;color:var(--muted);white-space:nowrap;font-size:13px;display:inline-flex;align-items:center;gap:2px}
 #docsChip:hover{color:var(--text)}
 .frow .docs{font-weight:400;color:var(--muted);font-size:11.5px}
 #docsList{margin:6px 0 10px}
@@ -212,15 +222,26 @@ footer{padding:8px 14px 10px;background:var(--panel);border-top:1px solid var(--
 #chips{max-width:860px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px}
 #chips:not(:empty){margin-bottom:6px}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 10px}
-footer form{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+footer form{max-width:48em;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
 #input{flex:1;resize:none;padding:8px 10px;border-radius:8px;min-height:42px;max-height:200px}
 footer.dragging{outline:2px dashed var(--accent);outline-offset:-4px}
-footer .media{font-size:18px;padding:6px 8px}
+footer .media,#attachBtn{font-size:18px;padding:6px 8px;display:inline-flex;align-items:center;gap:4px}
+footer .media .ic,#attachBtn .ic{width:20px;height:20px}
+#micBtn.rec{color:#d33}
 #micBtn.rec{background:var(--danger);color:#fff;border-color:var(--danger);animation:micpulse 1.2s infinite}
 #micBtn.busy,#imgBtn.busy{opacity:.6;cursor:progress}
 @keyframes micpulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--danger) 25%,transparent)}}
-.stats .speak{font-size:12px;line-height:1;padding:2px 5px;min-width:26px;text-align:center;border-radius:6px;margin-right:-4px}
-.stats .speak.on{background:var(--accent-soft);border-color:var(--accent)}
+.stats .macts{display:inline-flex;gap:2px;margin-right:6px;vertical-align:middle}
+.stats .macts button{line-height:1;padding:3px 5px;border-radius:6px;color:var(--muted);display:inline-flex}
+.stats .macts button:hover{color:var(--accent)}
+.stats .macts .ic{width:15px;height:15px}
+.stats .macts button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.stats .mname{display:inline-flex;align-items:center;gap:4px}
+.codewrap .copy{display:inline-flex;align-items:center;gap:4px}
+.errbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.errbar button{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+#chat > .msg:not(:last-child) .errbar{display:none}
+.stats .mname .ic{width:14px;height:14px}
 .msg .lbl.gen{color:var(--muted);font-size:12.5px;margin-bottom:2px}
 .msg.assistant .imgs.gen img{max-width:min(512px,100%);max-height:none;border-radius:10px}
 
@@ -238,13 +259,24 @@ dialog .help{font-size:12.5px;color:var(--muted)}
 dialog .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
 
 /* login, perfil y usuarios */
-#login{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;align-items:center;justify-content:center;padding:16px}
+#login{position:fixed;inset:0;z-index:50;background:radial-gradient(1200px 600px at 15% -10%,#2f6fde55,transparent 60%),radial-gradient(900px 500px at 110% 110%,#2f6fde40,transparent 60%),var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 #login.show{display:flex}
-.lbox{width:min(360px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+.lbox{width:min(370px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px 26px 24px;box-shadow:0 12px 40px #1b2a4a22,0 2px 6px #0000000d}
+#loginForm .lhead{text-align:center;margin-bottom:14px}
+#loginForm h2{font-size:24px;letter-spacing:-.3px;margin:0 0 2px}
+#loginForm .llogo{margin:0 auto 12px;width:76px;height:76px;filter:drop-shadow(0 6px 14px #2f6fde55)}
+#loginForm p.ltag{margin:0 0 4px}
+#loginForm .lhint{margin:14px 0 0;text-align:center;font-size:13px}
+.lcredits{font-size:12px;color:var(--muted);display:flex;gap:10px;align-items:center}
+.lcredits a{color:var(--muted);text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+.lcredits a:hover{color:var(--accent)}
+#login:has(#loginForm[hidden]) .lcredits{display:none}
 .lbox h2{margin:0 0 4px;font-size:19px}
 .lbox p{margin:0 0 14px;color:var(--muted);font-size:13.5px}
 .lbox label{display:block;font-weight:600;font-size:13.5px;margin:10px 0 3px}
-.lbox input{width:100%;padding:8px 10px}
+.lbox input{width:100%;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.lbox input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+.lbox button[type=submit]{border-radius:9px}
 .lbox button[type=submit]{width:100%;margin-top:16px;padding:8px}
 .ferr{color:var(--danger);font-size:13px;min-height:18px;margin-top:8px}
 #impbar{display:none;padding:7px 14px;background:var(--warn);color:#fff;font-size:13.5px;align-items:center;gap:10px;flex-wrap:wrap}
@@ -314,8 +346,9 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
   .msg.user{margin-left:6%}
 }
 @media print{
+  .msg.assistant::before{display:none}
   body{display:block;overflow:visible;height:auto;background:#fff;color:#000}
-  aside,header,#notice,#info,#sessbar,#sysbox,footer,.oldnote,.codewrap .copy,.stats .speak{display:none!important}
+  aside,header,#notice,#info,#sessbar,#sysbox,footer,.oldnote,.codewrap .copy,.stats .macts,.errbar{display:none!important}
   .mainwrap,main{display:block;overflow:visible;padding:0}
   #printhead{display:block!important;margin-bottom:12px}
   .msg{break-inside:avoid;border-color:#ccc;background:#fff!important}
@@ -325,16 +358,19 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 </style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
 <div id="login">
   <form id="loginForm" class="lbox" autocomplete="on">
-    <img class="llogo" src="icons/icon.svg" alt="" width="48" height="48">
-    <h2>Miolo</h2>
-    <p class="ltag"><b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline</p>
-    <p>Inicia sesión para continuar.</p>
+    <div class="lhead">
+      <img class="llogo" src="icons/icon.svg" alt="" width="76" height="76">
+      <h2>Miolo</h2>
+      <p class="ltag"><b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline</p>
+    </div>
     <label for="lUser">Usuario</label><input id="lUser" name="username" autocomplete="username" autocapitalize="none" required>
     <label for="lPass">Contraseña</label><input id="lPass" name="password" type="password" autocomplete="current-password" required>
     <div class="ferr" id="lErr"></div>
     <button type="submit" class="primary">Entrar</button>
+    <p class="lhint muted">Pide tu usuario a quien administra esta Raspberry.</p>
   </form>
   <form id="mustForm" class="lbox" hidden>
     <h2>Cambia tu contraseña</h2>
@@ -346,6 +382,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <button type="submit" class="primary">Guardar y entrar</button>
     <button type="button" id="mustLogout" class="ghost" style="width:100%;margin-top:8px">Cerrar sesión</button>
   </form>
+  <div class="lcredits"><span>© Marcos Gestal</span><span>·</span><a href="https://github.com/mgestal/miolo" target="_blank" rel="noopener" title="Código fuente de Miolo en GitHub"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>mgestal/miolo</a></div>
 </div>
 <aside id="side">
   <div class="top">
@@ -361,24 +398,24 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 
 <div class="mainwrap">
   <header>
-    <button id="menu" class="ghost" title="Sesiones">☰</button>
+    <button id="menu" class="ghost" title="Sesiones"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
     <div class="titlebox"><h1 id="mtitle">Miolo</h1><span id="mhealth" hidden></span></div>
     <span class="pill"><span id="dot" class="dot"></span><span id="status">…</span></span>
     <button id="power" disabled>…</button>
     <button id="infoBtn" title="Memoria, contexto, gráficas y datos del modelo">Info ▾</button>
-    <button id="cfgBtn" title="Elegir el modelo (local o en la nube) y ver sus detalles">🤖 Modelos</button>
-    <span class="dd" id="profDd"><button id="profBtn" title="Perfil">👤 <span id="profName"></span> ▾</button>
+    <button id="cfgBtn" title="Elegir el modelo (local o en la nube) y ver sus detalles"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg><span>Modelos</span></button>
+    <span class="dd" id="profDd"><button id="profBtn" title="Perfil"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span id="profName"></span> ▾</button>
       <span class="menu">
-        <button id="mPw">🔑 Cambiar contraseña</button>
-        <button id="mManual">📖 Manual</button>
-        <button id="mUsage">📊 Uso…</button>
-        <button id="mUsers">👥 Usuarios…</button>
-        <button id="mAs">🎭 Conectarse como…</button>
-        <button id="mBack">↩ Volver a mi usuario</button>
+        <button id="mPw"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Cambiar contraseña</button>
+        <button id="mManual"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Manual</button>
+        <button id="mUsage"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Uso…</button>
+        <button id="mUsers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>Usuarios…</button>
+        <button id="mAs"><svg class="ic" aria-hidden="true"><use href="#i-login"/></svg>Conectarse como…</button>
+        <button id="mBack"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Volver a mi usuario</button>
         <div class="themesel" title="Apariencia de la web en este navegador">
-          <button type="button" data-theme="auto" title="Igual que el sistema">🖥 Auto</button><button type="button" data-theme="light">☀️ Claro</button><button type="button" data-theme="dark">🌙 Oscuro</button>
+          <button type="button" data-theme="auto" title="Igual que el sistema"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg>Auto</button><button type="button" data-theme="light"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg>Claro</button><button type="button" data-theme="dark"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg>Oscuro</button>
         </div>
-        <button id="mLogout">🚪 Cerrar sesión</button>
+        <button id="mLogout"><svg class="ic" aria-hidden="true"><use href="#i-logout"/></svg>Cerrar sesión</button>
       </span>
     </span>
   </header>
@@ -394,14 +431,14 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <label title="Razonamiento paso a paso: mejores respuestas pero mucho más lento"><input type="checkbox" id="think"> Pensar</label>
     <label id="tempLbl" title="Temperatura (0 a 2). Vacío = valor recomendado para el modelo.&#10;&#10;• Baja (0–0,7): casi siempre elige las palabras más probables. Respuestas precisas y algo repetitivas.&#10;• Media (0,7–1,2): algo de variedad, sigue siendo coherente.&#10;• Alta (hasta 2): la probabilidad se reparte entre casi todo el vocabulario, que incluye chino, árabe, coreano, código… Basta con que elija una palabra rara para que la siguiente parta de un texto ya extraño, y en pocas palabras todo se desmorona: la respuesta empieza bien y degenera en texto sin sentido.">Temp. <input type="number" id="temp" min="0" max="2" step="0.1" placeholder="auto"></label>
     <label title="Máximo de tokens que el modelo puede generar en cada respuesta (vacío = sin límite). La respuesta se corta al llegar a él.">Máx. tokens por respuesta <input type="number" id="maxtok" min="1" step="64" placeholder="∞"></label>
-    <button id="sysBtn" class="sysbtn" title="Instrucciones que el modelo seguirá en todas las respuestas de esta sesión (prompt de sistema)">📝 Sin instrucciones</button>
+    <button id="sysBtn" class="sysbtn" title="Instrucciones que el modelo seguirá en todas las respuestas de esta sesión (prompt de sistema)"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><span>Sin instrucciones</span></button>
     <span id="usageBox"><span id="orUsage" hidden></span><span id="cfUsage" hidden></span></span>
     <span class="dd" id="moreDd"><button id="moreBtn" class="ghost">Más ▾</button>
       <span class="menu">
         <label class="mitem" title="Al superar el 80 % del contexto, resume automáticamente la conversación antes de enviar"><input type="checkbox" id="autoCompact"> Auto-compactar (al 80 %)</label>
-        <button id="compactBtn" title="Resume la conversación y libera contexto">🗜 Compactar ahora</button>
-        <button id="exportMd">⬇ Exportar a Markdown</button>
-        <button id="exportPdf">🖨 Imprimir / PDF</button>
+        <button id="compactBtn" title="Resume la conversación y libera contexto"><svg class="ic" aria-hidden="true"><use href="#i-shrink"/></svg>Compactar ahora</button>
+        <button id="exportMd"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Exportar a Markdown</button>
+        <button id="exportPdf"><svg class="ic" aria-hidden="true"><use href="#i-printer"/></svg>Imprimir / PDF</button>
       </span>
     </span>
   </div>
@@ -411,9 +448,9 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
   <footer id="footer">
     <div id="chips"></div>
     <form id="form">
-      <button type="button" id="attachBtn" class="ghost" title="Adjuntar archivos de texto (también puedes arrastrarlos aquí)" style="font-size:18px;padding:6px 8px">📎</button>
-      <button type="button" id="micBtn" class="ghost media" title="Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar" hidden>🎤</button>
-      <button type="button" id="imgBtn" class="ghost media" title="Generar una imagen (FLUX en Cloudflare) con lo que escribas en el cuadro" hidden>🖼️</button>
+      <button type="button" id="attachBtn" class="ghost" title="Adjuntar archivos de texto (también puedes arrastrarlos aquí)" ><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg></button>
+      <button type="button" id="micBtn" class="ghost media" title="Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
+      <button type="button" id="imgBtn" class="ghost media" title="Generar una imagen (FLUX en Cloudflare) con lo que escribas en el cuadro" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></button>
       <input type="file" id="fileInput" multiple hidden>
       <input type="file" id="docInput" multiple hidden>
       <textarea id="input" rows="1" placeholder="Escribe tu pregunta… (Enter envía, Mayús+Enter nueva línea)"></textarea>
@@ -424,18 +461,18 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 
 <dialog id="cfgDlg">
   <form method="dialog" id="cfgForm">
-    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 id="cfgTitle" style="margin:0">Modelos</h2><a href="modelos" target="_blank" rel="noopener" id="cfgDetails" style="font-size:13.5px;color:var(--accent)">📋 Detalles de los modelos ↗</a></div>
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 id="cfgTitle" style="margin:0">Modelos</h2><a href="modelos" target="_blank" rel="noopener" id="cfgDetails" style="font-size:13.5px;color:var(--accent);display:inline-flex;align-items:center;gap:5px"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Detalles de los modelos <svg class="ic" aria-hidden="true"><use href="#i-external"/></svg></a></div>
     <div id="cfgAdmin">
     <div class="row"><label>Tu modelo (para todas tus sesiones)</label>
       <div class="msearch"><input id="cfgFind" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Buscar en todos los proveedores: «qwen», «imágenes», «razona»…" aria-label="Buscar modelo">
         <div id="cfgFindRes" hidden></div></div>
       <div class="seg">
-        <label><input type="radio" name="cfgSrc" value="local"> 🏠 Local (Raspberry)</label>
-        <label id="srcOrLbl"><input type="radio" name="cfgSrc" value="cloud"> ☁ Gratis en la nube</label>
+        <label><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local (Raspberry)</label>
+        <label id="srcOrLbl"><input type="radio" name="cfgSrc" value="cloud"> <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg> Gratis en la nube</label>
       </div>
-      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado">🗑 Eliminar</button></div>
+      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
-        <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)">🔄 Actualizar lista</button></div>
+        <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Actualizar lista</button></div>
         <div class="help" id="cfgRemoteInfo" style="margin-top:4px"></div>
         <div id="cfgLimits" class="limbox" hidden></div>
         <div class="help">☁ Gratuitos y ejecutados en la nube: las preguntas salen de la Raspberry.</div></div>
@@ -449,7 +486,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
       <span class="help">4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.</span></div>
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
     </div>
-    <div class="row"><label for="cfgTts">Voz para «🔊 Escuchar» las respuestas</label>
+    <div class="row"><label for="cfgTts">Voz para «Escuchar» las respuestas</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="cfgTts" style="flex:1;min-width:180px"><option value="browser">Del navegador (gratis y sin límite)</option><option value="cf">Cloudflare Aura (más natural, con cupo diario)</option></select>
         <select id="cfgTtsVoice" style="flex:1;min-width:160px" aria-label="Voz"></select><button type="button" id="cfgTtsTest">▶ Probar</button></div>
       <span class="help" id="cfgTtsHelp"></span></div>
@@ -499,7 +536,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
       <div class="btns" style="margin-top:6px"><button type="button" id="noteCancel">Cancelar</button><button type="button" id="noteSave" class="primary">Guardar nota</button></div>
     </div>
     <div class="ferr" id="docsErr"></div>
-    <div class="btns"><button type="button" id="noteAdd">🗒 ＋ Nota de texto</button><button type="button" id="docsAdd">📄 ＋ Archivos (texto o PDF)</button><button value="close" class="primary">Cerrar</button></div>
+    <div class="btns"><button type="button" id="noteAdd"><svg class="ic" aria-hidden="true"><use href="#i-note"/></svg>Nota de texto</button><button type="button" id="docsAdd"><svg class="ic" aria-hidden="true"><use href="#i-files"/></svg>Archivos (texto o PDF)</button><button value="close" class="primary">Cerrar</button></div>
   </form>
 </dialog>
 <dialog id="usageDlg" class="wide">
@@ -605,11 +642,12 @@ const fmtK = n => n==null ? "–" : n >= 1e6 ? +(n/1e6).toFixed(n % 1e6 ? 1 : 0)
 const fmtParams = n => n==null ? "–" : (n/1e9).toFixed(2)+" B";
 const estTok = s => Math.ceil(s.length/3.5);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+const I = (n, cls) => `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 function render(md){
   const parts = md.split(/```(\w*)\n?([\s\S]*?)(?:```|$)/g); let out="";
   for (let i=0;i<parts.length;i++){
     if (i%3===0) out += esc(parts[i]).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").replace(/^#{1,6} (.*)$/gm,"<b>$1</b>").replace(/\n/g,"<br>");
-    else if (i%3===2) out += `<div class="codewrap"><div class="codebar"><span>${esc(parts[i-1] || "código")}</span><button type="button" class="ghost copy" title="Copiar el código">📋 Copiar</button></div><pre><code>${esc(parts[i])}</code></pre></div>`;
+    else if (i%3===2) out += `<div class="codewrap"><div class="codebar"><span>${esc(parts[i-1] || "código")}</span><button type="button" class="ghost copy" title="Copiar el código">${I("copy")}<span>Copiar</span></button></div><pre><code>${esc(parts[i])}</code></pre></div>`;
   }
   return out;
 }
@@ -623,7 +661,7 @@ async function copyText(t){
 document.addEventListener("click", async e => {
   const b = e.target.closest(".codewrap .copy"); if (!b) return;
   const ok = await copyText(b.closest(".codewrap").querySelector("code").textContent);
-  b.textContent = ok ? "✓ Copiado" : "No se pudo copiar"; setTimeout(() => b.textContent = "📋 Copiar", 1600);
+  b.innerHTML = ok ? I("check") + "<span>Copiado</span>" : "No se pudo copiar"; setTimeout(() => b.innerHTML = I("copy") + "<span>Copiar</span>", 1600);
 });
 function meter(frac, warnAt=.75, critAt=.9){
   const f = Math.max(0, Math.min(1, frac||0));
@@ -644,10 +682,11 @@ async function refresh(){
   try { st = await api("status"); } catch(e){ $("status").textContent="Sin conexión con la interfaz"; return; }
   const dot=$("dot"), s=$("status"), p=$("power"); s.title = "";
   $("micBtn").hidden = $("imgBtn").hidden = !st.media?.cloudflare;
-  $("mtitle").textContent = (isRemote() ? remoteName() : modelName(st.model?.file)) + " · Pi";
+  // «modelo · proveedor» (en local, la Raspberry hace de proveedor)
+  $("mtitle").textContent = (isRemote() ? remoteName() + " · " + provName() : modelName(st.model?.file) + " · Raspberry");
   $("mtitle").title = $("mtitle").textContent;
   if (isRemote()){
-    dot.className="dot ok"; s.textContent = "☁ En la nube"; s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en la Raspberry`;
+    dot.className="dot ok hide"; s.innerHTML = I("cloud") + " En la nube";  // en la nube el punto no aporta: el estado real va junto al nombre s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en la Raspberry`;
   } else if (st.service==="active" && st.ready){
     dot.className="dot ok";
     s.textContent = `Listo · ${fmtB(st.proc.memory)} RAM` + (st.idle_left_s!=null ? ` · auto-parada en ${Math.ceil(st.idle_left_s/60)} min` : "");
@@ -890,9 +929,9 @@ $("cfgProv").addEventListener("change", () => { fillRemote(); showRemoteInfo(); 
 $("cfgRefresh").onclick = async () => {
   const p = cfgProvider(); if (!p) return;
   const b = $("cfgRefresh"), sel = $("cfgRemote").value, old = new Set((p.models||[]).map(m => m.id));
-  b.disabled = true; b.textContent = "⏳ Consultando…";
+  b.disabled = true; b.innerHTML = I("spin", "spin") + "Consultando…";
   const r = await api("remote-models?force=1&provider=" + encodeURIComponent(p.id)).catch(() => null);
-  b.disabled = false; b.textContent = "🔄 Actualizar lista";
+  b.disabled = false; b.innerHTML = I("refresh") + "Actualizar lista";
   const np = r?.providers?.[0];
   if (!np?.models?.length){ $("cfgMsg").textContent = `⚠️ No se pudo consultar a ${p.name}. Prueba más tarde.`; return; }
   const models = np.models, now = new Set(models.map(m => m.id));
@@ -998,7 +1037,7 @@ function renderDocsChip(){
   if (instr) note.innerHTML = `📁 Además se aplican las instrucciones de la carpeta «${esc(pname)}»: “${esc(instr.length > 140 ? instr.slice(0, 140) + "…" : instr)}” <a data-editfolder>editar</a>`;
   if (el.hidden) return;
   const tk = docs.reduce((a, d) => a + d.tokens, 0);
-  el.textContent = (docs.length ? `📚${docs.length}` : "") + (instr ? "📝" : "");
+  el.innerHTML = (docs.length ? I("files") + docs.length : "") + (instr ? " " + I("doc") : "");
   el.title = (instr ? `Instrucciones de la carpeta «${pname}»:\n${instr.length > 400 ? instr.slice(0, 400) + "…" : instr}\n\n` : "") +
     (docs.length ? `Documentos (~${fmtN(tk)} tokens) que se envían como contexto en cada consulta:\n` + docs.map(d => `• ${d.name} (~${fmtN(d.tokens)} tokens)`).join("\n") + "\n\n" : "") +
     "Clic para gestionarlos.";
@@ -1008,9 +1047,9 @@ function renderDocsList(){
   const p = tree.projects.find(x => x.id === docsFolder); if (!p) return;
   const docs = p.docs || [], tk = docs.reduce((a, d) => a + d.tokens, 0), n = ctxSize();
   $("docsTitle").textContent = `📁 Carpeta «${p.name}»`;
-  const icon = d => d.note ? "🗒" : /\.pdf$/i.test(d.name) ? "📕" : "📄";
+  const icon = d => I(d.note ? "note" : /\.pdf$/i.test(d.name) ? "pdf" : "doc");
   $("docsList").innerHTML = docs.length
-    ? docs.map(d => `<div class="docrow"><span class="n" title="${esc(d.name)}">${icon(d)} ${esc(d.name)}</span><span class="muted small">~${fmtN(d.tokens)} tk</span>${d.note ? `<button type="button" class="ghost" data-editdoc="${d.id}" title="Editar la nota">✎</button>` : ""}<button type="button" class="ghost" data-deldoc="${d.id}" title="Quitar">🗑</button></div>`).join("") +
+    ? docs.map(d => `<div class="docrow"><span class="n" title="${esc(d.name)}">${icon(d)} ${esc(d.name)}</span><span class="muted small">~${fmtN(d.tokens)} tk</span>${d.note ? `<button type="button" class="ghost" data-editdoc="${d.id}" title="Editar la nota">${I("pencil")}</button>` : ""}<button type="button" class="ghost" data-deldoc="${d.id}" title="Quitar">${I("trash")}</button></div>`).join("") +
       `<p class="small ${n && tk > n * 0.6 ? "" : "muted"}" style="margin:8px 0 0">${n && tk > n * 0.6 ? "⚠️ " : ""}Total: ~${fmtN(tk)} tokens${n ? ` de ${fmtN(n)} de contexto del modelo activo` : ""}.</p>`
     : `<p class="muted small">Esta carpeta aún no tiene documentos ni notas.</p>`;
 }
@@ -1084,17 +1123,17 @@ function renderTree(){
   renderDocsChip();
   const srow = s => `<div class="srow ${cur?.id===s.id?"active":""}" draggable="true" data-sid="${s.id}" title="${esc(s.title)} · ${s.n_messages} mensajes · ${fmtN(s.tokens)} tokens · ${new Date(s.updated).toLocaleString("es-ES")}">
           <span class="t">${esc(s.title)}</span><span class="tok">${s.tokens ? fmtN(s.tokens)+" tk" : ""}</span>
-          <span class="acts"><button class="ghost" data-act="sren" title="Renombrar">✎</button><button class="ghost" data-act="sdel" title="Borrar sesión">🗑</button></span>
+          <span class="acts"><button class="ghost" data-act="sren" title="Renombrar">${I("pencil")}</button><button class="ghost" data-act="sdel" title="Borrar sesión">${I("trash")}</button></span>
         </div>`;
   const folders = tree.projects.map(p => {
     const ss = tree.sessions.filter(s => s.project_id === p.id);
     return `<div class="folder ${closed.has(p.id)?"closed":""}" data-folder="${p.id}">
       <div class="frow" data-fid="${p.id}">
-        <span class="caret">▾</span><span>📁</span><span style="flex:1">${esc(p.name)}${p.docs?.length ? ` <span class="docs" title="${p.docs.length} documento(s) de contexto">📚${p.docs.length}</span>` : ""}${(p.instructions||"").trim() ? ` <span class="docs" title="Tiene instrucciones de carpeta">📝</span>` : ""}</span><span class="count">${ss.length}</span>
+        <span class="caret">▾</span><span class="fic">${I("folder")}</span><span style="flex:1">${esc(p.name)}${p.docs?.length ? ` <span class="docs" title="${p.docs.length} documento(s) de contexto">${I("files")}${p.docs.length}</span>` : ""}${(p.instructions||"").trim() ? ` <span class="docs" title="Tiene instrucciones de carpeta">${I("doc")}</span>` : ""}</span><span class="count">${ss.length}</span>
         <span class="acts">
-          <button class="ghost" data-act="psess" title="Nueva sesión aquí">＋</button>
-          <button class="ghost" data-act="pdocs" title="Instrucciones y documentos de la carpeta">📚</button>
-          <button class="ghost" data-act="pren" title="Renombrar">✎</button><button class="ghost" data-act="pdel" title="Borrar carpeta (sus sesiones quedan sin carpeta)">🗑</button>
+          <button class="ghost" data-act="psess" title="Nueva sesión aquí">${I("plus")}</button>
+          <button class="ghost" data-act="pdocs" title="Instrucciones y documentos de la carpeta">${I("files")}</button>
+          <button class="ghost" data-act="pren" title="Renombrar">${I("pencil")}</button><button class="ghost" data-act="pdel" title="Borrar carpeta (sus sesiones quedan sin carpeta)">${I("trash")}</button>
         </span>
       </div>
       ${ss.map(srow).join("")}
@@ -1198,7 +1237,7 @@ function currentSettings(){
 function setSysBtn(){
   const t = $("system").value.trim(), b = $("sysBtn");
   b.classList.toggle("on", !!t);
-  b.textContent = t ? "✓ Con instrucciones" : "📝 Sin instrucciones";
+  b.innerHTML = t ? I("check") + "<span>Con instrucciones</span>" : I("doc") + "<span>Sin instrucciones</span>";
   b.title = t ? `Esta sesión tiene instrucciones (prompt de sistema) que el modelo sigue en todas las respuestas:\n\n«${t.length > 240 ? t.slice(0, 240) + "…" : t}»\n\nPulsa para verlas o cambiarlas.`
               : "Esta sesión no tiene instrucciones. Pulsa para escribir unas que el modelo seguirá en todas las respuestas (prompt de sistema), o elegir una plantilla.";
 }
@@ -1337,11 +1376,11 @@ async function loadOrNames(){
 function statsHtml(s, speakable){
   if (!s) return "";
   const p = [];
-  const sp = speakable ? `<button type="button" class="ghost speak" title="Escuchar: leer la respuesta en voz alta">🔊</button> ` : "";
+  const sp = speakable ? `<span class="macts"><button type="button" class="ghost speak" title="Escuchar: leer la respuesta en voz alta">${I("volume")}</button><button type="button" class="ghost mcopy" title="Copiar la respuesta entera (en Markdown)">${I("copy")}</button></span>` : "";
   if (s.model && s.remote){
     const auto = s.selected === "openrouter/free" && !s.fallback_from, fb = s.fallback_from, pn = s.cloud || "OpenRouter";
-    p.push(`<span title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">☁ ${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}${esc(orName(s.model))}${s.provider ? ` <span class="muted">(${esc(s.provider)})</span>` : ""}</span>`);
-  } else if (s.model) p.push(`<span title="Modelo local de la Raspberry">🏠 ${esc(s.model)}</span>`);
+    p.push(`<span class="mname" title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">${I("cloud")}${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}${esc(orName(s.model))}${s.provider ? ` <span class="muted">(${esc(s.provider)})</span>` : ""}</span>`);
+  } else if (s.model) p.push(`<span class="mname" title="Modelo local de la Raspberry">${I("home")}${esc(s.model)}</span>`);
   if (s.prompt!=null) p.push(`Entrada <b>${fmtN(s.prompt)}</b>` + (s.cached ? ` <span title="Tokens reutilizados de la caché (no se recalculan)">(${fmtN(s.cached)} en caché)</span>` : ""));
   if (s.completion!=null) p.push(`Salida <b>${fmtN(s.completion)}</b>` + (s.reasoning ? ` (${fmtN(s.reasoning)} razonando)` : ""));
   if (s.total!=null) p.push(`Total <b>${fmtN(s.total)}</b> tokens`);
@@ -1363,7 +1402,8 @@ function msgHtml(m){
   if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : "") + render(m.content) + filesHtml(m);
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
-  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + render(m.content||"") + statsHtml(m.stats, !!(m.content||"").trim());
+  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + render((m.content||"").replace(/^\s+/, "")) + statsHtml(m.stats, !!(m.content||"").trim()) +
+    (m.error ? `<div class="errbar"><button type="button" class="retry">${I("retry")}Reintentar</button><button type="button" class="ghost othermodel">${I("bot")}Probar con otro modelo</button></div>` : "");
 }
 const lastSummaryIdx = msgs => { for (let i = msgs.length-1; i >= 0; i--) if (msgs[i].role==="summary") return i; return -1; };
 function renderChat(){
@@ -1419,7 +1459,7 @@ function renderModelBadge(){
   const pct = u.limit ? u.used / u.limit * 100 : 0;
   const mfull = m.limit && m.used >= m.limit, mwarn = m.limit && m.used >= m.limit * 0.75;
   $("orUsage").className = pct >= 95 || mfull ? "full" : pct >= 80 || mwarn ? "warn" : "";
-  const perMin = mfull ? `⏳ ${m.used}/${m.limit} · ${m.free_in} s` : m.limit ? `☁ ${m.used}/${m.limit} por min` : `☁ ${m.used} en el último min`;
+  const perMin = mfull ? `⏳ ${m.used}/${m.limit} · ${m.free_in} s` : m.limit ? `${I("cloud")} ${m.used}/${m.limit} por min` : `${I("cloud")} ${m.used} en el último min`;
   const pctTxt = `${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %`;
   const today = u.neurons ? `${fmtN(u.used)}/${fmtN(u.limit)} neuronas hoy (${pctTxt})` : u.tokens ? `${fmtK(u.used)}/${fmtK(u.limit)} tokens/mes (${pctTxt})` : u.limit ? `${fmtN(u.used)}/${fmtN(u.limit)} ${u.rolling ? "24 h" : "hoy"} (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)` : `${fmtN(u.used)} hoy`;
   $("orUsage").innerHTML = `<span>${perMin}</span><span>${today}</span>`;
@@ -1445,7 +1485,7 @@ function renderCfUsage(u){
   if (el.hidden) return;
   const pct = n.limit ? n.used / n.limit * 100 : 0, left = Math.max(0, n.limit - n.used);
   el.className = pct >= 95 ? "full" : pct >= 80 ? "warn" : "";
-  el.innerHTML = `<span>☁ Cloudflare</span><span>${fmtN(Math.round(n.used))}/${fmtN(n.limit)} neuronas hoy (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)</span>`;
+  el.innerHTML = `<span>${I("cloud")} Cloudflare</span><span>${fmtN(Math.round(n.used))}/${fmtN(n.limit)} neuronas hoy (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)</span>`;
   el.title = `Hoy: ${fmtN(Math.round(n.used))} de ${fmtN(n.limit)} neuronas gratuitas de Cloudflare — quedan ${fmtN(Math.round(left))}.\n` +
     `Las comparten todas las personas y todo lo que usa Cloudflare: 🎤 dictado (muy poco), 🖼️ imágenes (unas 170 cada una), 🔊 voz de Aura (unas 2,7 por carácter) y los modelos de chat cf:.\n` +
     `Al agotarse, esas funciones dejan de ir hasta que el cupo se renueva a las 00:00 UTC (01:00 en invierno, 02:00 en verano, hora peninsular).\n` +
@@ -1697,6 +1737,10 @@ $("form").onsubmit = async e => {
   if (imgs.length) um.images = imgs.map(f => ({id:f.id, name:f.name, size:f.size}));
   attachments = []; renderChips();
   $("input").value=""; $("input").style.height="auto";
+  await runTurn(sess, um);
+};
+// Envía una pregunta y guarda la respuesta (también lo usa «Reintentar» tras un error)
+async function runTurn(sess, um){
   sess.messages.push(um);
   const ud = addMsg("user"); ud.dataset.idx = sess.messages.length-1; ud.innerHTML = msgHtml(um);
   const box = addMsg("assistant");
@@ -1722,7 +1766,8 @@ $("form").onsubmit = async e => {
   res.stats.model = remote ? (res.model || remoteInfo()?.id) : modelName(st.model?.file); res.stats.remote = remote;
   if (remote){ res.stats.provider = res.provider; res.stats.selected = remoteInfo()?.id; res.stats.cloud = provName(); res.stats.auto = !!st.provider?.auto && st.provider.auto === remoteInfo()?.id; if (res.fallback) res.stats.fallback_from = res.fallback.from; }
   if (fit.dropped) res.stats.trimmed = fit.dropped;
-  const msg = {role:"assistant", content: res.content + (res.error ? `\n\n⚠️ ${res.error}` : ""), stats: res.stats};
+  const msg = {role:"assistant", content: res.error ? (res.content.trim() ? res.content + "\n\n" : "") + `⚠️ ${res.error}` : res.content, stats: res.stats};
+  if (res.error) msg.error = true;
   if (res.reasoning) msg.reasoning = res.reasoning;
   box.dataset.idx = sess.messages.length;
   box.innerHTML = msgHtml(msg);
@@ -1731,14 +1776,25 @@ $("form").onsubmit = async e => {
   await saveSession(sess);
   if (cur?.id===sess.id) renderCtx();
   loadTree();
-};
+}
+
+// Botones bajo una respuesta con error: repetir la misma pregunta o elegir otro modelo
+$("chat").addEventListener("click", async e => {
+  if (e.target.closest(".errbar .othermodel")){ $("cfgBtn").click(); return; }
+  if (!e.target.closest(".errbar .retry") || busy || !cur) return;
+  const sess = cur, msgs = sess.messages;
+  if (!msgs.at(-1)?.error || msgs.at(-2)?.role !== "user" || !canSend()) return;
+  msgs.pop(); const um = msgs.pop();
+  renderChat();
+  await runTurn(sess, um);
+});
 
 /* ---------- Cloudflare Workers AI: dictado (Whisper), imágenes (FLUX) y lectura en voz alta ---------- */
 const blobToDataUrl = b => new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = ko; fr.readAsDataURL(b); });
 let micRec = null, micTimer = null;
 function micUi(state, secs){
   const b = $("micBtn"); b.classList.toggle("rec", state==="rec"); b.classList.toggle("busy", state==="busy");
-  b.textContent = state==="rec" ? `⏹ ${Math.floor(secs||0)} s` : state==="busy" ? "⏳" : "🎤";
+  b.innerHTML = state==="rec" ? I("stop") + `<span style="font-size:13px">${Math.floor(secs||0)} s</span>` : state==="busy" ? I("spin", "spin") : I("mic");
   b.title = state==="rec" ? "Grabando… pulsa para terminar y transcribir" : state==="busy" ? "Transcribiendo…" : "Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar";
 }
 $("micBtn").onclick = async () => {
@@ -1812,10 +1868,10 @@ function browserVoice(){
 // El botón de prueba (Modelos) lleva texto; el de cada respuesta, sólo icono con explicación al pasar el ratón
 function speakLabel(btn, state){
   const test = btn.id === "cfgTtsTest";
-  const L = {idle: [test ? "▶ Probar" : "🔊", "Escuchar: leer la respuesta en voz alta"],
-             play: [test ? "⏹ Parar" : "⏹", "Parar la lectura"],
-             prep: [test ? "⏳ Preparando voz…" : "⏳", "Preparando la voz…"]}[state];
-  btn.textContent = L[0]; if (!test) btn.title = L[1];
+  const L = {idle: [test ? "▶ Probar" : I("volume"), "Escuchar: leer la respuesta en voz alta"],
+             play: [test ? "⏹ Parar" : I("stop"), "Parar la lectura"],
+             prep: [test ? "⏳ Preparando voz…" : I("spin", "spin"), "Preparando la voz…"]}[state];
+  if (test) btn.textContent = L[0]; else { btn.innerHTML = L[0]; btn.title = L[1]; }
 }
 async function speak(btn, text){
   if (speaking?.btn === btn){ stopSpeaking(); return; }
@@ -1839,7 +1895,15 @@ async function speak(btn, text){
   const parts = text.match(/[^.!?¿¡]{1,220}[.!?]*|[^.!?]+/g) || [text], v = browserVoice();
   parts.forEach((t, i) => { const u = new SpeechSynthesisUtterance(t.trim()); u.lang = v?.lang || "es-ES"; if (v) u.voice = v; if (i === parts.length - 1) u.onend = done; u.onerror = done; speechSynthesis.speak(u); });
 }
-$("chat").addEventListener("click", e => {
+$("chat").addEventListener("click", async e => {
+  const c = e.target.closest(".stats .mcopy");
+  if (c){
+    const m = cur?.messages?.[+c.closest(".msg")?.dataset.idx]; if (!m) return;
+    const ok = await copyText(m.content || "");
+    c.innerHTML = ok ? I("check") : I("x"); c.title = ok ? "Copiado" : "No se pudo copiar";
+    setTimeout(() => { c.innerHTML = I("copy"); c.title = "Copiar la respuesta entera (en Markdown)"; }, 1600);
+    return;
+  }
   const b = e.target.closest(".stats .speak"); if (!b) return;
   const i = +b.closest(".msg")?.dataset.idx, m = cur?.messages?.[i]; if (m) speak(b, m.content);
 });
@@ -1878,7 +1942,7 @@ function applyRole(){
   $("mBack").hidden = !me.as;
   $("impbar").classList.toggle("show", !!me.as);
   $("impUser").textContent = me.as || ""; $("impReal").textContent = me.real;
-  $("cfgBtn").textContent = "🤖 Modelos";
+  $("cfgBtn").innerHTML = I("bot") + "<span>Modelos</span>";
   $("noticeBtn").hidden = me.role!=="admin";
 }
 $("profBtn").onclick = e => { e.stopPropagation(); $("profDd").classList.toggle("open"); };
