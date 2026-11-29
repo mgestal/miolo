@@ -268,11 +268,13 @@ def candidates(a):
                 w = min(ln["n"], 8)
                 sp = (sp * 2 + meas * w) / (2 + w)
             h = prov.health(mid) if prov.id == "or" else None
+            fb = votes_of(prov.prefix + mid)
             out.append({
                 "prov": prov, "pid": prov.id, "id": mid, "key": prov.prefix + mid,
                 "name": re.sub(r"^Automático \(([^,)]*).*$", r"\1", m.get("name") or mid),
                 "provider": prov.name, "context": ctxlen, "vision": bool(m.get("vision")),
-                "reasoning": bool(m.get("reasoning")), "quality": quality_of(prov.id, mid, m.get("name") or ""),
+                "reasoning": bool(m.get("reasoning")),
+                "quality": max(0.0, min(10.0, quality_of(prov.id, mid, m.get("name") or "") + fb["adj"])), "votes": fb,
                 "speed": sp, "code": code_affinity(mid), "left": left, "wait": wait,
                 "uptime": (h or {}).get("uptime_5m"), "measured": bool(ln and ln["n"] >= 2),
                 "scarce": bool(re.search(r"-pro\b|-pro-|gemini-pro", mid)) or (prov.model_limits(mid).get("rpd") or 999) <= 100,
@@ -409,7 +411,7 @@ def _row(c, prof):
             "quality": round(c["quality"], 1) if "quality" in c else None,
             "speed": round(c["speed"], 1) if "speed" in c else None,
             "measured": c.get("measured", False), "left": c.get("left"), "context": c.get("context"),
-            "vision": c.get("vision"), "reasoning": c.get("reasoning"), "local": bool(c.get("local")),
+            "vision": c.get("vision"), "reasoning": c.get("reasoning"), "local": bool(c.get("local")), "votes": c.get("votes"),
             "last_resort": c.get("reason", "").startswith("último recurso")}
 
 
@@ -431,3 +433,48 @@ def preview(prof, n=4):
             rows = [r for r in rows if not r["last_resort"]][:n] or rows[:1]
         out.append({"category": label, "models": rows})
     return out
+
+
+# ------------------------------------------------------------ valoraciones 👍/👎 de las respuestas
+# Cada voto es de una respuesta concreta (usuario|sesión|mensaje), así que se puede cambiar o quitar.
+# La nota de capacidad de cada modelo se ajusta con el saldo de votos de todos los usuarios:
+#   ajuste = 2 · (👍 − 👎) / (👍 + 👎 + 4)   →  1 voto ≈ ±0,4; 10 a favor ≈ +1,4; nunca más de ±2
+FEEDBACK = {"path": None, "votes": {}, "agg": None}
+feedback_lock = threading.Lock()
+
+
+def load_feedback(path):
+    FEEDBACK["path"] = path
+    try:
+        FEEDBACK["votes"] = json.loads(path.read_text()).get("votes", {})
+    except (OSError, ValueError):
+        FEEDBACK["votes"] = {}
+
+
+def vote(user, sid, idx, key, rating, category=None):
+    vid = f"{user}|{sid}|{idx}"
+    with feedback_lock:
+        if rating:
+            FEEDBACK["votes"][vid] = {"key": key, "r": 1 if rating > 0 else -1, "cat": category, "t": int(time.time() * 1000)}
+        else:
+            FEEDBACK["votes"].pop(vid, None)
+        FEEDBACK["agg"] = None
+        if FEEDBACK["path"]:
+            tmp = FEEDBACK["path"].with_suffix(".tmp")
+            tmp.write_text(json.dumps({"votes": FEEDBACK["votes"]}, ensure_ascii=False, indent=1))
+            tmp.replace(FEEDBACK["path"])
+    return votes_of(key)
+
+
+def votes_of(key):
+    with feedback_lock:
+        if FEEDBACK["agg"] is None:
+            agg = {}
+            for v in FEEDBACK["votes"].values():
+                a = agg.setdefault(v["key"], {"up": 0, "down": 0})
+                a["up" if v["r"] > 0 else "down"] += 1
+            FEEDBACK["agg"] = agg
+        a = dict(FEEDBACK["agg"].get(key) or {"up": 0, "down": 0})
+    n = a["up"] + a["down"]
+    a["adj"] = round(2 * (a["up"] - a["down"]) / (n + 4), 2) if n else 0.0
+    return a

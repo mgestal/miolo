@@ -418,6 +418,7 @@ def local_state():
 router.init(usage_records, lambda pid, mid, tz: local_daily_count(pid, mid, tz),
             lambda: max(0, CF_DAILY_NEURONS - cf_neurons_today()) if cloudflare() else None, local_state)
 router.load_cooldown(DATA_DIR / "auto_cooldown.json")
+router.load_feedback(DATA_DIR / "feedback.json")
 
 
 def all_remote_names():
@@ -1603,6 +1604,21 @@ class Handler(BaseHTTPRequestHandler):
                 d["projects"][proj["id"]] = proj
                 save_store(d)
             self.send_json(proj, 201)
+        elif p == ["api", "feedback"]:  # 👍/👎 de una respuesta: ajusta la nota de capacidad de ese modelo
+            b = self.body_json()
+            key, sid = str(b.get("key") or ""), str(b.get("session") or "")
+            try:
+                idx, rating = int(b.get("idx")), int(b.get("rating") or 0)
+            except (TypeError, ValueError):
+                return self.err(400, "datos no válidos")
+            if not (providers.of(key)[0] or key.startswith("local:")):
+                return self.err(400, "modelo desconocido")
+            with store_lock:
+                s = load_store()["sessions"].get(sid)
+            msgs = (s or {}).get("messages") or []
+            if not s or s.get("owner") != ctx["user"] or not (0 <= idx < len(msgs)) or msgs[idx].get("role") != "assistant":
+                return self.err(404, "no existe")
+            self.send_json(router.vote(ctx["user"], sid, idx, key, rating, str(b.get("category") or "")[:40] or None))
         elif p == ["api", "sessions"]:
             b = self.body_json()
             t = now_ms()

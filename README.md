@@ -231,7 +231,7 @@ En `providers.py`, crea una subclase de `Provider` con `id`, `prefix`, `name`, `
 
 ## Ajustar Miolo automático
 
-`router.py` puntúa cada modelo con una capacidad estimada (tabla `QUALITY`, expresiones regulares sobre el nombre; si nada coincide, se deduce del tamaño), una velocidad inicial por proveedor (`PROV_SPEED`) que se corrige con la medida real (espera hasta el primer token y tokens/s, guardados en `data/usage.jsonl` como `ttft` y `dur`) y el cupo que queda. Para un modelo nuevo que destaque, basta con añadirlo a `QUALITY` (o a `CODE_STRONG` si es de programación). Los modelos que fallan quedan apartados un tiempo (`data/auto_cooldown.json`).
+`router.py` puntúa cada modelo con una capacidad estimada (tabla `QUALITY`, expresiones regulares sobre el nombre; si nada coincide, se deduce del tamaño), una velocidad inicial por proveedor (`PROV_SPEED`) que se corrige con la medida real (espera hasta el primer token y tokens/s, guardados en `data/usage.jsonl` como `ttft` y `dur`) y el cupo que queda. Los botones 👍/👎 de cada respuesta ajustan esa nota con los votos de todos los usuarios (`data/feedback.json`): `2·(👍−👎)/(👍+👎+4)`, como mucho ±2. Para un modelo nuevo que destaque, basta con añadirlo a `QUALITY` (o a `CODE_STRONG` si es de programación). Los modelos que fallan quedan apartados un tiempo (`data/auto_cooldown.json`).
 
 ## Solución de problemas
 
