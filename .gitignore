@@ -1,0 +1,8 @@
+# Datos de ejecución (usuarios, sesiones, sesiones de login, uso, ficheros subidos…)
+data/
+# Claves de API: nunca en el repositorio (van en ~/.config/llm-web/*.key)
+*.key
+*.env
+__pycache__/
+*.pyc
+*.bak*

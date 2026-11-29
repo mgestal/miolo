@@ -1,0 +1,212 @@
+# LLM local + modelos gratuitos en la nube, con interfaz web
+
+Interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
+
+- un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
+- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq y NVIDIA NIM. Cada proveedor es opcional y se activa poniendo su clave de API.
+
+> *English summary:* lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM). The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+
+## Funciones
+
+- Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
+- Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
+- Chat con streaming, razonamiento visible (🧠), imágenes en los modelos de visión (👁), PDF a texto, carpetas con documentos e instrucciones, plantillas, búsqueda y modo oscuro.
+- Página **Detalles de los modelos** (`/modelos`): un catálogo de todos los modelos por proveedor (contexto, parámetros, razonamiento, visión y límites), que se actualiza solo.
+- Límites de cada proveedor visibles en la web, una cola cuando se alcanza el límite por minuto y un modelo de reserva si el elegido está saturado.
+- Estadísticas de uso por usuario y modelo, y métricas de la Raspberry (RAM, temperatura, CPU).
+- Manual de usuario incluido (`/manual/`).
+- Avisos opcionales de inicio de sesión por Telegram.
+
+## Arquitectura
+
+```
+Navegador ──► Apache (/llm/) ──► app.py (127.0.0.1:8090, servicio systemd de usuario llm-webui)
+                                   ├─► llama-server (127.0.0.1:8081, servicio llama-qwen, bajo demanda)
+                                   └─► APIs de los proveedores en la nube (las claves solo están en el servidor)
+```
+
+| Fichero | Qué es |
+|---|---|
+| `app.py` | Servidor HTTP: login, API, proxy de streaming, control de llama-server y estadísticas |
+| `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
+| `index.html` | La aplicación web completa (HTML, CSS y JS en un solo fichero) |
+| `modelos.html` | Página «Detalles de los modelos» |
+| `manual/` | Manual de usuario con capturas |
+| `deploy/` | Plantillas de los servicios systemd y de la configuración de Apache |
+| `data/` | Se crea al arrancar y guarda usuarios, sesiones y uso. **No se versiona.** |
+
+## Requisitos
+
+- Linux con **systemd** (probado en Raspberry Pi OS Bookworm de 64 bits, Raspberry Pi 5 con 8 GB).
+  Funciona en cualquier PC Linux ARM64 o x86-64.
+- **Python ≥ 3.10** (probado con 3.13), sin paquetes adicionales.
+- Unos 3,5 GB de RAM libre para el modelo local de 4B con 16k de contexto.
+  Si solo vas a usar modelos en la nube, no hace falta llama.cpp.
+- Opcional: `poppler-utils` (`pdftotext`) para adjuntar PDF; Apache para publicar la web.
+
+> **Aviso para Raspberry Pi:** guarda los modelos en la microSD o en un SSD fiable. Algunos discos USB baratos corrompen datos en silencio, y un `.gguf` corrupto produce respuestas sin sentido.
+
+## Instalación
+
+Los comandos suponen que el usuario que ejecutará el servicio es el usuario actual (`$USER`), que la web se instala en `/var/www/llm` y que llama.cpp y los modelos se ponen en `~/llm`. Si cambias alguna ruta, cámbiala también en los ficheros de `deploy/`.
+
+### 1. Paquetes del sistema
+
+```bash
+sudo apt update
+sudo apt install -y git python3 build-essential cmake libcurl4-openssl-dev poppler-utils
+```
+
+### 2. llama.cpp y el modelo local (puedes saltarlo si solo usarás la nube)
+
+```bash
+mkdir -p ~/llm/models && cd ~/llm
+git clone https://github.com/ggml-org/llama.cpp
+cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release
+cmake --build llama.cpp/build --config Release -j4 --target llama-server
+```
+
+Descarga el modelo (unos 2,7 GB):
+
+```bash
+curl -L -o ~/llm/models/Qwen3.5-4B-Q4_K_M.gguf \
+  https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf
+```
+
+Puedes copiar más ficheros `.gguf` en `~/llm/models`: aparecen en la web y el administrador elige cuál usar.
+
+### 3. Código de la web
+
+```bash
+sudo mkdir -p /var/www/llm
+sudo chown "$USER":"$USER" /var/www/llm
+git clone https://github.com/mgestal/llm /var/www/llm
+```
+
+El servicio escribe en `/var/www/llm/data`, que se crea con permisos 700. Por eso la carpeta debe pertenecer al usuario que ejecuta el servicio.
+
+### 4. Servicios systemd de usuario
+
+```bash
+mkdir -p ~/.config/systemd/user ~/.config/llm-web
+cp /var/www/llm/deploy/llama-qwen.service /var/www/llm/deploy/llm-webui.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now llm-webui.service
+```
+
+Para que los servicios sigan funcionando sin una sesión abierta:
+
+```bash
+sudo loginctl enable-linger "$USER"
+```
+
+`llama-qwen.service` no se habilita: la web lo arranca cuando alguien usa el modelo local y lo para tras el tiempo de inactividad configurado.
+
+Comprueba que responde:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090/
+```
+
+Debe imprimir `200` o `302`.
+
+### 5. Primer acceso
+
+En el primer arranque se crea el usuario **`admin`** con la contraseña **`admin`**, y la web obliga a cambiarla al entrar. Para crear otros usuarios iniciales, antes del primer arranque pon `Environment=INITIAL_USERS=ana:admin,luis:user` en `llm-webui.service`; la contraseña inicial de cada uno es su nombre. Después, los usuarios se gestionan desde la web (menú de usuario → Usuarios).
+
+Para probar sin Apache, abre un túnel desde tu ordenador:
+
+```bash
+ssh -L 8090:127.0.0.1:8090 usuario@raspberry
+```
+
+Después abre <http://localhost:8090/>.
+
+### 6. Publicar con Apache (opcional)
+
+```bash
+sudo apt install -y apache2
+sudo a2enmod proxy proxy_http headers
+sudo cp /var/www/llm/deploy/apache-llm.conf /etc/apache2/conf-available/llm.conf
+sudo a2enconf llm
+sudo systemctl reload apache2
+```
+
+Antes de recargar, edita en `llm.conf` las redes que pueden acceder (bloque `RequireAny`). La web queda en `http(s)://TU-SERVIDOR/llm/`. Si la publicas en Internet, usa HTTPS: con `X-Forwarded-Proto=https` la cookie de sesión lleva la marca `Secure`.
+
+### 7. Proveedores gratuitos en la nube (opcionales)
+
+Cada clave va en un fichero dentro de `~/.config/llm-web/`, legible solo por tu usuario. **Nunca se envía al navegador ni se guarda en el repositorio.** Para crear cada fichero sin que la clave quede en el historial de la shell:
+
+```bash
+read -rs -p "Clave: " K && printf '%s' "$K" > ~/.config/llm-web/NOMBRE.key && chmod 600 ~/.config/llm-web/NOMBRE.key; unset K
+```
+
+Sustituye `NOMBRE` por el del proveedor:
+
+| Proveedor | Fichero | Dónde se consigue la clave | Notas |
+|---|---|---|---|
+| OpenRouter | `openrouter.key` | <https://openrouter.ai/settings/keys> | Solo se usan modelos `:free`. Pon a la clave un límite de gasto de 0. El cupo diario gratuito es pequeño, y mayor si la cuenta tiene algo de crédito comprado. |
+| Google Gemini | `gemini.key` | <https://aistudio.google.com/app/apikey> | Crea la clave en un proyecto **sin facturación** para no pagar nunca. Los límites por modelo se ven en <https://aistudio.google.com/rate-limit> y pueden apuntarse en la web. |
+| Groq | `groq.key` | <https://console.groq.com/keys> | Plan gratuito con límites de peticiones y tokens por modelo, que la web lee de las cabeceras. |
+| NVIDIA NIM | `nvidia.key` | <https://build.nvidia.com/settings/api-keys> | Gratis para prototipos, unas 40 peticiones por minuto en toda la cuenta. |
+
+Tras añadir o cambiar una clave, reinicia el servicio:
+
+```bash
+systemctl --user restart llm-webui.service
+```
+
+En la web, cada usuario elige el proveedor y el modelo en **🤖 Modelos**. Un proveedor sin clave aparece como «falta la clave».
+
+> Ninguna integración activa planes de pago. Revisa los términos de cada proveedor: los modelos gratuitos pueden usar tus conversaciones para entrenamiento.
+
+### 8. Avisos por Telegram (opcional)
+
+Crea un bot con [@BotFather](https://t.me/BotFather). Guarda el token en un fichero con permisos 600 y el chat en otro con el contenido `{"chat_id": 123456789}`. Después descomenta las dos líneas `TELEGRAM_*` de `llm-webui.service`, ejecuta `systemctl --user daemon-reload` y reinicia el servicio. Los usuarios cuyo nombre empieza por `zz` no generan avisos; están pensados para pruebas.
+
+## Configuración por variables de entorno
+
+Se definen con líneas `Environment=` en `llm-webui.service`:
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `WEBUI_HOST` / `WEBUI_PORT` | `127.0.0.1` / `8090` | Dirección de escucha de la web |
+| `LLM_URL` | `http://127.0.0.1:8081` | llama-server |
+| `LLM_SERVICE` | `llama-qwen.service` | Servicio systemd de usuario que arranca o para la web |
+| `MODELS_DIR` | `~/llm/models` | Carpeta con los `.gguf` |
+| `LLM_ENV_FILE` | `~/.config/llm-web/llama.env` | Donde la web escribe modelo, contexto e hilos para llama-server |
+| `DATA_DIR` | `<carpeta de app.py>/data` | Datos de la aplicación |
+| `IDLE_MINUTES` | `30` | Minutos sin uso antes de parar el modelo local (también se cambia en la web) |
+| `INITIAL_USERS` | `admin:admin` | Usuarios creados en el primer arranque (`nombre:rol,…`) |
+| `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE` | `~/.config/llm-web/<proveedor>.key` | Ubicación de cada clave |
+| `TELEGRAM_TOKEN_FILE`, `TELEGRAM_CHAT_FILE` | (sin definir) | Activan los avisos por Telegram |
+
+## Actualizar
+
+```bash
+cd /var/www/llm && git pull
+```
+
+```bash
+systemctl --user restart llm-webui.service
+```
+
+`data/` no está versionada, así que la actualización conserva usuarios, sesiones y estadísticas.
+
+## Añadir otro proveedor
+
+En `providers.py`, crea una subclase de `Provider` con `id`, `prefix`, `name`, `key_file` y `base`. Si la API es compatible con OpenAI, normalmente basta con redefinir `fetch_models()` (lista y filtro de modelos) y, si hace falta, `build_body()`. Después regístrala en `init()`. Las clases `Groq` y `Nvidia` son buenos ejemplos.
+
+## Solución de problemas
+
+- `journalctl --user -u llm-webui -f` y `journalctl --user -u llama-qwen -f` muestran los registros.
+- **El modelo local responde basura:** comprueba la integridad del `.gguf` (por ejemplo, vuelve a descargarlo o compara el SHA256 con Hugging Face). En esta compilación de llama.cpp no uses `-lm none`.
+- **«falta la clave»:** el fichero `.key` no existe o está vacío, o no se reinició el servicio.
+- **Error 429 en modelos gratuitos:** el cupo compartido está saturado. Espera o elige otro modelo.
+- Las peticiones a los proveedores llevan el User-Agent `llm-raspberry-pi/1.0`, porque algunos bloquean el de Python por defecto.
+
+## Licencia
+
+[MIT](LICENSE)

@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual · LLM Raspberry Pi</title>
+<script>try{const t=localStorage.getItem("llm.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--side:#eef0f3;--text:#1d232b;--muted:#5f6873;--line:#e2e5ea;--accent:#2f6fde;--accent-soft:#e7effd;--tip:#eaf7ef;--tip-line:#9ad3ae;--warn:#fff6e0;--warn-line:#f0cf7a;--admin:#f3ecfd;--admin-line:#c5aef0;--code:#f0f2f5;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121519;--panel:#1b1f25;--side:#16191e;--text:#e4e7eb;--muted:#9aa3ae;--line:#2b313a;--accent:#6c9cf2;--accent-soft:#22314a;--tip:#17281e;--tip-line:#2f6b45;--warn:#2a2416;--warn-line:#6b5a25;--admin:#251d33;--admin-line:#5b4688;--code:#242a32;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121519;--panel:#1b1f25;--side:#16191e;--text:#e4e7eb;--muted:#9aa3ae;--line:#2b313a;--accent:#6c9cf2;--accent-soft:#22314a;--tip:#17281e;--tip-line:#2f6b45;--warn:#2a2416;--warn-line:#6b5a25;--admin:#251d33;--admin-line:#5b4688;--code:#242a32;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.layout{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
+nav.toc{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--side);border-right:1px solid var(--line);padding:18px 16px 30px}
+nav.toc .brand{font-weight:700;font-size:15px;margin-bottom:2px}
+nav.toc .back{display:inline-block;font-size:13.5px;margin:4px 0 14px;text-decoration:none}
+nav.toc ol{list-style:none;margin:0;padding:0;counter-reset:s}
+nav.toc li{margin:1px 0}
+nav.toc li a{display:block;padding:4px 8px;border-radius:6px;color:var(--text);text-decoration:none;font-size:14px}
+nav.toc li a:hover{background:var(--line)}
+nav.toc li a.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.toc li a .n{display:inline-block;width:22px;color:var(--muted);font-variant-numeric:tabular-nums}
+main{padding:28px 40px 80px;max-width:940px}
+header.hero h1{font-size:30px;margin:0 0 6px;line-height:1.2}
+header.hero p{color:var(--muted);margin:0 0 6px;font-size:17px}
+section{border-top:1px solid var(--line);padding-top:26px;margin-top:30px}
+h2{font-size:23px;margin:0 0 10px;line-height:1.25}
+h2 .n{color:var(--accent);margin-right:8px}
+h3{font-size:17.5px;margin:24px 0 6px}
+p{margin:8px 0}
+ul,ol{margin:8px 0;padding-left:24px}
+li{margin:3px 0}
+kbd{font:12.5px ui-monospace,monospace;background:var(--panel);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px}
+code{font:13.5px ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+.ui{font-weight:600;white-space:nowrap}
+figure{margin:16px 0 18px}
+figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px #0000000f;background:var(--panel)}
+figure.narrow img{max-width:min(100%,460px)}
+figure.mid img{max-width:min(100%,620px)}
+figcaption{font-size:13.5px;color:var(--muted);margin-top:6px}
+.box{border:1px solid;border-radius:10px;padding:10px 14px;margin:14px 0}
+.box p:first-child{margin-top:0}.box p:last-child{margin-bottom:0}
+.tip{background:var(--tip);border-color:var(--tip-line)}
+.warn{background:var(--warn);border-color:var(--warn-line)}
+.admin{background:var(--admin);border-color:var(--admin-line)}
+.box b.t{display:block;margin-bottom:2px}
+.badge{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.03em;padding:1px 8px;border-radius:10px;background:var(--admin-line);color:#fff;vertical-align:3px;margin-left:6px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14.5px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tablewrap{overflow-x:auto}
+ol.legend{counter-reset:l;list-style:none;padding:0}
+ol.legend li{counter-increment:l;position:relative;padding-left:34px;margin:7px 0}
+ol.legend li::before{content:counter(l);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;background:#e8590c;color:#fff;font:bold 13px system-ui;display:flex;align-items:center;justify-content:center}
+details.faq{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:8px 0;padding:0 14px}
+details.faq summary{cursor:pointer;font-weight:600;padding:10px 0}
+details.faq[open] summary{border-bottom:1px solid var(--line);margin-bottom:6px}
+details.faq > :last-child{margin-bottom:12px}
+.menu-btn{display:none}
+@media (max-width:860px){
+  .layout{display:block}
+  nav.toc{position:fixed;inset:0 auto 0 0;width:min(300px,86vw);z-index:10;transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 30px #0004}
+  nav.toc.open{transform:none}
+  .menu-btn{display:inline-flex;position:sticky;top:8px;z-index:5;margin:8px 0 0 12px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+  main{padding:14px 16px 60px}
+  header.hero h1{font-size:25px}
+}
+@media print{nav.toc,.menu-btn{display:none}.layout{display:block}main{max-width:none;padding:0}section{break-inside:auto}figure{break-inside:avoid}}
+</style>
+</head>
+<body>
+<button class="menu-btn" id="menuBtn" aria-controls="toc">☰ Índice</button>
+<div class="layout">
+<nav class="toc" id="toc">
+  <div class="brand">📖 Manual · LLM Raspberry Pi</div>
+  <a class="back" href="../">← Volver a la aplicación</a>
+  <ol>
+    <li><a href="#entrar"><span class="n">1</span>Entrar y contraseña</a></li>
+    <li><a href="#pantalla"><span class="n">2</span>La pantalla</a></li>
+    <li><a href="#modelos"><span class="n">3</span>Modelos: local y en la nube</a></li>
+    <li><a href="#conversar"><span class="n">4</span>Conversar</a></li>
+    <li><a href="#adjuntos"><span class="n">5</span>Adjuntar archivos</a></li>
+    <li><a href="#sesiones"><span class="n">6</span>Sesiones y carpetas</a></li>
+    <li><a href="#instrucciones"><span class="n">7</span>Instrucciones y documentos</a></li>
+    <li><a href="#contexto"><span class="n">8</span>Contexto y compactación</a></li>
+    <li><a href="#exportar"><span class="n">9</span>Exportar e imprimir</a></li>
+    <li><a href="#uso"><span class="n">10</span>Estadísticas de uso</a></li>
+    <li><a href="#preferencias"><span class="n">11</span>Apariencia y preferencias</a></li>
+    <li><a href="#admin"><span class="n">12</span>Administración</a></li>
+    <li><a href="#faq"><span class="n">13</span>Problemas frecuentes</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>Manual de uso</h1>
+  <p>Asistente de inteligencia artificial que funciona en la Raspberry Pi —con un modelo instalado en ella— o con modelos gratuitos en la nube (OpenRouter, Google Gemini, Groq y NVIDIA).</p>
+  <p>Cada persona tiene su propia cuenta y sus conversaciones son privadas: nadie más las ve.</p>
+</header>
+
+<!-- ============================================================ 1 -->
+<section id="entrar">
+<h2><span class="n">1</span>Entrar y contraseña</h2>
+<figure class="narrow"><img src="img/01-login.png" alt="Formulario de inicio de sesión" loading="lazy"><figcaption>Pantalla de inicio de sesión.</figcaption></figure>
+<ul>
+  <li>Escribe tu <b>usuario</b> y tu <b>contraseña</b> y pulsa <span class="ui">Entrar</span>.</li>
+  <li>La <b>primera vez</b>, la contraseña es tu propio nombre de usuario y la aplicación te pedirá cambiarla antes de continuar.</li>
+  <li>La sesión se mantiene abierta en ese navegador durante 30 días. Para salir: menú de usuario (tu nombre, arriba a la derecha) → <span class="ui">🚪 Cerrar sesión</span>.</li>
+  <li>Para cambiar la contraseña en cualquier momento: menú de usuario → <span class="ui">🔑 Cambiar contraseña</span>.</li>
+</ul>
+<div class="box warn"><b class="t">¿Olvidaste la contraseña?</b><p>Pide al administrador que la restablezca. Tras <b>8 intentos fallidos en 15 minutos</b> el acceso se bloquea temporalmente por seguridad: espera 15 minutos.</p></div>
+</section>
+
+<!-- ============================================================ 2 -->
+<section id="pantalla">
+<h2><span class="n">2</span>La pantalla</h2>
+<figure><img src="img/02-principal.png" alt="Pantalla principal con sus zonas numeradas" loading="lazy"><figcaption>Pantalla principal con una conversación abierta.</figcaption></figure>
+<ol class="legend">
+  <li><b>Barra lateral.</b> Buscador, botones <span class="ui">+ Sesión</span> y <span class="ui">+ Carpeta</span>, y la lista de tus carpetas y conversaciones (sesiones). En el móvil se abre con el botón <span class="ui">☰</span>.</li>
+  <li><b>Cabecera.</b> Modelo en uso, su estado y los botones generales (detalle abajo).</li>
+  <li><b>Barra de sesión.</b> Ajustes de la conversación abierta: contexto, «Pensar», temperatura, límite de respuesta, instrucciones y contadores de uso. Ver <a href="#conversar">Conversar</a>.</li>
+  <li><b>Conversación.</b> Tus preguntas (a la derecha, en azul) y las respuestas del modelo, con sus estadísticas debajo.</li>
+  <li><b>Caja de escritura.</b> Escribe aquí; <span class="ui">📎</span> adjunta archivos y <span class="ui">Enviar</span> manda la pregunta.</li>
+</ol>
+<h3>La cabecera</h3>
+<figure><img src="img/04-cabecera.png" alt="Cabecera de la aplicación" loading="lazy"></figure>
+<ul>
+  <li><b>Nombre del modelo</b> activo. Con modelos de OpenRouter aparece a su lado su estado público, p. ej. <code>🟢 100 % · 1,2 s · 105 tok/s</code>: disponibilidad en los últimos minutos, espera habitual hasta que empieza a responder y velocidad. 🟢 bien, 🟡 regular, 🔴 con problemas.</li>
+  <li><b>Estado</b>: <i>☁ En la nube</i> (OpenRouter, Google, Groq o NVIDIA), <i>Listo · RAM usada · auto-parada en N min</i> (modelo local cargado), <i>Arrancando modelo… (N s)</i> o <i>Detenido (sin consumo)</i>.</li>
+  <li><span class="ui">Arrancar modelo / Detener modelo</span>: sólo aparece con el modelo local (ver <a href="#local">modelo local</a>).</li>
+  <li><span class="ui">Info ▾</span>: memoria, temperatura de la Raspberry, datos del modelo y gráficas.</li>
+  <li><span class="ui">🤖 Modelos</span>: elegir el modelo y ver los detalles de todos (ver <a href="#modelos">Modelos</a>).</li>
+  <li><b>Menú de usuario</b> (tu nombre): contraseña, este manual, estadísticas de uso, tema claro/oscuro y cerrar sesión.</li>
+</ul>
+</section>
+
+<!-- ============================================================ 3 -->
+<section id="modelos">
+<h2><span class="n">3</span>Modelos: local y en la nube</h2>
+<p>El «modelo» es la inteligencia artificial que responde. Hay dos tipos y <b>cada usuario elige el suyo</b>, que se usa en todas sus sesiones:</p>
+<div class="tablewrap"><table>
+  <tr><th></th><th>🏠 Local (Raspberry)</th><th>☁ Gratis en la nube</th></tr>
+  <tr><td><b>Dónde funciona</b></td><td>En la propia Raspberry Pi</td><td>En servidores de Internet</td></tr>
+  <tr><td><b>Privacidad</b></td><td>Nada sale de casa</td><td>Las preguntas se envían al proveedor (OpenRouter, Google, Groq o NVIDIA)</td></tr>
+  <tr><td><b>Velocidad y calidad</b></td><td>Lento (unas 2–3 palabras por segundo) y modesto</td><td>Mucho más rápido y capaz</td></tr>
+  <tr><td><b>Hay que arrancarlo</b></td><td>Sí (tarda unos segundos en cargar)</td><td>No</td></tr>
+  <tr><td><b>Límites</b></td><td>Ninguno; contexto 16 000 tokens</td><td>Depende del proveedor (ver <a href="#limites">límites</a>); contextos enormes</td></tr>
+  <tr><td><b>Imágenes</b></td><td>No</td><td>Sí, en los modelos marcados con 👁 (todos los de Google y algunos de Groq)</td></tr>
+  <tr><td><b>Coste</b></td><td>Gratis</td><td>Gratis (sólo se permiten modelos gratuitos)</td></tr>
+</table></div>
+
+<h3>Elegir el modelo</h3>
+<figure class="mid"><img src="img/14-ajustes-openrouter.png" alt="Ventana Modelos con un modelo en la nube seleccionado" loading="lazy"><figcaption>🤖 Modelos con un modelo en la nube: primero el proveedor y después el modelo.</figcaption></figure>
+<ol>
+  <li>Pulsa <span class="ui">🤖 Modelos</span>.</li>
+  <li>Elige <span class="ui">🏠 Local</span> o <span class="ui">☁ Gratis en la nube</span>. En la nube, escoge primero el <b>Proveedor</b> (OpenRouter, Google Gemini, Groq o NVIDIA NIM) y después el <b>Modelo</b>. Junto a cada uno: 🧠 = puede razonar (casilla «Pensar»), 👁 = entiende imágenes, y el tamaño de su contexto (p. ej. <code>262k</code>).</li>
+  <li><b>Automático</b>: en OpenRouter, elige en cada pregunta un modelo gratuito disponible (bajo cada respuesta verás cuál respondió); en Google es Gemini Flash-Lite en Groq, un modelo rápido y con cupo (hoy GPT OSS 20B), y en NVIDIA, Nemotron 3.5 Super VL: los que tienen más cupo gratuito, y los que responden si el modelo elegido está saturado.</li>
+  <li>Pulsa <span class="ui">Guardar</span>.</li>
+</ol>
+<div class="box tip"><b class="t">Cada uno con su modelo</b><p>Al cambiar de modelo sólo cambias el tuyo: los demás siguen con el que tengan. Quien no ha elegido ninguno usa el <b>modelo por defecto</b>, que fija el administrador. Ten en cuenta que:</p>
+<ul>
+  <li>Los <b>límites</b> de cada proveedor (consultas por minuto o por día) son de la cuenta y se comparten entre todos los que usen ese proveedor.</li>
+  <li>El <b>modelo local es uno solo</b>: todos los que lo eligen comparten el mismo, y si dos preguntan a la vez, el segundo espera a que termine el primero. El archivo del modelo local lo elige el administrador. Cuando ya nadie lo tiene elegido, se detiene solo para liberar memoria.</li>
+</ul></div>
+<div class="box admin"><b class="t">Sólo administrador</b><p>Un proveedor aparece como <i>«falta la clave de API»</i> hasta que su clave se guarda en el servidor (<code>~/.config/llm-web/</code>, nunca en el navegador). La clave de Google debe ser de un proyecto <b>sin facturación</b> y las de Groq y NVIDIA, de cuentas gratuitas (sin tarjeta): así nunca puede haber cobros.</p></div>
+<p>La lista de modelos gratuitos de cada proveedor se actualiza sola cada hora mientras alguien usa la web. Con <span class="ui">🔄 Actualizar lista</span> se consulta al momento y te dice si hay modelos nuevos o si alguno ha dejado de estar disponible.</p>
+
+<h3 id="detalles">Detalles de los modelos</h3>
+<figure><img src="img/21-detalles-modelos.png" alt="Página de detalles de los modelos" loading="lazy"><figcaption>📋 Detalles de los modelos: una tabla por proveedor.</figcaption></figure>
+<p>En la ventana <span class="ui">🤖 Modelos</span>, el enlace <span class="ui">📋 Detalles de los modelos ↗</span> abre una página con todos los modelos, agrupados por proveedor: si está <b>disponible</b> ahora, desarrollador, <b>tamaño</b> (parámetros; en los de «mezcla de expertos», también los activos), <b>contexto</b>, longitud máxima de respuesta, si <b>razona</b> 🧠, si entiende <b>imágenes</b> 👁, límites gratuitos conocidos, consultas de los últimos 30 días y fecha en que apareció.</p>
+<ul>
+  <li>Se puede <b>buscar</b>, filtrar por proveedor, ver sólo los disponibles, los que razonan o los que entienden imágenes, y <b>ordenar</b> pulsando en los títulos de las columnas.</li>
+  <li>La tabla <b>se actualiza sola</b>: cuando un proveedor añade un modelo aparece marcado con <i>🆕 nuevo</i>; si lo retira, se queda en la tabla tachado como <i>No disponible</i>.</li>
+  <li>Las etiquetas <i>en uso</i> (el modelo elegido ahora) y <i>automático</i> (el que responde si el elegido falla) ayudan a situarse.</li>
+</ul>
+
+<h3 id="local">Modelo local</h3>
+<figure class="mid"><img src="img/15-ajustes-local.png" alt="Ventana Modelos con el modelo local" loading="lazy"><figcaption>El modelo local en 🤖 Modelos (los campos de contexto, hilos y auto-parada sólo los ve el administrador).</figcaption></figure>
+<ul>
+  <li>Pulsa <span class="ui">Arrancar modelo</span> en la cabecera. Mientras carga verás <i>Arrancando modelo… (N s)</i>; cuando ponga <i>Listo</i> ya puedes preguntar.</li>
+  <li>Se <b>detiene solo</b> tras unos minutos sin uso (auto-parada) para no gastar memoria. También puedes pulsar <span class="ui">Detener modelo</span>.</li>
+  <li>El archivo del modelo local es el mismo para todos y sólo lo cambia el administrador (con <span class="ui">Guardar y reiniciar modelo</span> para cargarlo).</li>
+</ul>
+<div class="box admin"><b class="t">Sólo administrador</b><p>Archivo del modelo local, tamaño de contexto, hilos de CPU, minutos de auto-parada, <span class="ui">Guardar y reiniciar modelo</span> y <span class="ui">🗑 Eliminar</span> modelos del disco. Además, al elegir su modelo puede marcar <i>«Usarlo también como modelo por defecto»</i> para quienes no hayan elegido el suyo; en el panel de Usuarios ve qué modelo usa cada uno.</p></div>
+
+<h3 id="limites">Límites de los modelos en la nube</h3>
+<figure><img src="img/03-barra.png" alt="Barra de sesión con los contadores de uso a la derecha" loading="lazy"><figcaption>A la derecha de la barra de sesión: consultas en el último minuto y en el día.</figcaption></figure>
+<ul>
+  <li><b>OpenRouter</b>: <b>20 consultas por minuto</b> y <b>1000 al día</b>, sumando a todos los usuarios y modelos. El contador diario se reinicia a las 00:00 UTC (01:00 en invierno, 02:00 en verano).</li>
+  <li><b>Google Gemini</b>: cada modelo tiene su propio cupo por minuto y por día (Flash-Lite es el más generoso). Google no informa por su API ni del consumo ni de los límites: el contador muestra las consultas hechas hoy desde esta web a ese modelo y, si se conocen sus límites, el porcentaje (<i>3/15 por min · 40/1000 hoy</i>). El administrador puede apuntar los límites de cada modelo en 🤖 Modelos (cuadro <i>📏 Límites gratuitos</i>), copiándolos de <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">aistudio.google.com/rate-limit</a>; además, si Google rechaza una consulta por límite, el número se apunta solo. Con el límite por minuto apuntado, las preguntas esperan en cola en vez de fallar.</li>
+  <li><b>Groq</b>: modelos abiertos (Llama, GPT-OSS, Qwen…) extremadamente rápidos. Cada modelo tiene su cupo, que Groq informa en cada respuesta: tras la primera consulta, la barra muestra lo usado y lo que queda en las últimas 24 h (de toda la cuenta), y el cupo se va recuperando poco a poco. Además limita los <b>tokens por minuto</b> (p. ej. 8000 de entrada en GPT OSS; Qwen sólo 1000 de salida): con documentos o conversaciones largas puede rechazar la pregunta, y para eso conviene usar Google. El cuadro 📏 de 🤖 Modelos muestra los límites de cada modelo, que se leen solos tras la primera consulta.</li>
+  <li><b>NVIDIA NIM</b>: modelos abiertos muy grandes (Nemotron Ultra 550B, Mistral Large 4, Kimi, GLM, MiniMax…), gratis para uso personal, con un límite de unas <b>40 consultas por minuto</b> para toda la web y sin cupo diario conocido. Algunos modelos van muy rápidos y otros, a ratos, tardan mucho o no responden; si un modelo deja de estar disponible, se quita solo de la lista. Varios razonan siempre, aunque «Pensar» esté desmarcado. El cupo se renueva a medianoche de California (las 9:00 en España). Con «Pensar», Google muestra a veces un resumen del razonamiento (en inglés); otras veces razona sin mostrarlo. Si un modelo no está incluido en el plan gratuito, la aplicación lo quita de la lista al primer intento y responde con Flash-Lite.</li>
+  <li>Los contadores se ponen <b>naranjas</b> al acercarse al límite y <b>rojos</b> al alcanzarlo.</li>
+  <li>Si se llega a 20 en un minuto, tu pregunta <b>espera en cola</b> y se envía sola en cuanto hay hueco (<i>⏳ En cola… se enviará en ~12 s</i>).</li>
+  <li>Si el modelo elegido está <b>saturado o caído</b>, se reintenta automáticamente con otro modelo gratuito y la respuesta lo indica: <i>⚠️ Modelo X no disponible → respondió Y</i>.</li>
+</ul>
+
+<h3>Panel Info</h3>
+<figure><img src="img/19-info.png" alt="Panel de información" loading="lazy"><figcaption>Info ▾: datos del modelo, del proceso y de la Raspberry, con gráficas de los últimos minutos.</figcaption></figure>
+</section>
+
+<!-- ============================================================ 4 -->
+<section id="conversar">
+<h2><span class="n">4</span>Conversar</h2>
+<ul>
+  <li>Escribe en la caja inferior y pulsa <kbd>Enter</kbd> o <span class="ui">Enviar</span>. Para una línea nueva sin enviar: <kbd>Mayús</kbd> + <kbd>Enter</kbd>.</li>
+  <li>Si no hay ninguna sesión abierta, al enviar se crea una nueva con el inicio de tu pregunta como título.</li>
+  <li>Mientras responde, el botón pasa a <span class="ui">Parar</span> para cortar la respuesta.</li>
+</ul>
+
+<h3>La barra de sesión</h3>
+<p>De izquierda a derecha:</p>
+<ul>
+  <li><b>📚2📝</b> — sólo si la carpeta tiene documentos (📚 y su número) o instrucciones (📝). Clic para verlos. Ver <a href="#instrucciones">Instrucciones y documentos</a>.</li>
+  <li><b>Contexto</b> (<code>826 / 200k</code>) — cuánta «memoria» de la conversación está ocupada. Ver <a href="#contexto">Contexto</a>.</li>
+  <li><b>Pensar</b> — el modelo razona paso a paso antes de contestar: mejores respuestas en problemas difíciles, pero más lentas. El razonamiento aparece plegado sobre la respuesta.</li>
+  <li><b>Temp.</b> y <b>Máx. tokens por respuesta</b> — ver abajo.</li>
+  <li><span class="ui">📝 Instrucciones Sesión</span> — instrucciones para toda la conversación; el botón aparece resaltado cuando hay alguna.</li>
+  <li><b>Contadores de uso</b> del modelo en la nube y el menú <span class="ui">Más ▾</span> (compactar, exportar e imprimir).</li>
+</ul>
+
+<h3>Temperatura</h3>
+<figure class="narrow"><img src="img/07-temperatura.png" alt="Deslizador de temperatura" loading="lazy"><figcaption>Al hacer clic en la casilla se abre un deslizador; también puedes escribir el número.</figcaption></figure>
+<ul>
+  <li><b>Baja (0–0,7)</b>: respuestas precisas y previsibles. Buena para datos, código o resúmenes.</li>
+  <li><b>Media (0,7–1,2)</b>: algo más de variedad; buena para redactar.</li>
+  <li><b>Alta (más de 1,2)</b>: muy creativa, pero la respuesta puede degenerar en texto sin sentido.</li>
+  <li><span class="ui">Auto</span> usa el valor recomendado por el modelo (se muestra entre paréntesis).</li>
+</ul>
+
+<h3>Máximo de tokens por respuesta</h3>
+<figure class="narrow"><img src="img/08-tokens.png" alt="Deslizador de máximo de tokens" loading="lazy"></figure>
+<p>Limita la longitud de cada respuesta (1 token ≈ ¾ de palabra). <b>∞</b> = sin límite. Si una respuesta llega al límite se corta y verás <i>⚠️ cortado por límite de tokens</i>. Con «Pensar» activado, el razonamiento también cuenta.</p>
+
+<h3>Estadísticas de cada respuesta</h3>
+<figure><img src="img/05-respuesta.png" alt="Respuesta con un bloque de código y estadísticas" loading="lazy"></figure>
+<p>Debajo de cada respuesta: modelo y proveedor que respondió (con «Automático», <i>Automático → modelo elegido</i>), tokens de entrada, de salida y total, velocidad (tok/s), tiempo hasta la primera palabra y tiempo total. Se pueden ocultar en <span class="ui">🤖 Modelos</span> → <i>Mostrar estadísticas</i>.</p>
+
+<h3>Copiar código</h3>
+<figure class="mid"><img src="img/06-copiar.png" alt="Bloque de código con el botón Copiar" loading="lazy"></figure>
+<p>Los bloques de código muestran el lenguaje y un botón <span class="ui">📋 Copiar</span> que copia el código al portapapeles.</p>
+</section>
+
+<!-- ============================================================ 5 -->
+<section id="adjuntos">
+<h2><span class="n">5</span>Adjuntar archivos</h2>
+<figure><img src="img/10-adjuntos.png" alt="Caja de escritura con un PDF y un archivo de texto adjuntos" loading="lazy"><figcaption>Los adjuntos aparecen como etiquetas sobre la caja de escritura, con los tokens que ocupan; ✕ los quita.</figcaption></figure>
+<p>Pulsa <span class="ui">📎</span> o <b>arrastra</b> los archivos sobre la caja de escritura.</p>
+<div class="tablewrap"><table>
+  <tr><th>Tipo</th><th>Cómo se usa</th><th>Límite</th></tr>
+  <tr><td>📄 Texto (.txt, .md, .csv, código…)</td><td>Se envía su contenido junto a la pregunta</td><td>1 MB</td></tr>
+  <tr><td>📕 PDF</td><td>La Raspberry extrae su texto. Los PDF escaneados (sólo imagen) no tienen texto y no sirven</td><td>25 MB</td></tr>
+  <tr><td>🖼 Imágenes (JPG, PNG, WebP, GIF)</td><td>El modelo «ve» la imagen. Sólo con modelos 👁 en la nube; se reducen a 1600 px</td><td>15 MB</td></tr>
+</table></div>
+<div class="box tip"><b class="t">Consejo</b><p>Los adjuntos ocupan contexto. Con el modelo local (16 000 tokens) cabe poco texto: para documentos largos usa un modelo en la nube.</p></div>
+</section>
+
+<!-- ============================================================ 6 -->
+<section id="sesiones">
+<h2><span class="n">6</span>Sesiones y carpetas</h2>
+<p>Cada <b>sesión</b> es una conversación independiente. Las <b>carpetas</b> sirven para agruparlas (p. ej. «Clases», «Trabajo») y pueden tener instrucciones y documentos propios.</p>
+<figure class="narrow"><img src="img/12-carpetas.png" alt="Barra lateral con carpetas y sesiones" loading="lazy"><figcaption>Al pasar el ratón por una carpeta aparecen sus botones.</figcaption></figure>
+<ul>
+  <li><span class="ui">+ Carpeta</span> crea una carpeta; <span class="ui">+ Sesión</span> crea una conversación nueva en la carpeta de la sesión abierta.</li>
+  <li>Botones de carpeta: <span class="ui">＋</span> nueva sesión dentro, <span class="ui">📚</span> instrucciones y documentos, <span class="ui">✎</span> renombrar, <span class="ui">🗑</span> borrar (sus sesiones no se borran: pasan a «sin carpeta»).</li>
+  <li>Botones de sesión: <span class="ui">✎</span> renombrar y <span class="ui">🗑</span> borrar.</li>
+  <li><b>Mover</b> una sesión: arrástrala a otra carpeta, o sobre la línea <i>SIN CARPETA</i> para sacarla de su carpeta.</li>
+  <li>El número junto a cada sesión son los tokens usados; junto a la carpeta, cuántas sesiones tiene.</li>
+</ul>
+<h3>Buscar</h3>
+<figure class="narrow"><img src="img/13-busqueda.png" alt="Resultados de búsqueda" loading="lazy"></figure>
+<p>Escribe al menos 2 letras en el buscador: busca en los títulos y en el texto de todas tus conversaciones. Pulsa un resultado para abrir la sesión justo en ese mensaje.</p>
+</section>
+
+<!-- ============================================================ 7 -->
+<section id="instrucciones">
+<h2><span class="n">7</span>Instrucciones y documentos</h2>
+<p>Hay tres formas de darle al modelo indicaciones o información permanente, sin repetirlas en cada pregunta:</p>
+<div class="tablewrap"><table>
+  <tr><th>Qué</th><th>Para qué</th><th>Se aplica a</th></tr>
+  <tr><td><b>📝 Instrucciones de sesión</b></td><td>Cómo debe responder en esta conversación («responde en gallego», «sé breve»)</td><td>Una sesión</td></tr>
+  <tr><td><b>📝 Instrucciones de carpeta</b></td><td>Un papel o estilo común («eres profesor de Ciencias de 2º de ESO»)</td><td>Todas las sesiones de la carpeta</td></tr>
+  <tr><td><b>📚 Documentos y notas de carpeta</b></td><td>Material de consulta: apuntes, normativa, datos</td><td>Todas las sesiones de la carpeta</td></tr>
+</table></div>
+<p>El modelo recibe, por este orden: instrucciones de la carpeta, instrucciones de la sesión (que pueden matizarlas) y documentos.</p>
+
+<h3>Instrucciones de sesión y plantillas</h3>
+<figure><img src="img/09-instrucciones.png" alt="Cuadro de instrucciones de sesión con plantillas" loading="lazy"><figcaption>Se abre con <span class="ui">📝 Instrucciones Sesión</span>. Si la carpeta tiene instrucciones propias, se indica debajo.</figcaption></figure>
+<ul>
+  <li>Escribe las instrucciones; se guardan solas.</li>
+  <li><span class="ui">📋 Plantillas…</span>: elige una plantilla para usarla. Las marcadas con 🌐 son compartidas por el administrador.</li>
+  <li><span class="ui">💾 Guardar como plantilla</span> guarda el texto actual para reutilizarlo. Con una plantilla elegida aparecen <span class="ui">✎ Renombrar</span> y <span class="ui">🗑 Borrar plantilla</span>.</li>
+</ul>
+
+<h3>Instrucciones y documentos de carpeta</h3>
+<figure class="mid"><img src="img/11-carpeta.png" alt="Diálogo de la carpeta con instrucciones, una nota y un PDF" loading="lazy"><figcaption>Botón <span class="ui">📚</span> de la carpeta, o clic en el indicador 📚📝 de la barra de sesión.</figcaption></figure>
+<ul>
+  <li><b>Instrucciones de la carpeta</b>: escribe en el cuadro (se guarda solo) o elige una plantilla.</li>
+  <li><span class="ui">🗒 ＋ Nota de texto</span>: escribe directamente un texto de consulta (fechas, listas, datos). Las notas se pueden editar con <span class="ui">✎</span>.</li>
+  <li><span class="ui">📄 ＋ Archivos</span>: añade documentos de texto o PDF.</li>
+  <li>Abajo se indica cuántos tokens ocupan en total y si son demasiados para el modelo activo.</li>
+</ul>
+<div class="box tip"><b class="t">Consejo</b><p>Los documentos se envían en <b>cada</b> pregunta de la carpeta: incluye sólo lo necesario. Para un documento puntual es mejor adjuntarlo a una pregunta (<a href="#adjuntos">📎</a>).</p></div>
+</section>
+
+<!-- ============================================================ 8 -->
+<section id="contexto">
+<h2><span class="n">8</span>Contexto y compactación</h2>
+<p>El <b>contexto</b> es la cantidad de texto que el modelo puede tener en cuenta a la vez: toda la conversación más instrucciones, documentos y adjuntos. El medidor de la barra de sesión (<code>826 / 200k</code>) muestra lo ocupado frente al máximo del modelo.</p>
+<p>Cuando la conversación no cabe, el modelo empieza a «olvidar» el principio. Para evitarlo:</p>
+<ul>
+  <li><span class="ui">Más ▾ → 🗜 Compactar ahora</span>: el modelo resume la conversación y el resumen sustituye a los mensajes antiguos (que siguen visibles, pero ya no se envían).</li>
+  <li><span class="ui">Más ▾ → Auto-compactar (al 80 %)</span>: lo hace automáticamente cuando el contexto llega al 80 %.</li>
+  <li>O empieza una sesión nueva para un tema nuevo.</li>
+</ul>
+</section>
+
+<!-- ============================================================ 9 -->
+<section id="exportar">
+<h2><span class="n">9</span>Exportar e imprimir</h2>
+<ul>
+  <li><span class="ui">Más ▾ → ⬇ Exportar a Markdown</span>: descarga la conversación como archivo <code>.md</code> (texto con formato, se abre con cualquier editor).</li>
+  <li><span class="ui">Más ▾ → 🖨 Imprimir / PDF</span>: abre la impresión del navegador; elige «Guardar como PDF» para obtener un PDF.</li>
+</ul>
+</section>
+
+<!-- ============================================================ 10 -->
+<section id="uso">
+<h2><span class="n">10</span>Estadísticas de uso</h2>
+<figure><img src="img/17-uso.png" alt="Diálogo de uso con gráfica de consultas por día" loading="lazy"><figcaption>Menú de usuario → <span class="ui">📊 Uso…</span> (datos de ejemplo).</figcaption></figure>
+<ul>
+  <li>Consultas por día y por modelo en el periodo elegido (7 días, 30 días, 90 días o 1 año), con los totales de consultas, errores y tokens.</li>
+  <li>Pasa el ratón por una barra para ver el detalle de ese día.</li>
+  <li>Los <b>errores</b> son consultas rechazadas, normalmente por saturación de los modelos gratuitos.</li>
+  <li>Cada usuario ve su propio uso. El administrador ve el de todos y puede filtrar por usuario.</li>
+</ul>
+</section>
+
+<!-- ============================================================ 11 -->
+<section id="preferencias">
+<h2><span class="n">11</span>Apariencia y preferencias</h2>
+<figure class="narrow"><img src="img/16-menu.png" alt="Menú de usuario" loading="lazy"><figcaption>Menú de usuario con el selector de tema.</figcaption></figure>
+<ul>
+  <li><b>Tema</b>: <span class="ui">🖥 Auto</span> (igual que tu sistema), <span class="ui">☀️ Claro</span> u <span class="ui">🌙 Oscuro</span>. Se recuerda en cada navegador, así que puedes tener el móvil en oscuro y el ordenador en claro.</li>
+  <li><b>Estadísticas bajo las respuestas</b>: se activan o desactivan en <span class="ui">🤖 Modelos</span>.</li>
+</ul>
+<figure><img src="img/20-oscuro.png" alt="La aplicación en modo oscuro" loading="lazy"><figcaption>Modo oscuro.</figcaption></figure>
+</section>
+
+<!-- ============================================================ 12 -->
+<section id="admin">
+<h2><span class="n">12</span>Administración <span class="badge">SÓLO ADMIN</span></h2>
+<h3>Usuarios</h3>
+<figure><img src="img/18-usuarios.png" alt="Gestión de usuarios" loading="lazy"><figcaption>Menú de usuario → <span class="ui">👥 Usuarios…</span> (usuarios de ejemplo).</figcaption></figure>
+<ul>
+  <li><b>Crear</b>: escribe el nombre, una contraseña provisional (vacía = el propio nombre) y el rol. Al entrar por primera vez deberá cambiarla (🔑 indica que aún no lo ha hecho).</li>
+  <li><span class="ui">Hacer admin / Quitar admin</span>, <span class="ui">Resetear contraseña</span> y <span class="ui">Borrar</span>. Al borrar se elige qué hacer con sus sesiones: <i>pasarlas a mi usuario</i> o <i>borrarlas también</i>.</li>
+  <li><b>Modelo</b>: el que usa cada uno; «(por defecto)» si no ha elegido el suyo.</li>
+  <li><b>Última conexión</b>: «🟢 ahora» si está usando la web; al pasar el ratón, fecha y hora exactas y último inicio de sesión.</li>
+</ul>
+<h3>Conectarse como…</h3>
+<p>Menú de usuario → <span class="ui">🎭 Conectarse como…</span> permite ver y usar la aplicación con la cuenta de otro usuario (sus carpetas, sesiones y permisos), p. ej. para ayudarle. Una barra naranja lo recuerda en todo momento; <span class="ui">Volver a …</span> o <span class="ui">↩ Volver a mi usuario</span> termina.</p>
+<h3>Avisos por Telegram</h3>
+<p>Si el servidor tiene configurado un bot de Telegram (opcional), el administrador recibe un mensaje cada vez que alguien inicia sesión (usuario, IP, navegador y hora) y cuando se bloquea un acceso por demasiados intentos fallidos.</p>
+<h3>Qué puede hacer cada rol</h3>
+<div class="tablewrap"><table>
+  <tr><th>Acción</th><th>Usuario</th><th>Admin</th></tr>
+  <tr><td>Conversar, carpetas, plantillas propias, exportar</td><td>✔</td><td>✔</td></tr>
+  <tr><td>Arrancar/detener el modelo local</td><td>✔</td><td>✔</td></tr>
+  <tr><td>Elegir su propio modelo (local o en la nube)</td><td>✔</td><td>✔</td></tr>
+  <tr><td>Fijar el modelo por defecto y el archivo del modelo local</td><td></td><td>✔</td></tr>
+  <tr><td>Contexto, hilos y auto-parada del modelo local</td><td>—</td><td>✔</td></tr>
+  <tr><td>Eliminar modelos del disco</td><td>—</td><td>✔</td></tr>
+  <tr><td>Plantillas compartidas 🌐</td><td>Usarlas</td><td>Crear, renombrar y borrar</td></tr>
+  <tr><td>Ver el uso de todos, gestionar usuarios, conectarse como otro</td><td>—</td><td>✔</td></tr>
+</table></div>
+</section>
+
+<!-- ============================================================ 13 -->
+<section id="faq">
+<h2><span class="n">13</span>Problemas frecuentes</h2>
+<details class="faq"><summary>«Saturado» o «demasiadas peticiones» (error 429)</summary>
+<p>Los modelos gratuitos se comparten con mucha gente y a veces se saturan o agotan su cupo diario. La aplicación ya reintenta sola con otro modelo; si aun así falla, espera un minuto o elige otro modelo (o «Automático») en 🤖 Modelos.</p></details>
+<details class="faq"><summary>Mi pregunta pone «En cola»</summary>
+<p>Se han hecho 20 consultas en el último minuto entre todos los usuarios. La pregunta se enviará sola en unos segundos; no hace falta repetirla.</p></details>
+<details class="faq"><summary>Se acabaron las 1000 consultas del día</summary>
+<p>El contador se reinicia a las 00:00 UTC (01:00 en invierno, 02:00 en verano). Mientras tanto puedes usar el modelo local.</p></details>
+<details class="faq"><summary>El modelo local tarda mucho en arrancar o responder</summary>
+<p>Es normal: cargar el modelo lleva unos segundos y genera unas 2–3 palabras por segundo. Con «Pensar» activado tarda bastante más. El contador <i>Arrancando modelo… (N s)</i> indica que sigue trabajando.</p></details>
+<details class="faq"><summary>No puedo adjuntar una imagen</summary>
+<p>El modelo activo no entiende imágenes. Elige en 🤖 Modelos un modelo en la nube marcado con 👁.</p></details>
+<details class="faq"><summary>Un PDF «no contiene texto»</summary>
+<p>Es un PDF escaneado: contiene fotos de las páginas, no texto. Puedes hacer capturas de las páginas y adjuntarlas como imágenes con un modelo 👁.</p></details>
+<details class="faq"><summary>La respuesta se corta</summary>
+<p>Ha llegado al «Máx. tokens por respuesta». Súbelo o ponlo en ∞, o pide «continúa».</p></details>
+<details class="faq"><summary>El modelo ha olvidado lo que dijimos al principio</summary>
+<p>El contexto se ha llenado. Usa <span class="ui">Más ▾ → 🗜 Compactar ahora</span> o activa la auto-compactación (ver <a href="#contexto">Contexto</a>).</p></details>
+<details class="faq"><summary>Respuestas sin sentido, en idiomas mezclados</summary>
+<p>La temperatura es demasiado alta. Bájala por debajo de 1 o déjala en <i>Auto</i>.</p></details>
+<details class="faq"><summary>La ventana para elegir archivos tarda en abrirse</summary>
+<p>Esa ventana la abre tu propio ordenador, no la aplicación. Suele deberse a unidades de red desconectadas o a carpetas en la nube sincronizándose.</p></details>
+</section>
+</main>
+</div>
+<script>
+// índice: resaltar la sección visible y menú desplegable en el móvil
+const links = [...document.querySelectorAll("nav.toc li a")], toc = document.getElementById("toc");
+const obs = new IntersectionObserver(es => {
+  for (const e of es) if (e.isIntersecting) links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
+}, {rootMargin: "-20% 0px -70% 0px"});
+document.querySelectorAll("main section").forEach(s => obs.observe(s));
+document.getElementById("menuBtn").onclick = e => { e.stopPropagation(); toc.classList.toggle("open"); };
+links.forEach(a => a.addEventListener("click", () => toc.classList.remove("open")));
+document.addEventListener("click", e => { if (!toc.contains(e.target)) toc.classList.remove("open"); });
+</script>
+</body>
+</html>

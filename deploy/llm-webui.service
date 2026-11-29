@@ -1,0 +1,17 @@
+[Unit]
+Description=Interfaz web LLM (publicada por Apache en /llm/)
+
+[Service]
+# Cambia la ruta si clonaste el repositorio en otro sitio
+ExecStart=/usr/bin/python3 /var/www/llm/app.py
+Environment=WEBUI_HOST=127.0.0.1
+Environment=WEBUI_PORT=8090
+# Opcional (ver README):
+#Environment=MODELS_DIR=%h/llm/models
+#Environment=INITIAL_USERS=admin:admin
+#Environment=TELEGRAM_TOKEN_FILE=%h/.config/llm-web/telegram.token
+#Environment=TELEGRAM_CHAT_FILE=%h/.config/llm-web/telegram_chat.json
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

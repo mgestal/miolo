@@ -1,0 +1,1785 @@
+#!/usr/bin/env python3
+"""Interfaz web ligera para LLM locales (llama.cpp) en la Raspberry Pi.
+
+Sólo usa la biblioteca estándar. Funciones:
+  * Arranca/detiene el servicio systemd de usuario `llama-qwen.service`.
+  * Hace de proxy (streaming) al API OpenAI-compatible de llama-server (127.0.0.1).
+  * Configuración editable desde la web (modelo, contexto, hilos, auto-parada):
+    se escribe en ~/.config/llm-web/llama.env, que lee el servicio del modelo.
+  * Métricas del sistema y del modelo, con histórico para gráficas.
+  * Proyectos (carpetas) y sesiones de chat en data/store.json, con búsqueda.
+  * Detiene el modelo tras `idle_minutes` sin uso.
+"""
+import base64
+import copy
+import hashlib
+import hmac
+import json
+import secrets
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+HOST = os.environ.get("WEBUI_HOST", "127.0.0.1")
+PORT = int(os.environ.get("WEBUI_PORT", "8090"))
+SERVICE = os.environ.get("LLM_SERVICE", "llama-qwen.service")
+LLM_URL = os.environ.get("LLM_URL", "http://127.0.0.1:8081")
+MODELS_DIR = Path(os.environ.get("MODELS_DIR", Path.home() / "llm/models"))
+ENV_FILE = Path(os.environ.get("LLM_ENV_FILE", Path.home() / ".config/llm-web/llama.env"))
+DATA_DIR = Path(os.environ.get("DATA_DIR", BASE / "data"))
+STORE = DATA_DIR / "store.json"
+CONFIG = DATA_DIR / "config.json"
+
+CTX_OPTIONS = [2048, 4096, 8192, 16384, 32768]
+# active: "local" (llama.cpp con `model`) u "or:<id>" (modelo gratuito de OpenRouter) -> aplica a todas las sesiones
+DEFAULT_CONFIG = {"active": "local", "model": "Qwen3.5-4B-Q4_K_M.gguf", "ctx": 16384, "threads": 4,
+                  "idle_minutes": float(os.environ.get("IDLE_MINUTES", "30"))}
+
+last_activity = time.time()
+store_lock = threading.Lock()
+config_lock = threading.Lock()
+model_cache = {"key": None, "info": None}
+history = deque(maxlen=720)  # 1 muestra cada 5 s -> 1 hora
+
+
+# ---------------------------------------------------------------- utilidades
+def systemctl(*args):
+    r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def http_json(path, timeout=2):
+    with urllib.request.urlopen(LLM_URL + path, timeout=timeout) as r:
+        return json.load(r)
+
+
+def read_file(path, default=None):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return default
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def write_atomic(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")  # único por escritor
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+# ------------------------------------------------------------ configuración
+def list_models():
+    return sorted(({"file": p.name, "size": p.stat().st_size} for p in MODELS_DIR.glob("*.gguf")
+                   if not p.name.startswith(("mmproj", "mtp-"))), key=lambda m: m["file"].lower())
+
+
+def model_files(name):
+    """El .gguf principal y sus archivos asociados (proyector de visión, MTP, descargas a medias)."""
+    base = re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", name, flags=re.I).removesuffix(".gguf")
+    files = [MODELS_DIR / name]
+    for p in MODELS_DIR.iterdir():
+        if p.name == name:
+            continue
+        if p.name.startswith(("mmproj", "mtp-")) and base.lower() in p.name.lower():
+            files.append(p)
+        elif p.name.startswith(name) and p.suffix in (".part", ".tmp"):
+            files.append(p)
+    return [f for f in files if f.is_file()]
+
+
+def load_config():
+    try:
+        cfg = DEFAULT_CONFIG | json.loads(CONFIG.read_text())
+    except (OSError, ValueError):
+        cfg = dict(DEFAULT_CONFIG)
+    return cfg
+
+
+def write_env(cfg):
+    write_atomic(ENV_FILE, (
+        "# Generado por la interfaz web /llm/ (no editar a mano: usa Ajustes en la web)\n"
+        f"LLM_MODEL={MODELS_DIR / cfg['model']}\n"
+        f"LLM_CTX={int(cfg['ctx'])}\n"
+        f"LLM_THREADS={int(cfg['threads'])}\n"))
+
+
+def save_config(cfg):
+    write_atomic(CONFIG, json.dumps(cfg, indent=1))
+    write_env(cfg)
+
+
+def model_path():
+    return MODELS_DIR / load_config()["model"]
+
+
+def quant_of(name):
+    m = re.search(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", name, re.I)
+    return m.group(1) if m else None
+
+
+# ------------------------------------------------------------------ métricas
+def system_metrics():
+    mem = {}
+    for line in (read_file("/proc/meminfo", "") or "").splitlines():
+        k, v = line.split(":", 1)
+        mem[k] = int(v.split()[0]) * 1024
+    temp = read_file("/sys/class/thermal/thermal_zone0/temp")
+    freq = read_file("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
+    throttled = None
+    try:
+        out = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=2).stdout
+        throttled = int(out.strip().split("=")[1], 16)
+    except Exception:
+        pass
+    disk = shutil.disk_usage(MODELS_DIR) if MODELS_DIR.exists() else None
+    return {
+        "mem_total": mem.get("MemTotal"),
+        "mem_available": mem.get("MemAvailable"),
+        "swap_total": mem.get("SwapTotal"),
+        "swap_used": mem.get("SwapTotal", 0) - mem.get("SwapFree", 0),
+        "cpu_temp_c": round(int(temp) / 1000, 1) if temp else None,
+        "cpu_freq_mhz": round(int(freq) / 1000) if freq else None,
+        "load": os.getloadavg(),
+        "ncpu": os.cpu_count(),
+        # bit 0: subtensión ahora, bit 2: limitado por temperatura ahora; bits 16+: ha ocurrido
+        "throttled": throttled,
+        "disk_free": disk.free if disk else None,
+        "disk_total": disk.total if disk else None,
+    }
+
+
+def service_metrics():
+    _, out = systemctl("show", SERVICE, "-p", "ActiveState,MemoryCurrent,MemoryPeak,MainPID,"
+                       "ActiveEnterTimestampMonotonic,CPUUsageNSec")
+    p = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+    def num(k):
+        try:
+            return int(p.get(k, ""))
+        except ValueError:
+            return None
+
+    since = num("ActiveEnterTimestampMonotonic")
+    uptime = None
+    if p.get("ActiveState") == "active" and since:
+        uptime = round(time.monotonic() - since / 1e6)
+    cpu = num("CPUUsageNSec")
+    pid = num("MainPID") or None
+    memory, peak = num("MemoryCurrent"), num("MemoryPeak")
+    if pid and memory is None:  # sin contabilidad de memoria en el gestor de usuario
+        proc = {}
+        for line in (read_file(f"/proc/{pid}/status", "") or "").splitlines():
+            k, _, v = line.partition(":")
+            proc[k] = v.split()[0] if v.split() else None
+        memory = int(proc["VmRSS"]) * 1024 if proc.get("VmRSS") else None
+        peak = int(proc["VmHWM"]) * 1024 if proc.get("VmHWM") else None
+    if pid and cpu is None:
+        stat = (read_file(f"/proc/{pid}/stat", "") or "").rsplit(")", 1)[-1].split()
+        if len(stat) > 13:
+            cpu = (int(stat[11]) + int(stat[12])) * 1e9 / os.sysconf("SC_CLK_TCK")
+    return {
+        "state": p.get("ActiveState", "unknown"),
+        "pid": pid,
+        "memory": memory,
+        "memory_peak": peak,
+        "cpu_seconds": round(cpu / 1e9) if cpu else None,
+        "uptime_s": uptime,
+    }
+
+
+def llm_health():
+    try:
+        return http_json("/health").get("status", "ok")
+    except urllib.error.HTTPError:
+        return "loading"
+    except Exception:
+        return None
+
+
+def model_info(pid):
+    """Información del modelo cargado; se cachea por PID del servidor."""
+    if model_cache["key"] == pid and model_cache["info"]:
+        return model_cache["info"]
+    info = {}
+    try:
+        props = http_json("/props")
+        gen = props.get("default_generation_settings", {})
+        info.update({
+            "n_ctx": gen.get("n_ctx") or props.get("n_ctx"),
+            "slots": props.get("total_slots"),
+            "build": props.get("build_info"),
+            "loaded_file": Path(props.get("model_path", "")).name or None,
+        })
+    except Exception:
+        pass
+    try:
+        meta = http_json("/v1/models")["data"][0].get("meta", {})
+        info.update({k: meta.get(k) for k in ("n_params", "size", "n_ctx_train", "n_vocab", "n_embd")})
+    except Exception:
+        pass
+    if info.get("n_ctx"):
+        model_cache.update(key=pid, info=info)
+    return info
+
+
+def llm_counters():
+    """Contadores acumulados desde que arrancó el servidor (endpoint /metrics)."""
+    try:
+        with urllib.request.urlopen(LLM_URL + "/metrics", timeout=2) as r:
+            text = r.read().decode()
+    except Exception:
+        return None
+    out = {}
+    for line in text.splitlines():
+        if line.startswith("llamacpp:"):
+            k, _, v = line.partition(" ")
+            try:
+                out[k.split(":", 1)[1]] = float(v)
+            except ValueError:
+                pass
+    return {
+        "prompt_tokens": int(out.get("prompt_tokens_total", 0)),
+        "predicted_tokens": int(out.get("tokens_predicted_total", 0)),
+        "requests_processing": int(out.get("requests_processing", 0)),
+    }
+
+
+# ------------------------------------------- modelo elegido por cada usuario
+# config["active"] es el modelo POR DEFECTO (lo pone el admin); cada usuario puede elegir el suyo.
+# El modelo local es una sola instancia compartida: su archivo, contexto e hilos los decide el admin.
+USER_MODELS = DATA_DIR / "user_models.json"
+user_models_lock = threading.Lock()
+
+
+def load_user_models():
+    try:
+        return json.loads(USER_MODELS.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def set_user_model(user, active):
+    with user_models_lock:
+        d = load_user_models()
+        if active is None:
+            d.pop(user, None)
+        else:
+            d[user] = active
+        write_atomic(USER_MODELS, json.dumps(d, ensure_ascii=False, indent=1))
+
+
+def user_active(user, cfg=None):
+    """Modelo efectivo de un usuario: el suyo o, si no eligió (o su proveedor ya no está configurado), el por defecto."""
+    cfg = cfg or load_config()
+    act = load_user_models().get(user) if user else None
+    if act and act != "local":
+        prov, _ = providers.of(act)
+        if not prov or not prov.available():
+            act = None
+    return act or cfg.get("active", "local")
+
+
+def anyone_uses_local(cfg=None):
+    cfg = cfg or load_config()
+    return any(user_active(u, cfg) == "local" for u in load_users())
+
+
+def status(user=None):
+    cfg = dict(load_config())
+    cfg["default_active"] = cfg.get("active", "local")
+    cfg["active"] = user_active(user, cfg)
+    cfg["own_choice"] = bool(user and user in load_user_models())
+    svc = service_metrics()
+    mp = MODELS_DIR / cfg["model"]
+    st = {"service": svc["state"], "proc": svc, "system": system_metrics(),
+          "config": cfg, "idle_left_s": None, "ready": False,
+          "model": {"file": mp.name, "quant": quant_of(mp.name),
+                    "file_size": mp.stat().st_size if mp.exists() else None}}
+    prov, rid = providers.of(cfg.get("active", "local"))
+    if prov:
+        st["provider"] = prov.public()
+        st["remote"] = next((m for m in prov.models() if m["id"] == rid), {"id": rid, "name": rid})
+        u = prov.usage(mid=rid)
+        if not u:  # el proveedor no informa: lo contado por esta web y el límite conocido de ese modelo
+            used, lim = local_daily_count(prov.id, rid, prov.daily_reset_tz), prov.model_limits(rid)
+            u = {"used": used, "limit": lim.get("rpd"), "remaining": max(0, lim["rpd"] - used) if lim.get("rpd") else None,
+                 "local": True, "tz": prov.daily_reset_tz, "src": lim.get("src_rpd")}
+        st["remote_usage"] = u
+        st["remote_health"] = prov.health(rid)
+        st["remote_rpm"] = dict(prov.rpm(rid), src=prov.model_limits(rid).get("src_rpm"))
+    if svc["state"] == "active":
+        health = llm_health()
+        st["ready"] = health == "ok"
+        st["health"] = health
+        if st["ready"]:
+            info = model_info(svc["pid"])
+            st["model"].update(info)
+            # ¿hay que reiniciar para aplicar la configuración?
+            st["pending_restart"] = bool(
+                (info.get("loaded_file") and info["loaded_file"] != mp.name)
+                or (info.get("n_ctx") and info["n_ctx"] != int(cfg["ctx"])))
+            st["counters"] = llm_counters()
+        if cfg["idle_minutes"] > 0:
+            st["idle_left_s"] = max(0, round(cfg["idle_minutes"] * 60 - (time.time() - last_activity)))
+    return st
+
+
+def background():
+    """Vigilante de inactividad + muestreo de métricas para las gráficas."""
+    n = 0
+    while True:
+        time.sleep(5)
+        try:
+            sy = system_metrics()
+            svc = service_metrics()
+            history.append({
+                "t": now_ms(),
+                "temp": sy["cpu_temp_c"],
+                "mem_used": sy["mem_total"] - sy["mem_available"],
+                "proc_mem": svc["memory"] if svc["state"] == "active" else 0,
+                "load": round(sy["load"][0], 2),
+                "freq": sy["cpu_freq_mhz"],
+            })
+            n += 1
+            if n % 6 == 0:  # cada 30 s
+                idle = load_config()["idle_minutes"]
+                if idle > 0 and svc["state"] == "active" and time.time() - last_activity > idle * 60:
+                    systemctl("stop", SERVICE)
+        except Exception as e:  # nunca matar el hilo
+            print("background:", e)
+
+
+
+# ------------------------------------------------- proveedores en la nube
+import providers  # noqa: E402  (OpenRouter, Google Gemini… ver providers.py)
+providers.init(DATA_DIR)
+
+
+def all_remote_names():
+    return {m["id"]: m["name"] for p in providers.PROVIDERS.values() for m in p.models()}
+
+
+def models_catalog(user=None):
+    """Todos los modelos (locales y en la nube, también los que ya no se ofrecen) con sus características y su uso."""
+    for prov in providers.PROVIDERS.values():
+        prov.models()  # renueva la lista si toca (y con ella el catálogo)
+    cfg = dict(load_config())
+    cfg["default_active"] = cfg.get("active", "local")
+    cfg["active"] = user_active(user, cfg)
+    since = time.time() - 30 * 86400
+    uses = {}
+    try:
+        with usage_lock:
+            lines = USAGE_LOG.read_text().splitlines()
+    except OSError:
+        lines = []
+    for ln in lines:
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if r.get("t", 0) / 1000 < since:
+            continue
+        src = "local" if r.get("source") == "local" else r.get("cloud") or "or"
+        k = (src, r.get("selected"))
+        u = uses.setdefault(k, {"n": 0, "tokens": 0})
+        u["n"] += 1
+        u["tokens"] += (r.get("prompt") or 0) + (r.get("completion") or 0)
+    models = []
+    for m in list_models():
+        info = model_cache.get("info") or {}
+        models.append({"provider": "local", "id": m["file"], "key": "local:" + m["file"], "name": modelname_local(m["file"]),
+                       "file_size": m["size"], "quant": quant_of(m["file"]), "context": cfg["ctx"],
+                       "context_loaded": info.get("n_ctx") if info.get("loaded_file") == m["file"] else None,
+                       "reasoning": bool(re.search(r"qwen3|deepseek|qwq|thinking", m["file"], re.I)), "vision": False,
+                       "available": True, "size": providers.param_size(m["file"]), "listed": True})
+    models += providers.catalog_view()
+    for m in models:
+        m["uses_30d"] = uses.get((m["provider"], m["id"]), {"n": 0, "tokens": 0})
+        m["active"] = (cfg.get("active") == "local" and m["provider"] == "local" and m["id"] == cfg["model"]) or \
+                      (m["provider"] != "local" and cfg.get("active") == m["key"])
+        m["default"] = (cfg["default_active"] == "local" and m["provider"] == "local" and m["id"] == cfg["model"]) or \
+                       (m["provider"] != "local" and cfg["default_active"] == m["key"])
+    provs = [{"id": "local", "name": "Raspberry Pi (local)", "available": True}] + \
+            [{"id": p.id, "name": p.name, "available": p.available(), "rpm_limit": p.rpm_limit,
+              "limits_per_model": p.limits_per_model, "updated": int(p.cache["t"] * 1000)} for p in providers.PROVIDERS.values()]
+    return {"providers": provs, "models": models, "now": now_ms()}
+
+
+def modelname_local(f):
+    return re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", f, flags=re.I).removesuffix(".gguf").replace("-", " ")
+
+
+def local_daily_count(pid, model, tz):
+    """Peticiones de hoy a ese proveedor/modelo según el registro de esta web (día en la zona del proveedor)."""
+    try:
+        from zoneinfo import ZoneInfo
+        z = ZoneInfo(tz)
+    except Exception:
+        z = None
+    import datetime as _dt
+    today = _dt.datetime.now(z).date()
+    n = 0
+    try:
+        with usage_lock:
+            lines = USAGE_LOG.read_text().splitlines()[-5000:]
+    except OSError:
+        return 0
+    for ln in lines:
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if r.get("cloud", "or" if r.get("source") == "remote" else None) != pid or r.get("selected") != model:
+            continue
+        if _dt.datetime.fromtimestamp(r["t"] / 1000, z).date() == today:
+            n += 1
+    return n
+
+
+USAGE_LOG = DATA_DIR / "usage.jsonl"
+usage_lock = threading.Lock()
+
+
+def log_usage(rec):
+    try:
+        with usage_lock, open(USAGE_LOG, "a") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print("usage log:", e)
+
+
+def usage_report(user, days):
+    """Agrega el registro por día (hora de Madrid), modelo y usuario."""
+    since = time.time() - days * 86400
+    agg = {}
+    try:
+        with usage_lock:
+            lines = USAGE_LOG.read_text().splitlines()
+    except OSError:
+        lines = []
+    for ln in lines:
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if r["t"] / 1000 < since or (user and r.get("user") != user):
+            continue
+        k = (time.strftime("%Y-%m-%d", time.localtime(r["t"] / 1000)), r.get("model") or "?",
+             r.get("source", "remote"), r.get("user"))
+        a = agg.setdefault(k, {"n": 0, "ok": 0, "prompt": 0, "completion": 0})
+        a["n"] += 1
+        a["ok"] += 1 if r.get("ok") else 0
+        a["prompt"] += r.get("prompt") or 0
+        a["completion"] += r.get("completion") or 0
+    return [{"date": d, "model": m, "source": src, "user": u, **v} for (d, m, src, u), v in sorted(agg.items())]
+
+
+TEMP_MAX = 2.0  # rango admitido por OpenRouter y razonable en llama.cpp
+
+
+def clamp_sampling(payload, max_tokens_cap):
+    """Limita temperatura y tokens por respuesta aunque el navegador envíe otra cosa."""
+    if payload.get("temperature") is not None:
+        try:
+            payload["temperature"] = max(0.0, min(TEMP_MAX, float(payload["temperature"])))
+        except (TypeError, ValueError):
+            payload.pop("temperature")
+    if payload.get("max_tokens") is not None:
+        try:
+            payload["max_tokens"] = max(1, min(int(max_tokens_cap or 1_000_000), int(payload["max_tokens"])))
+        except (TypeError, ValueError):
+            payload.pop("max_tokens")
+
+
+# ------------------------------------------------------------------ usuarios
+USERS = DATA_DIR / "users.json"
+AUTH = DATA_DIR / "auth.json"
+SEEN = DATA_DIR / "lastseen.json"  # {usuario: {"login": ms, "seen": ms}}
+seen_lock = threading.Lock()
+seen_cache = None
+
+
+def load_seen():
+    global seen_cache
+    if seen_cache is None:
+        try:
+            seen_cache = json.loads(SEEN.read_text())
+        except (OSError, ValueError):
+            seen_cache = {}
+            # primera vez: reconstruir el último login a partir de las sesiones de login guardadas
+            try:
+                for v in json.loads(AUTH.read_text()).values():
+                    e = seen_cache.setdefault(v["user"], {})
+                    e["login"] = max(e.get("login", 0), v.get("created", 0))
+                    e["seen"] = e["login"]
+            except (OSError, ValueError, KeyError):
+                pass
+    return seen_cache
+
+
+def touch_seen(user, login=False):
+    """Anota la actividad del usuario REAL; escribe a disco como mucho una vez por minuto y usuario."""
+    t = now_ms()
+    with seen_lock:
+        d = load_seen()
+        e = d.setdefault(user, {})
+        if not login and t - e.get("seen", 0) < 60_000:
+            return
+        e["seen"] = t
+        if login:
+            e["login"] = t
+        write_atomic(SEEN, json.dumps(d))
+
+
+def forget_seen(user):
+    with seen_lock:
+        d = load_seen()
+        if d.pop(user, None) is not None:
+            write_atomic(SEEN, json.dumps(d))
+
+
+# Primer arranque (sin data/users.json): se crea un administrador con contraseña = nombre (cambio obligatorio).
+# INITIAL_USERS="admin:admin,ana:user" permite crear varios.
+INITIAL_USERS = dict(x.split(":", 1) for x in os.environ.get("INITIAL_USERS", "admin:admin").split(",") if ":" in x)
+USERNAME_RE = re.compile(r"^[a-z0-9._-]{2,32}$")
+TOKEN_DAYS = 30
+users_lock = threading.Lock()
+auth_lock = threading.Lock()
+login_fails = {}  # ip -> [timestamps]
+
+
+def hash_pw(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    h = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 200_000).hex()
+    return salt, h
+
+
+def check_pw(user, password):
+    _, h = hash_pw(password, user["salt"])
+    return hmac.compare_digest(h, user["hash"])
+
+
+def load_users():
+    try:
+        return json.loads(USERS.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_users(u):
+    write_atomic(USERS, json.dumps(u, indent=1))
+    os.chmod(USERS, 0o600)
+
+
+def new_user(password, role):
+    salt, h = hash_pw(password)
+    return {"role": role, "salt": salt, "hash": h, "must_change": True, "created": now_ms()}
+
+
+def ensure_initial_data():
+    """Crea los usuarios iniciales (contraseña = nombre) y asigna al primer admin lo que no tenga dueño."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(DATA_DIR, 0o700)
+    with users_lock:
+        u = load_users()
+        if not u:
+            u = {name: new_user(name, role) for name, role in INITIAL_USERS.items()}
+            save_users(u)
+    with store_lock:
+        d = load_store()
+        changed = False
+        for kind in ("projects", "sessions"):
+            for obj in d[kind].values():
+                if not obj.get("owner"):
+                    obj["owner"] = (admins(load_users()) or ["admin"])[0]
+                    changed = True
+        if changed:
+            save_store(d)
+
+
+def load_auth():
+    try:
+        a = json.loads(AUTH.read_text())
+    except (OSError, ValueError):
+        return {}
+    limit = now_ms() - TOKEN_DAYS * 86400_000
+    return {k: v for k, v in a.items() if v.get("created", 0) > limit}
+
+
+def save_auth(a):
+    write_atomic(AUTH, json.dumps(a))
+    os.chmod(AUTH, 0o600)
+
+
+def too_many_fails(key, limit):
+    """Intentos fallidos en los últimos 15 min por IP ('ip:…') o por usuario ('user:…')."""
+    t = time.time()
+    login_fails[key] = [x for x in login_fails.get(key, []) if t - x < 900]
+    return len(login_fails[key]) >= limit
+
+
+def admins(u):
+    return [n for n, x in u.items() if x["role"] == "admin"]
+
+
+# ------------------------------------------------------------ avisos Telegram
+# Opcional: avisos de inicio de sesión por Telegram. Se activa con dos variables de entorno:
+#   TELEGRAM_TOKEN_FILE = fichero con el token del bot
+#   TELEGRAM_CHAT_FILE  = fichero JSON {"chat_id": ...}
+# Los ficheros se leen en cada envío; el token nunca se copia ni se registra.
+TG_TOKEN_FILE = os.environ.get("TELEGRAM_TOKEN_FILE")
+TG_CHAT_FILE = os.environ.get("TELEGRAM_CHAT_FILE")
+TG_SKIP_PREFIX = "zz"  # usuarios temporales de pruebas: no avisan
+tg_throttle = {}
+
+
+def notify(text):
+    """Envía un aviso por Telegram en segundo plano (si falla, sólo se anota en el log)."""
+    if not (TG_TOKEN_FILE and TG_CHAT_FILE):
+        return
+
+    def run():
+        try:
+            token = Path(TG_TOKEN_FILE).read_text().strip()
+            chat = json.loads(Path(TG_CHAT_FILE).read_text())["chat_id"]
+            data = urllib.parse.urlencode({"chat_id": chat, "text": text, "disable_web_page_preview": "true"}).encode()
+            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=data, timeout=15).read()
+        except urllib.error.HTTPError as e:
+            print("telegram: HTTP", e.code)  # nunca imprimir la URL (lleva el token)
+        except Exception as e:
+            print("telegram:", type(e).__name__)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def ua_summary(ua):
+    ua = ua or ""
+    os_ = next((n for k, n in (("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"),
+                               ("Mac OS", "Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux")) if k in ua), "?")
+    br = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"),
+                              ("Safari/", "Safari")) if k in ua), "?")
+    return f"{br} en {os_}"
+
+
+# ------------------------------------------------------ ficheros (imágenes)
+FILES_DIR = DATA_DIR / "files"
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+FILE_ID = re.compile(r"^[0-9a-f]{24}$")
+
+
+def save_file(owner, name, mime, raw):
+    FILES_DIR.mkdir(parents=True, exist_ok=True)
+    fid = uuid.uuid4().hex[:24]
+    (FILES_DIR / (fid + ".bin")).write_bytes(raw)
+    write_atomic(FILES_DIR / (fid + ".json"), json.dumps(
+        {"owner": owner, "name": name[:120], "type": mime, "size": len(raw), "created": now_ms()}))
+    return fid
+
+
+def load_file(fid, owner):
+    """(meta, bytes) si el fichero existe y es del usuario; si no, (None, None)."""
+    if not FILE_ID.match(fid or ""):
+        return None, None
+    try:
+        meta = json.loads((FILES_DIR / (fid + ".json")).read_text())
+        if meta.get("owner") != owner:
+            return None, None
+        return meta, (FILES_DIR / (fid + ".bin")).read_bytes()
+    except (OSError, ValueError):
+        return None, None
+
+
+def delete_files(ids):
+    for fid in ids:
+        if FILE_ID.match(fid or ""):
+            for ext in (".bin", ".json"):
+                try:
+                    (FILES_DIR / (fid + ext)).unlink()
+                except OSError:
+                    pass
+
+
+def decode_data_url(data, max_bytes):
+    """'data:<tipo>;base64,<...>' -> (tipo, bytes). Lanza ValueError si no es válido o es grande."""
+    m = re.match(r"^data:([\w/+.-]+);base64,(.*)$", data or "", re.S)
+    if not m:
+        raise ValueError("Formato de archivo no válido.")
+    if len(m.group(2)) * 3 / 4 > max_bytes:
+        raise ValueError(f"Archivo demasiado grande (máx. {max_bytes // 1024 // 1024} MB).")
+    return m.group(1), base64.b64decode(m.group(2), validate=False)
+
+
+def pdf_to_text(raw):
+    r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", "-", "-"], input=raw,
+                       capture_output=True, timeout=90)
+    if r.returncode != 0:
+        raise ValueError("No se pudo leer el PDF (¿protegido o dañado?).")
+    text = r.stdout.decode("utf-8", "replace").replace("\f", "\n")
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if not text:
+        raise ValueError("El PDF no contiene texto (puede ser un escaneo de imágenes).")
+    return text
+
+
+DOC_MAX = 2_000_000      # caracteres por documento de carpeta
+DOCS_TOTAL_MAX = 4_000_000
+
+
+# --------------------------------------------------- proyectos y sesiones
+def load_store():
+    try:
+        return json.loads(STORE.read_text())
+    except (OSError, ValueError):
+        return {"projects": {}, "sessions": {}}
+
+
+def save_store(data):
+    write_atomic(STORE, json.dumps(data, ensure_ascii=False))
+
+
+def session_summary(s):
+    msgs = s.get("messages", [])
+    tok = sum((m.get("stats") or {}).get("total") or 0 for m in msgs)  # total puede ser None (respuesta cortada)
+    return {k: s.get(k) for k in ("id", "title", "project_id", "created", "updated")} | {
+        "n_messages": len(msgs), "tokens": tok}
+
+
+def search_sessions(owner, q, limit=60):
+    q = q.strip().lower()
+    if len(q) < 2:
+        return []
+    with store_lock:
+        d = load_store()
+    out = []
+    mine = (s for s in d["sessions"].values() if s.get("owner") == owner)
+    for s in sorted(mine, key=lambda x: -x["updated"]):
+        hits = []
+        if q in s.get("title", "").lower():
+            hits.append({"index": None, "role": "title", "snippet": s["title"]})
+        for i, m in enumerate(s.get("messages", [])):
+            text = m.get("content") or ""
+            for f in m.get("files") or []:
+                text += "\n" + f.get("name", "") + "\n" + f.get("text", "")
+            pos = text.lower().find(q)
+            if pos >= 0:
+                a = max(0, pos - 60)
+                snip = ("…" if a else "") + text[a:pos + len(q) + 80].replace("\n", " ")
+                hits.append({"index": i, "role": m.get("role"), "snippet": snip})
+        if hits:
+            proj = d["projects"].get(s.get("project_id") or "", {}).get("name")
+            out.append({"id": s["id"], "title": s["title"], "project": proj, "hits": hits[:5],
+                        "n_hits": len(hits)})
+        if len(out) >= limit:
+            break
+    return out
+
+
+DEFAULT_SETTINGS = {"system": "", "think": False, "temperature": None, "max_tokens": None}
+
+
+# ------------------------------------------------------------------- HTTP
+class Handler(BaseHTTPRequestHandler):
+    server_version = "LLMWeb/4.0"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    # -------- utilidades
+    def send_json(self, obj, code=200, headers=()):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in headers:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def err(self, code, msg):
+        self.send_json({"error": msg}, code)
+
+    def body_json(self):
+        length = int(self.headers.get("Content-Length", 0))
+        return json.loads(self.rfile.read(length)) if length else {}
+
+    def parts(self):
+        return [p for p in urllib.parse.urlsplit(self.path).path.split("/") if p]
+
+    def query(self):
+        return urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+
+    def client_ip(self):
+        # la ÚLTIMA IP la añade Apache y no la puede falsear el cliente (las anteriores sí)
+        return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[-1].strip()
+
+    def display_ip(self):
+        """IP para mostrar: por Tailscale Funnel Apache ve 127.0.0.1 y la real viene antes (informativa)."""
+        xff = [x.strip() for x in (self.headers.get("X-Forwarded-For") or "").split(",") if x.strip()]
+        last = self.client_ip()
+        if last in ("127.0.0.1", "::1") and len(xff) > 1:
+            return f"{xff[-2]} (Internet, vía Tailscale Funnel)"
+        return last + (" (Internet, vía Tailscale Funnel)" if last in ("127.0.0.1", "::1") else "")
+
+    def send_bytes(self, raw, mime):
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def cookie(self, token, max_age):
+        prefix = (self.headers.get("X-Forwarded-Prefix") or "").rstrip("/")
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        return ("Set-Cookie", f"llm_sess={token}; Path={prefix}/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}")
+
+    def token(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "llm_sess":
+                return v
+        return None
+
+    # -------- autenticación
+    def auth(self):
+        """Contexto del usuario: real (quien inició sesión) y efectivo (con 'Conectarse como…')."""
+        tok = self.token()
+        if not tok:
+            return None
+        with auth_lock:
+            a = load_auth().get(tok)
+        if not a:
+            return None
+        u = load_users()
+        real = a["user"]
+        if real not in u:
+            return None
+        eff = a.get("as") if a.get("as") in u else real
+        touch_seen(real)  # "Conectarse como…" no cuenta como conexión del usuario suplantado
+        return {"token": tok, "real": real, "real_role": u[real]["role"], "user": eff,
+                "role": u[eff]["role"], "as": eff if eff != real else None,
+                "must_change": u[real].get("must_change", False)}
+
+    def me(self, ctx):
+        return {"user": ctx["user"], "role": ctx["role"], "real": ctx["real"], "real_role": ctx["real_role"],
+                "as": ctx["as"], "must_change": ctx["must_change"]}
+
+    def gate(self, admin=False):
+        """Devuelve el contexto o responde con el error adecuado (y devuelve None)."""
+        ctx = self.auth()
+        if not ctx:
+            self.err(401, "login")
+            return None
+        if self.command != "GET" and self.headers.get("X-LLM") != "1":  # protección CSRF
+            self.err(403, "petición no permitida")
+            return None
+        if ctx["must_change"]:
+            self.err(403, "must_change")
+            return None
+        if admin and ctx["role"] != "admin":
+            self.err(403, "Solo el administrador puede hacer esto.")
+            return None
+        return ctx
+
+    def serve_index(self):
+        body = (BASE / "index.html").read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
+    MANUAL_DIR = BASE / "manual"
+    MANUAL_FILE = re.compile(r"^[\w.-]+\.(png|jpg|webp|svg)$")
+
+    def serve_page(self, name):
+        """Páginas sueltas de la aplicación (p. ej. detalles de los modelos): requieren sesión."""
+        prefix = (self.headers.get("X-Forwarded-Prefix") or "").rstrip("/")
+        if not self.auth():
+            self.send_response(302)
+            self.send_header("Location", prefix + "/")
+            self.end_headers()
+            return
+        try:
+            body = (BASE / name).read_bytes()
+        except OSError:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def serve_manual(self, rest):
+        """Manual de uso: sólo para usuarios con sesión iniciada (como la propia aplicación)."""
+        prefix = (self.headers.get("X-Forwarded-Prefix") or "").rstrip("/")
+        path = urllib.parse.urlsplit(self.path).path
+        if not self.auth():
+            self.send_response(302)
+            self.send_header("Location", prefix + "/")
+            self.end_headers()
+            return
+        if not rest and not path.endswith("/"):  # /manual -> /manual/ (para que funcionen las rutas relativas)
+            self.send_response(301)
+            self.send_header("Location", prefix + "/manual/")
+            self.end_headers()
+            return
+        if not rest or rest == ["index.html"]:
+            f, mime = self.MANUAL_DIR / "index.html", "text/html; charset=utf-8"
+        elif len(rest) == 2 and rest[0] == "img" and self.MANUAL_FILE.match(rest[1]):
+            f = self.MANUAL_DIR / "img" / rest[1]
+            mime = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml"}[rest[1].rsplit(".", 1)[1]]
+        else:
+            return self.send_error(404)
+        try:
+            body = f.read_bytes()
+        except OSError:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
+    # -------- rutas de cuenta (no pasan por gate completo)
+    def account_routes(self, p):
+        if p == ["api", "login"] and self.command == "POST":
+            ip = self.client_ip()
+            b = self.body_json()
+            name = str(b.get("username", "")).strip().lower()
+            # la web es pública (Tailscale Funnel): límite por IP y también por usuario
+            if too_many_fails("ip:" + ip, 8) or too_many_fails("user:" + name, 10):
+                key = ip + "|" + name
+                if time.time() - tg_throttle.get(key, 0) > 900:  # un aviso por IP/usuario cada 15 min
+                    tg_throttle[key] = time.time()
+                    notify(f"⚠️ LLM Pi: login bloqueado por demasiados intentos fallidos\nUsuario: {name or '-'}\n"
+                           f"IP: {self.display_ip()}\nNavegador: {ua_summary(self.headers.get('User-Agent'))}")
+                return self.err(429, "Demasiados intentos fallidos. Espera 15 minutos.")
+            u = load_users()
+            if name not in u or not check_pw(u[name], str(b.get("password", ""))):
+                login_fails.setdefault("ip:" + ip, []).append(time.time())
+                login_fails.setdefault("user:" + name, []).append(time.time())
+                time.sleep(1)
+                return self.err(401, "Usuario o contraseña incorrectos.")
+            tok = secrets.token_urlsafe(32)
+            with auth_lock:
+                a = load_auth()
+                a[tok] = {"user": name, "created": now_ms()}
+                save_auth(a)
+            touch_seen(name, login=True)
+            if not name.startswith(TG_SKIP_PREFIX):
+                notify(f"🔐 LLM Pi: inicio de sesión\nUsuario: {name} ({u[name]['role']})\n"
+                       f"IP: {self.display_ip()}\nNavegador: {ua_summary(self.headers.get('User-Agent'))}\n"
+                       f"{time.strftime('%d/%m/%Y %H:%M')}")
+            ctx = {"real": name, "real_role": u[name]["role"], "user": name, "role": u[name]["role"],
+                   "as": None, "must_change": u[name].get("must_change", False)}
+            return self.send_json(self.me(ctx), headers=[self.cookie(tok, TOKEN_DAYS * 86400)])
+        ctx = self.auth()
+        if p == ["api", "me"]:
+            return self.send_json(self.me(ctx)) if ctx else self.err(401, "login")
+        if p not in (["api", "logout"], ["api", "password"]):
+            return False
+        if not ctx:
+            return self.err(401, "login")
+        if self.headers.get("X-LLM") != "1":  # protección CSRF
+            return self.err(403, "petición no permitida")
+        if p == ["api", "logout"]:
+            with auth_lock:
+                a = load_auth()
+                a.pop(ctx["token"], None)
+                save_auth(a)
+            return self.send_json({"ok": True}, headers=[self.cookie("", 0)])
+        if p == ["api", "password"]:
+            b = self.body_json()
+            new = str(b.get("new", ""))
+            with users_lock:
+                u = load_users()
+                me = u[ctx["real"]]
+                if not check_pw(me, str(b.get("current", ""))):
+                    return self.err(400, "La contraseña actual no es correcta.")
+                if len(new) < 6:
+                    return self.err(400, "La nueva contraseña debe tener al menos 6 caracteres.")
+                if new.lower() == ctx["real"] or check_pw(me, new):
+                    return self.err(400, "La nueva contraseña debe ser distinta de la actual y del nombre de usuario.")
+                me["salt"], me["hash"] = hash_pw(new)
+                me["must_change"] = False
+                save_users(u)
+            return self.send_json({"ok": True})
+        return False
+
+    # -------- administración de usuarios
+    def users_routes(self, p, ctx):
+        u = load_users()
+        if self.command == "GET" and p == ["api", "users"]:
+            with store_lock:
+                d = load_store()
+            count = {}
+            for s in d["sessions"].values():
+                count[s.get("owner")] = count.get(s.get("owner"), 0) + 1
+            with seen_lock:
+                seen = dict(load_seen())
+            cfg, umodels = load_config(), load_user_models()
+            return self.send_json([{"username": n, "role": x["role"], "must_change": x.get("must_change", False),
+                                    "created": x.get("created"), "sessions": count.get(n, 0),
+                                    "last_seen": (seen.get(n) or {}).get("seen"),
+                                    "last_login": (seen.get(n) or {}).get("login"),
+                                    "model": user_active(n, cfg), "own_model": n in umodels}
+                                   for n, x in sorted(u.items())])
+        if self.command == "POST" and p == ["api", "users"]:
+            b = self.body_json()
+            name = str(b.get("username", "")).strip().lower()
+            pw = str(b.get("password", ""))
+            role = b.get("role", "user")
+            if not USERNAME_RE.match(name):
+                return self.err(400, "Nombre no válido: 2-32 caracteres, minúsculas, números, '.', '_' o '-'.")
+            if role not in ("user", "admin"):
+                return self.err(400, "Rol no válido.")
+            if len(pw) < 4:
+                return self.err(400, "La contraseña inicial debe tener al menos 4 caracteres.")
+            with users_lock:
+                u = load_users()
+                if name in u:
+                    return self.err(409, "Ese usuario ya existe.")
+                u[name] = new_user(pw, role)
+                save_users(u)
+            return self.send_json({"ok": True}, 201)
+        if len(p) == 3 and p[:2] == ["api", "users"]:
+            name = p[2]
+            if name not in u:
+                return self.err(404, "Usuario no encontrado.")
+            if self.command == "PUT":
+                b = self.body_json()
+                with users_lock:
+                    u = load_users()
+                    if "role" in b:
+                        if b["role"] not in ("user", "admin"):
+                            return self.err(400, "Rol no válido.")
+                        if b["role"] == "user" and admins(u) == [name]:
+                            return self.err(409, "Debe quedar al menos un administrador.")
+                        u[name]["role"] = b["role"]
+                    if "password" in b:
+                        pw = str(b["password"])
+                        if len(pw) < 4:
+                            return self.err(400, "La contraseña debe tener al menos 4 caracteres.")
+                        u[name]["salt"], u[name]["hash"] = hash_pw(pw)
+                        u[name]["must_change"] = True
+                    save_users(u)
+                return self.send_json({"ok": True})
+            if self.command == "DELETE":
+                if name == ctx["real"]:
+                    return self.err(409, "No puedes borrarte a ti mismo.")
+                if admins(u) == [name]:
+                    return self.err(409, "Debe quedar al menos un administrador.")
+                mode = self.query().get("sessions", ["delete"])[0]
+                with store_lock:
+                    d = load_store()
+                    for kind in ("projects", "sessions"):
+                        for k in [k for k, v in d[kind].items() if v.get("owner") == name]:
+                            if mode == "transfer":
+                                d[kind][k]["owner"] = ctx["real"]
+                            else:
+                                del d[kind][k]
+                    save_store(d)
+                with users_lock:
+                    u = load_users()
+                    u.pop(name, None)
+                    save_users(u)
+                forget_seen(name)
+                set_user_model(name, None)
+                with auth_lock:  # cerrar sus sesiones de login y suplantaciones
+                    a = load_auth()
+                    a = {k: v for k, v in a.items() if v["user"] != name}
+                    for v in a.values():
+                        if v.get("as") == name:
+                            v.pop("as")
+                    save_auth(a)
+                return self.send_json({"ok": True})
+        return False
+
+    # -------- dispatcher
+    def handle_any(self):
+        p = self.parts()
+        if self.command == "GET" and (not p or p == ["index.html"]):
+            return self.serve_index()
+        if self.command == "GET" and p and p[0] == "manual":
+            return self.serve_manual(p[1:])
+        if self.command == "GET" and p == ["modelos"]:
+            return self.serve_page("modelos.html")
+        if not p or p[0] != "api":
+            return self.send_error(404)
+        r = self.account_routes(p)
+        if r is not False:
+            return
+        # suplantación: se comprueba el rol REAL (para poder volver aunque se actúe como usuario normal)
+        if p in (["api", "impersonate"], ["api", "impersonate", "stop"]):
+            ctx = self.auth()
+            if not ctx:
+                return self.err(401, "login")
+            if self.headers.get("X-LLM") != "1" or ctx["real_role"] != "admin":
+                return self.err(403, "Solo el administrador puede hacer esto.")
+            target = None if p[-1] == "stop" else str(self.body_json().get("username", ""))
+            if target is not None and (target not in load_users() or target == ctx["real"]):
+                return self.err(400, "Usuario no válido.")
+            with auth_lock:
+                a = load_auth()
+                if target:
+                    a[ctx["token"]]["as"] = target
+                else:
+                    a[ctx["token"]].pop("as", None)
+                save_auth(a)
+            return self.send_json({"ok": True})
+        # el modelo (Local/OpenRouter y archivo local) lo puede cambiar cualquiera; el resto de ajustes, sólo el admin
+        admin_only = p[:2] in (["api", "users"], ["api", "models"]) or p == ["api", "restart"]
+        ctx = self.gate(admin=admin_only)
+        if not ctx:
+            return
+        if p[:2] == ["api", "users"]:
+            r = self.users_routes(p, ctx)
+            return self.send_error(404) if r is False else None
+        self.ctx = ctx
+        getattr(self, "app_" + self.command)(p, ctx)
+
+    do_GET = do_POST = do_PUT = do_DELETE = handle_any
+
+    # -------- rutas de la aplicación
+    def app_GET(self, p, ctx):
+        if p == ["api", "status"]:
+            self.send_json(status(ctx["user"]))
+        elif p == ["api", "remote-models"]:
+            # ?provider=or|gm  ?force=1 vuelve a pedir el catálogo (como mucho una vez cada 30 s por proveedor)
+            q = self.query()
+            pid = q.get("provider", [""])[0]
+            out = []
+            for prov in providers.PROVIDERS.values():
+                if pid and prov.id != pid:
+                    continue
+                force = q.get("force", [""])[0] == "1" and time.time() - prov.cache["t"] > 30
+                models = prov.models(force=force)
+                out.append(dict(prov.public(), models=models))
+            self.send_json({"providers": out, "names": all_remote_names()})
+        elif p == ["api", "models-catalog"]:
+            self.send_json(models_catalog(ctx["user"]))
+        elif p == ["api", "history"]:
+            self.send_json(list(history))
+        elif p == ["api", "usage"]:
+            q = self.query()
+            try:
+                days = max(1, min(366, int(q.get("days", ["30"])[0])))
+            except ValueError:
+                days = 30
+            if ctx["role"] == "admin":  # el admin ve a todos (o filtra); el resto, sólo lo suyo
+                user = q.get("user", [""])[0] or None
+            else:
+                user = ctx["user"]
+            self.send_json({"days": days, "user": user, "admin": ctx["role"] == "admin",
+                            "users": sorted(load_users()) if ctx["role"] == "admin" else [ctx["user"]],
+                            "rows": usage_report(user, days),
+                            "names": all_remote_names()})
+        elif p == ["api", "config"]:
+            models = list_models()
+            for m in models:
+                fs = model_files(m["file"])
+                m["files"] = [{"name": f.name, "size": f.stat().st_size} for f in fs]
+                m["total"] = sum(f["size"] for f in m["files"])
+            cfg = load_config()
+            self.send_json({"config": cfg, "my_active": user_active(ctx["user"], cfg),
+                            "own_choice": ctx["user"] in load_user_models(), "models": models, "ctx_options": CTX_OPTIONS,
+                            "ncpu": os.cpu_count(),
+                            "providers": [dict(p.public(), models=p.models()) for p in providers.PROVIDERS.values()]})
+        elif p == ["api", "search"]:
+            self.send_json(search_sessions(ctx["user"], self.query().get("q", [""])[0]))
+        elif p == ["api", "tree"]:
+            with store_lock:
+                d = load_store()
+            own = ctx["user"]
+            self.send_json({
+                "projects": sorted(({**x, "docs": [{k: v for k, v in doc.items() if k != "text"} for doc in x.get("docs", [])]}
+                                    for x in d["projects"].values() if x.get("owner") == own),
+                                   key=lambda x: x["name"].lower()),
+                "sessions": sorted((session_summary(s) for s in d["sessions"].values() if s.get("owner") == own),
+                                   key=lambda x: -x["updated"]),
+            })
+        elif len(p) == 5 and p[:2] == ["api", "projects"] and p[3] == "docs":
+            with store_lock:
+                proj = load_store()["projects"].get(p[2])
+            doc = next((x for x in (proj or {}).get("docs", []) if x["id"] == p[4]), None)
+            if not doc or proj.get("owner") != ctx["user"]:
+                return self.err(404, "no existe")
+            self.send_json(doc)
+        elif len(p) == 3 and p[:2] == ["api", "files"]:
+            meta, raw = load_file(p[2], ctx["user"])
+            if not meta:
+                return self.err(404, "no existe")
+            self.send_bytes(raw, meta["type"])
+        elif p == ["api", "templates"]:
+            with store_lock:
+                t = load_store().get("templates", {})
+            self.send_json(sorted((x for x in t.values() if x.get("owner") in (ctx["user"], "*")),
+                                  key=lambda x: (x["owner"] != "*", x["name"].lower())))
+        elif len(p) == 3 and p[:2] == ["api", "sessions"]:
+            with store_lock:
+                s = load_store()["sessions"].get(p[2])
+            if s and s.get("owner") == ctx["user"]:
+                self.send_json(s)
+            else:
+                self.err(404, "no existe")
+        else:
+            self.send_error(404)
+
+    def app_POST(self, p, ctx):
+        global last_activity
+        if p in (["api", "start"], ["api", "stop"], ["api", "restart"]):
+            last_activity = time.time()
+            if p[1] != "stop":
+                write_env(load_config())  # por si se editó la configuración
+            rc, out = systemctl(p[1], SERVICE)
+            self.send_json({"ok": rc == 0, "output": out}, 200 if rc == 0 else 500)
+        elif p == ["api", "chat"]:
+            self.proxy_chat()
+        elif p == ["api", "files"]:
+            b = self.body_json()
+            try:
+                mime, raw = decode_data_url(b.get("data"), 8 * 1024 * 1024)
+            except ValueError as e:
+                return self.err(400, str(e))
+            if mime not in IMAGE_TYPES:
+                return self.err(400, "Sólo se admiten imágenes JPEG, PNG, WebP o GIF.")
+            fid = save_file(ctx["user"], str(b.get("name") or "imagen"), mime, raw)
+            self.send_json({"id": fid, "type": mime, "size": len(raw)}, 201)
+        elif p == ["api", "pdf2text"]:
+            b = self.body_json()
+            try:
+                mime, raw = decode_data_url(b.get("data"), 25 * 1024 * 1024)
+                if not raw.startswith(b"%PDF"):
+                    raise ValueError("No es un PDF.")
+                text = pdf_to_text(raw)
+            except subprocess.TimeoutExpired:
+                return self.err(400, "El PDF tarda demasiado en procesarse.")
+            except ValueError as e:
+                return self.err(400, str(e))
+            self.send_json({"text": text[:DOC_MAX], "truncated": len(text) > DOC_MAX})
+        elif len(p) == 4 and p[:2] == ["api", "projects"] and p[3] == "docs":
+            b = self.body_json()
+            text = str(b.get("text") or "")
+            if not text.strip():
+                return self.err(400, "El documento está vacío.")
+            if len(text) > DOC_MAX:
+                return self.err(400, "Documento demasiado grande (máx. 2 millones de caracteres).")
+            with store_lock:
+                d = load_store()
+                proj = d["projects"].get(p[2])
+                if not proj or proj.get("owner") != ctx["user"]:
+                    return self.err(404, "no existe")
+                docs = proj.setdefault("docs", [])
+                if sum(len(x["text"]) for x in docs) + len(text) > DOCS_TOTAL_MAX:
+                    return self.err(400, "La carpeta ya tiene demasiado texto en documentos (máx. 4 millones de caracteres).")
+                doc = {"id": uuid.uuid4().hex[:10], "name": str(b.get("name") or "documento")[:120],
+                       "chars": len(text), "tokens": round(len(text) / 3.5), "added": now_ms(), "text": text}
+                if b.get("note"):
+                    doc["note"] = True
+                docs.append(doc)
+                save_store(d)
+            self.send_json({k: v for k, v in doc.items() if k != "text"}, 201)
+        elif p == ["api", "templates"]:
+            b = self.body_json()
+            name, text = str(b.get("name") or "").strip()[:80], str(b.get("text") or "").strip()
+            if not name or not text:
+                return self.err(400, "Falta el nombre o el texto.")
+            glob = bool(b.get("global")) and ctx["role"] == "admin"
+            t = {"id": uuid.uuid4().hex[:10], "name": name, "text": text[:20000],
+                 "owner": "*" if glob else ctx["user"], "author": ctx["user"], "created": now_ms()}
+            with store_lock:
+                d = load_store()
+                d.setdefault("templates", {})[t["id"]] = t
+                save_store(d)
+            self.send_json(t, 201)
+        elif p == ["api", "projects"]:
+            b = self.body_json()
+            proj = {"id": uuid.uuid4().hex[:12], "name": (b.get("name") or "Proyecto").strip()[:80],
+                    "created": now_ms(), "owner": ctx["user"]}
+            with store_lock:
+                d = load_store()
+                d["projects"][proj["id"]] = proj
+                save_store(d)
+            self.send_json(proj, 201)
+        elif p == ["api", "sessions"]:
+            b = self.body_json()
+            t = now_ms()
+            s = {"id": uuid.uuid4().hex[:12], "title": (b.get("title") or "Nueva sesión")[:120],
+                 "project_id": b.get("project_id"), "created": t, "updated": t, "owner": ctx["user"],
+                 "settings": DEFAULT_SETTINGS | (b.get("settings") or {}), "messages": []}
+            with store_lock:
+                d = load_store()
+                if d["projects"].get(s["project_id"], {}).get("owner") != ctx["user"]:
+                    s["project_id"] = None
+                d["sessions"][s["id"]] = s
+                save_store(d)
+            self.send_json(s, 201)
+        else:
+            self.send_error(404)
+
+    def app_PUT(self, p, ctx):
+        if p == ["api", "config"]:
+            return self.put_config()
+        if p == ["api", "provider-limits"]:  # límites gratuitos de un modelo (los copia el admin de la web del proveedor)
+            if ctx["role"] != "admin":
+                return self.err(403, "Sólo el administrador puede cambiar los límites.")
+            b = self.body_json()
+            prov = providers.by_id(str(b.get("provider", "")))
+            if not prov or not prov.limits_per_model:
+                return self.err(400, "proveedor no válido")
+            mid = str(b.get("model", ""))
+            if mid not in {m["id"] for m in prov.models()}:
+                return self.err(400, "modelo desconocido")
+            vals = {}
+            for k in ("rpm", "rpd"):
+                try:
+                    vals[k] = max(0, min(10_000_000, int(b.get(k) or 0)))
+                except (TypeError, ValueError):
+                    return self.err(400, "límite no válido")
+            prov.set_limits(mid, **vals, src="admin")
+            return self.send_json({"limits": prov.model_limits(mid)})
+        if len(p) == 5 and p[1] == "projects" and p[3] == "docs":  # editar una nota de texto
+            b = self.body_json()
+            text = str(b.get("text") or "")
+            if not text.strip():
+                return self.err(400, "La nota está vacía.")
+            if len(text) > DOC_MAX:
+                return self.err(400, "Nota demasiado grande.")
+            with store_lock:
+                d = load_store()
+                proj = d["projects"].get(p[2])
+                if not proj or proj.get("owner") != ctx["user"]:
+                    return self.err(404, "no existe")
+                doc = next((x for x in proj.get("docs", []) if x["id"] == p[4]), None)
+                if not doc:
+                    return self.err(404, "no existe")
+                if sum(len(x["text"]) for x in proj["docs"] if x is not doc) + len(text) > DOCS_TOTAL_MAX:
+                    return self.err(400, "La carpeta ya tiene demasiado texto en documentos.")
+                doc.update(name=str(b.get("name") or doc["name"])[:120], text=text, chars=len(text),
+                           tokens=round(len(text) / 3.5), updated=now_ms())
+                save_store(d)
+            return self.send_json({k: v for k, v in doc.items() if k != "text"})
+        if len(p) == 3 and p[1] == "templates":  # renombrar (mismos permisos que borrar)
+            name = str(self.body_json().get("name") or "").strip()[:80]
+            if not name:
+                return self.err(400, "Falta el nombre.")
+            with store_lock:
+                d = load_store()
+                t = d.get("templates", {}).get(p[2])
+                if not t or not (t["owner"] == ctx["user"] or (t["owner"] == "*" and ctx["role"] == "admin")):
+                    return self.err(404, "no existe")
+                t["name"] = name
+                save_store(d)
+            return self.send_json(t)
+        if len(p) != 3 or p[1] not in ("projects", "sessions"):
+            return self.send_error(404)
+        b = self.body_json()
+        with store_lock:
+            d = load_store()
+            obj = d[p[1]].get(p[2])
+            if not obj or obj.get("owner") != ctx["user"]:
+                return self.err(404, "no existe")
+            if p[1] == "projects":
+                if "name" in b:
+                    obj["name"] = str(b["name"]).strip()[:80] or obj["name"]
+                if "instructions" in b:
+                    obj["instructions"] = str(b["instructions"] or "")[:20000]
+            else:
+                for k in ("title", "messages", "settings"):
+                    if k in b:
+                        obj[k] = b[k]
+                if "project_id" in b:
+                    pid = b["project_id"]
+                    obj["project_id"] = pid if d["projects"].get(pid, {}).get("owner") == ctx["user"] else None
+                obj["updated"] = now_ms()
+            save_store(d)
+        self.send_json(obj if p[1] == "projects" else session_summary(obj))
+
+    def put_config(self):
+        """El modelo elegido es de cada usuario. El admin, además, fija el modelo por defecto (as_default),
+        el archivo del modelo local, contexto, hilos y auto-parada, y puede reiniciarlo."""
+        b = self.body_json()
+        ctx = getattr(self, "ctx", None) or {}
+        admin = ctx.get("role") == "admin"
+        if not admin:
+            extra = set(b) - {"active"}
+            if extra:
+                return self.err(403, "Sólo el administrador puede cambiar " + ", ".join(sorted(extra)) + ".")
+        act = None
+        if "active" in b:
+            act = str(b["active"])
+            prov, rid = providers.of(act)
+            if prov:
+                if not prov.available():
+                    return self.err(400, f"{prov.name} no está configurado.")
+                if not prov.find(rid):
+                    return self.err(400, f"Ese modelo de {prov.name} no está disponible o no es gratuito.")
+            elif act != "local":
+                return self.err(400, "modelo no válido")
+        with config_lock:
+            cfg = load_config()
+            old = dict(cfg)
+            if "model" in b:
+                if b["model"] not in {m["file"] for m in list_models()}:
+                    return self.err(400, "modelo desconocido")
+                cfg["model"] = b["model"]
+            if act and admin and b.get("as_default"):
+                cfg["active"] = act
+            if "ctx" in b:
+                if int(b["ctx"]) not in CTX_OPTIONS:
+                    return self.err(400, "contexto no válido")
+                cfg["ctx"] = int(b["ctx"])
+            if "threads" in b:
+                cfg["threads"] = max(1, min(os.cpu_count() or 4, int(b["threads"])))
+            if "idle_minutes" in b:
+                cfg["idle_minutes"] = max(0.0, min(1440.0, float(b["idle_minutes"])))
+            save_config(cfg)
+        if act:
+            set_user_model(ctx.get("user"), act)
+        needs = any(cfg[k] != old[k] for k in ("model", "ctx", "threads"))
+        out = {"config": cfg, "my_active": user_active(ctx.get("user"), cfg), "needs_restart": False,
+               "restarted": False, "stopped_local": False}
+        running = service_metrics()["state"] in ("active", "activating")
+        if running and not anyone_uses_local(cfg):
+            # ya nadie tiene elegido el modelo local: liberar su memoria
+            systemctl("stop", SERVICE)
+            out["stopped_local"] = True
+            return self.send_json(out)
+        # "apply" reinicia siempre (el cambio pudo guardarse antes sin aplicar)
+        if admin and b.get("apply") and running:
+            systemctl("restart", SERVICE)
+            model_cache.update(key=None, info=None)
+            out["restarted"] = True
+        out["needs_restart"] = needs and not out["restarted"]
+        self.send_json(out)
+
+    def app_DELETE(self, p, ctx):
+        if len(p) == 3 and p[1] == "models":
+            return self.delete_model(urllib.parse.unquote(p[2]))
+        if len(p) == 5 and p[1] == "projects" and p[3] == "docs":
+            with store_lock:
+                d = load_store()
+                proj = d["projects"].get(p[2])
+                if not proj or proj.get("owner") != ctx["user"]:
+                    return self.err(404, "no existe")
+                proj["docs"] = [x for x in proj.get("docs", []) if x["id"] != p[4]]
+                save_store(d)
+            return self.send_json({"ok": True})
+        if len(p) == 3 and p[1] == "templates":
+            with store_lock:
+                d = load_store()
+                t = d.get("templates", {}).get(p[2])
+                if not t or not (t["owner"] == ctx["user"] or (t["owner"] == "*" and ctx["role"] == "admin")):
+                    return self.err(404, "no existe")
+                del d["templates"][p[2]]
+                save_store(d)
+            return self.send_json({"ok": True})
+        if len(p) != 3 or p[1] not in ("projects", "sessions"):
+            return self.send_error(404)
+        with store_lock:
+            d = load_store()
+            obj = d[p[1]].get(p[2])
+            if not obj or obj.get("owner") != ctx["user"]:
+                return self.err(404, "no existe")
+            del d[p[1]][p[2]]
+            if p[1] == "sessions":  # sus imágenes adjuntas
+                delete_files([im.get("id") for m in obj.get("messages", []) for im in m.get("images", [])])
+            if p[1] == "projects":  # sus sesiones pasan a "Sin carpeta"
+                for s in d["sessions"].values():
+                    if s.get("project_id") == p[2]:
+                        s["project_id"] = None
+            save_store(d)
+        self.send_json({"ok": True})
+
+    def delete_model(self, name):
+        if name not in {m["file"] for m in list_models()}:  # evita rutas arbitrarias
+            return self.err(404, "modelo desconocido")
+        with config_lock:
+            cfg = load_config()
+            svc = service_metrics()
+            if svc["state"] in ("active", "activating") and cfg["model"] == name:
+                return self.err(409, "Ese modelo está en uso. Detén el modelo antes de eliminarlo.")
+            others = [m["file"] for m in list_models() if m["file"] != name]
+            if not others:
+                return self.err(409, "Es el único modelo instalado; no se puede eliminar.")
+            files = model_files(name)
+            freed = 0
+            for f in files:
+                freed += f.stat().st_size
+                f.unlink()
+            if cfg["model"] == name:  # pasar a otro modelo disponible
+                cfg["model"] = others[0]
+                save_config(cfg)
+        self.send_json({"ok": True, "deleted": [f.name for f in files], "freed": freed, "config": cfg})
+
+    @staticmethod
+    def strip_images(msgs):
+        out = copy.deepcopy(msgs)
+        for m in out:
+            if isinstance(m.get("content"), list):
+                texts = [x.get("text", "") for x in m["content"] if x.get("type") == "text"]
+                n = sum(1 for x in m["content"] if x.get("type") == "image_url")
+                m["content"] = "\n".join(texts) + (f"\n[{n} imagen(es) omitida(s): el modelo actual no admite imágenes]" if n else "")
+        return out
+
+    def build_remote(self, prov, mid, payload):
+        """Petición al proveedor, sólo con sus modelos gratuitos (se comprueba aquí, no en el navegador)."""
+        if not prov.available():
+            return None, None, (503, f"{prov.name} no está configurado.")
+        model = prov.find(mid)
+        if not model:
+            return None, None, (400, f"Ese modelo de {prov.name} no está disponible o ya no es gratuito.")
+        payload = dict(payload)
+        clamp_sampling(payload, model.get("max_completion") or model.get("context"))
+        think = (payload.pop("chat_template_kwargs", None) or {}).get("enable_thinking")
+        if not model.get("vision"):
+            payload["messages"] = self.strip_images(payload.get("messages") or [])
+        return prov.build_body(model, payload, think), model, None
+
+    def open_upstream(self, req, prov=None, body=None):
+        """Abre la conexión con llama-server o el proveedor. Devuelve (respuesta, None) o (None, (código, mensaje))."""
+        for attempt in (1, 2, 3):
+            if prov:
+                self.wait_slot(prov, body.get("model"))  # cola: respeta el límite por minuto; cuenta cada intento
+                req = prov.request(body)
+            try:
+                resp = urllib.request.urlopen(req, timeout=900)
+                if prov:
+                    prov.on_response(body.get("model"), resp.headers)
+                return resp, None
+            except urllib.error.HTTPError as e:
+                raw = e.read().decode(errors="replace")
+                if prov:
+                    fixed = prov.retry_body(body, e.code, raw) if attempt < 3 else None
+                    if fixed is not None:
+                        body = fixed
+                        continue
+                    prov.on_error(body.get("model"), e.code, raw)
+                    return None, (e.code, prov.error_message(raw, e.code))
+                return None, (e.code, raw)
+            except Exception as e:
+                return None, (503, (f"No se pudo contactar con {prov.name}: " if prov else "El modelo no responde: ") + str(e))
+
+    @staticmethod
+    def sniff_sse(line, rec):
+        if not line.startswith(b"data: ") or line.startswith(b"data: [DONE]"):
+            return
+        try:
+            j = json.loads(line[6:])
+        except ValueError:
+            return
+        if j.get("error"):
+            rec["error"] = str((j["error"] or {}).get("code") or "stream") if isinstance(j["error"], dict) else "stream"
+        if j.get("model"):
+            rec["model"] = j["model"]
+        if j.get("provider"):
+            rec["provider"] = j["provider"]
+        u = j.get("usage")
+        if u:
+            rec["prompt"] = u.get("prompt_tokens")
+            rec["completion"] = u.get("completion_tokens")
+
+    # ---- SSE: la respuesta puede empezar antes de tener modelo (avisos de cola) ----
+    def sse_send(self, obj):
+        if not getattr(self, "sse_started", False):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.sse_started = True
+        self.wfile.write(b"data: " + json.dumps(obj, ensure_ascii=False).encode() + b"\n\n")
+        self.wfile.flush()
+
+    def chat_error(self, code, msg):
+        if getattr(self, "sse_started", False):
+            try:
+                self.sse_send({"error": {"message": msg, "code": code}})
+            except OSError:
+                pass
+        else:
+            self.err(code, msg)
+
+    def wait_slot(self, prov, mid=None):
+        """Espera a que haya hueco en el límite por minuto del proveedor (o del modelo), avisando al navegador."""
+        while True:
+            wait = prov.try_acquire(mid)
+            if not wait:
+                return
+            self.sse_send({"llm_notice": {"type": "queue", "seconds": round(wait)}})
+            time.sleep(min(wait, 3))
+
+    def prepare_messages(self, payload, ctx):
+        """Añade los documentos de la carpeta y convierte las imágenes 'llmfile:ID' (comprobando el dueño)."""
+        msgs = payload.get("messages") or []
+        folder = payload.pop("folder", None)
+        if folder:
+            with store_lock:
+                proj = load_store()["projects"].get(folder)
+            if proj and proj.get("owner") == ctx.get("user") and (proj.get("docs") or (proj.get("instructions") or "").strip()):
+                # orden: instrucciones de la carpeta, después las de la sesión (pueden matizarlas) y los documentos
+                instr = (proj.get("instructions") or "").strip()
+                docs_block = ""
+                if proj.get("docs"):
+                    docs = "\n\n".join(f"--- {'Nota' if x.get('note') else 'Documento'}: {x['name']} ---\n{x['text']}" for x in proj["docs"])
+                    docs_block = (f"Documentos de referencia de la carpeta «{proj['name']}». Úsalos cuando sean relevantes "
+                                  f"para responder y cita el documento cuando lo uses.\n\n{docs}\n\n--- Fin de los documentos ---")
+                session_sys = ""
+                if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str):
+                    session_sys = msgs.pop(0)["content"]
+                msgs.insert(0, {"role": "system", "content": "\n\n".join(x for x in (instr, session_sys, docs_block) if x)})
+        has_images = False
+        for m in msgs:
+            if not isinstance(m.get("content"), list):
+                continue
+            for part in m["content"]:
+                if part.get("type") != "image_url":
+                    continue
+                url = (part.get("image_url") or {}).get("url", "")
+                if url.startswith("llmfile:"):
+                    meta, raw = load_file(url[8:], ctx.get("user"))
+                    if not meta:
+                        raise ValueError("Una imagen adjunta ya no existe.")
+                    part["image_url"] = {"url": f"data:{meta['type']};base64," + base64.b64encode(raw).decode()}
+                elif not url.startswith("data:image/"):
+                    raise ValueError("Imagen no válida.")
+                has_images = True
+        payload["messages"] = msgs
+        return has_images
+
+    def proxy_chat(self):
+        global last_activity
+        self.sse_started = False
+        payload = self.body_json()
+        ctx = getattr(self, "ctx", None) or {}
+        active = user_active(ctx.get("user"))  # el modelo elegido por ese usuario (o el por defecto), nunca el que mande el navegador
+        prov, rid = providers.of(active)
+        remote = prov is not None
+        try:
+            has_images = self.prepare_messages(payload, ctx)
+        except ValueError as e:
+            return self.err(400, str(e))
+        rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote" if remote else "local",
+               "cloud": prov.id if remote else None,
+               "selected": rid if remote else load_config()["model"],
+               "model": None, "provider": None, "prompt": None, "completion": None, "ok": False}
+        if ctx.get("as"):
+            rec["by"] = ctx.get("real")  # admin actuando como este usuario
+        upstream = error = first_error = None
+        try:
+            if remote:
+                # modelo elegido y, si está saturado o caído, el «automático» del proveedor como alternativa
+                mid = rec["selected"]
+                payload.pop("model", None)
+                for i, cand in enumerate(prov.fallback(mid)):
+                    body, _model, error = self.build_remote(prov, cand, payload)
+                    if error:
+                        break
+                    upstream, error = self.open_upstream(None, prov, body)
+                    if upstream:
+                        if i > 0:
+                            rec["fallback_from"] = mid
+                            self.sse_send({"llm_notice": {"type": "fallback", "from": mid, "code": first_error[0],
+                                                          "reason": first_error[1]}})
+                        break
+                    if error[0] not in providers.RETRY_CODES:
+                        break  # errores de la petición: no tiene sentido reintentar
+                    first_error = first_error or error
+                    if i == 0:
+                        self.sse_send({"llm_notice": {"type": "retry", "from": mid, "code": error[0]}})
+                        time.sleep(1)
+                prov.after_chat()
+            else:
+                if has_images:
+                    return self.err(400, "El modelo local no admite imágenes. Elige en Ajustes un modelo en la nube con visión 👁.")
+                last_activity = time.time()
+                for k in ("model", "folder"):
+                    payload.pop(k, None)
+                clamp_sampling(payload, (model_cache.get("info") or {}).get("n_ctx") or load_config()["ctx"])
+                payload["stream"] = True
+                payload["stream_options"] = {"include_usage": True}
+                req = urllib.request.Request(LLM_URL + "/v1/chat/completions",
+                                             data=json.dumps(payload).encode(),
+                                             headers={"Content-Type": "application/json"})
+                upstream, error = self.open_upstream(req, False)
+        except (BrokenPipeError, ConnectionResetError):
+            rec.update(error="cliente", model=rec["selected"])  # el navegador se fue mientras esperaba en cola
+            log_usage(rec)
+            return
+        if error:
+            rec.update(error=error[0], model=rec["selected"])
+            log_usage(rec)
+            if first_error and first_error is not error:
+                error = (first_error[0], first_error[1] + f" Tampoco respondió el modelo alternativo ({prov.auto_name()}); prueba de nuevo en un rato.")
+            return self.chat_error(*error)
+
+        if not self.sse_started:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.sse_started = True
+        sniff = b""  # se leen al vuelo los datos de las líneas SSE para el registro de uso
+        filt = prov.stream_filter(body.get("model")) if remote else None  # p. ej. Gemini: <thought> -> reasoning_content
+        try:
+            while True:
+                chunk = upstream.read1(4096)
+                if not chunk:
+                    if filt:
+                        tail = filt.flush()
+                        if tail:
+                            self.wfile.write(tail)
+                            self.wfile.flush()
+                    break
+                if filt:
+                    chunk = filt.feed(chunk)
+                    if not chunk:
+                        continue
+                self.wfile.write(chunk)
+                self.wfile.flush()
+                if not remote:
+                    last_activity = time.time()
+                sniff += chunk
+                *lines, sniff = sniff.split(b"\n")
+                for ln in lines:
+                    self.sniff_sse(ln, rec)
+        except (BrokenPipeError, ConnectionResetError):
+            rec["stopped"] = True  # "Parar": al cerrar upstream llama-server aborta la generación
+        finally:
+            upstream.close()
+            rec["model"] = rec["model"] or rec["selected"]
+            if not remote:
+                rec["model"] = rec["selected"]  # llama-server devuelve un alias, mejor el archivo
+            rec["ok"] = rec["completion"] is not None and "error" not in rec or bool(rec.get("stopped"))
+            log_usage(rec)
+            if remote:
+                prov.after_chat()
+
+if __name__ == "__main__":
+    if not ENV_FILE.exists():
+        write_env(load_config())
+    ensure_initial_data()
+    threading.Thread(target=background, daemon=True).start()
+    ThreadingHTTPServer.daemon_threads = True
+    print(f"LLM web en http://{HOST}:{PORT}  (servicio: {SERVICE}, modelos: {MODELS_DIR})")
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

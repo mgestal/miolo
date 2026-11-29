@@ -1,0 +1,952 @@
+"""Proveedores de modelos gratuitos en la nube (compatibles con la API de OpenAI).
+
+Para añadir un proveedor nuevo:
+  1. Crea una subclase de `Provider` con `id`, `prefix`, `name`, `base` y `key_file`.
+  2. Implementa `fetch_models()`: devuelve SOLO modelos gratuitos de texto, como diccionarios con
+     id, name, context, reasoning, temperature, default_temperature, vision y max_completion.
+  3. Ajusta, si hace falta, `build_body()` (parámetros propios), `error_message()`, `retry_body()`,
+     `on_error()` (p. ej. ocultar modelos que resultan no ser gratuitos) y `usage()` / `health()`.
+  4. Regístralo en `PROVIDERS` al final del archivo.
+La clave de API vive en un archivo del servidor (permisos 600) y nunca se envía al navegador.
+El modelo activo se guarda en la configuración como "<prefix><id>", p. ej. "or:openrouter/free".
+"""
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import deque
+from pathlib import Path
+
+KEY_DIR = Path.home() / ".config/llm-web"
+RETRY_CODES = (408, 429, 500, 502, 503, 504)
+UA = {"User-Agent": "llm-raspberry-pi/1.0"}  # identificador propio (algunos cortafuegos bloquean el de Python)  # errores transitorios: se prueba el modelo alternativo
+
+
+def _read(path):
+    try:
+        return Path(path).read_text().strip() or None
+    except OSError:
+        return None
+
+
+class Provider:
+    id = ""            # identificador corto (registro de uso, API)
+    prefix = ""        # prefijo en config["active"]
+    name = ""          # nombre visible
+    base = ""          # URL base compatible con OpenAI (…/chat/completions)
+    key_file = None
+    rpm_limit = None   # límite conocido de peticiones/minuto (cola local); None = no se conoce
+    models_ttl = 3600  # la lista de modelos se renueva cada hora (sólo si alguien usa la web)
+    auto_id = None     # modelo «automático» que hace de alternativa si el elegido falla
+    daily_reset_tz = "UTC"  # zona horaria en la que se renueva el cupo diario
+    title_header = {}  # cabeceras extra
+    limits_per_model = False  # True: los límites (por minuto/día) son de cada modelo, no del proveedor
+    limits_url = None         # página del proveedor donde se ven los límites de la cuenta
+
+    def __init__(self, limits_file=None):
+        self.cache = {"t": 0, "models": []}
+        self.lock = threading.Lock()
+        self.sent = deque()  # (instante, modelo) de cada petición enviada desde esta web
+        self.sent_lock = threading.Lock()
+        self.limits_file = limits_file
+        self.limits = {}  # modelo -> {"rpm": n, "rpd": n, "src": "admin" | "auto"}
+        if limits_file:
+            try:
+                self.limits = json.loads(Path(limits_file).read_text())
+            except (OSError, ValueError):
+                pass
+
+    # ---- límites conocidos de cada modelo (los pone el admin o se aprenden de los errores 429)
+    def model_limits(self, mid):
+        return self.limits.get(mid, {}) if self.limits_per_model else {}
+
+    def set_limits(self, mid, rpm=None, rpd=None, src="admin", tpm=None, otpm=None):
+        e = dict(self.limits.get(mid, {}))
+        for k, v in (("rpm", rpm), ("rpd", rpd), ("tpm", tpm), ("otpm", otpm)):
+            if v is not None:
+                if v:
+                    e[k] = int(v)
+                    e["src_" + k] = src
+                else:
+                    e.pop(k, None)
+                    e.pop("src_" + k, None)
+        e.pop("src", None)
+        if any(k in e for k in ("rpm", "rpd", "tpm", "otpm")):
+            self.limits[mid] = e
+        else:
+            self.limits.pop(mid, None)
+        if self.limits_file:
+            try:
+                Path(self.limits_file).write_text(json.dumps(self.limits, indent=1))
+            except OSError as ex:
+                print(f"{self.id} limits:", ex)
+
+    def rpm_limit_for(self, mid):
+        return self.model_limits(mid).get("rpm") if self.limits_per_model else self.rpm_limit
+
+    def stream_filter(self, mid=None):
+        """Objeto con feed(bytes)->bytes y flush()->bytes para retocar el SSE del proveedor, o None."""
+        return None
+
+    # ---- clave y modelos
+    def key(self):
+        return _read(self.key_file) if self.key_file else None
+
+    def available(self):
+        return bool(self.key())
+
+    def fetch_models(self):
+        raise NotImplementedError
+
+    def models(self, force=False):
+        if not self.available():
+            return []
+        with self.lock:
+            if not force and self.cache["models"] and time.time() - self.cache["t"] < self.models_ttl:
+                return self.visible(self.cache["models"])
+            try:
+                out = self.fetch_models()
+            except Exception as e:
+                print(f"{self.id} models:", type(e).__name__, getattr(e, "code", ""))
+                return self.visible(self.cache["models"])
+            self.cache.update(t=time.time(), models=out)
+            catalog_record(self, out)
+            return self.visible(out)
+
+    def visible(self, models):
+        return models
+
+    def find(self, mid):
+        """Modelo por id; si no está, se vuelve a pedir la lista (puede ser nuevo)."""
+        m = next((x for x in self.models() if x["id"] == mid), None)
+        if m is None and self.available():
+            m = next((x for x in self.models(force=True) if x["id"] == mid), None)
+        return m
+
+    def fallback(self, mid):
+        """Candidatos en orden: el elegido y, si está saturado, el automático del proveedor."""
+        if self.auto_id and mid != self.auto_id and self.find(self.auto_id):
+            return [mid, self.auto_id]
+        return [mid, mid]  # sin alternativa: un reintento del mismo
+
+    def auto_name(self):
+        m = self.find(self.auto_id) if self.auto_id else None
+        return m["name"] if m else self.auto_id
+
+    # ---- límite por minuto (contado por esta web, para todos los usuarios)
+    def _recent(self, mid, now):
+        while self.sent and now - self.sent[0][0] > 60:
+            self.sent.popleft()
+        return [t for t, m in self.sent if not self.limits_per_model or m == mid]
+
+    def try_acquire(self, mid=None):
+        """Reserva un hueco. 0 si se reservó; si no, los segundos que faltan."""
+        now = time.time()
+        lim = self.rpm_limit_for(mid)
+        with self.sent_lock:
+            ts = self._recent(mid, now)
+            if not lim or len(ts) < lim:
+                self.sent.append((now, mid))
+                return 0
+            return max(0.5, 60.5 - (now - ts[len(ts) - lim]))
+
+    def rpm(self, mid=None):
+        now = time.time()
+        lim = self.rpm_limit_for(mid)
+        with self.sent_lock:
+            ts = self._recent(mid, now)
+            n = len(ts)
+            free_in = round(60 - (now - ts[n - lim])) + 1 if lim and n >= lim else 0
+        return {"used": n, "limit": lim, "free_in": free_in}
+
+    # ---- estadísticas opcionales
+    def usage(self, force=False, mid=None):
+        """Cupo diario según el propio proveedor ({used, limit, remaining}) o None si no lo informa."""
+        return None
+
+    def on_response(self, mid, headers):
+        """Se llama con las cabeceras de cada respuesta correcta (p. ej. para leer los límites)."""
+        pass
+
+    def health(self, mid):
+        return None
+
+    def after_chat(self):
+        pass
+
+    # ---- petición
+    def build_body(self, model, payload, think):
+        body = {k: payload[k] for k in ("messages", "max_tokens", "temperature", "top_p") if payload.get(k) is not None}
+        if not model.get("temperature", True):
+            body.pop("temperature", None)
+        body.update(model=model["id"], stream=True, stream_options={"include_usage": True})
+        return body
+
+    def request(self, body):
+        return urllib.request.Request(self.base + "/chat/completions", data=json.dumps(body).encode(), headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {self.key()}", **UA, **self.title_header})
+
+    def retry_body(self, body, code, raw):
+        """Si un error se arregla cambiando la petición, devuelve el cuerpo corregido."""
+        return None
+
+    def on_error(self, mid, code, raw):
+        pass
+
+    def error_message(self, raw, code):
+        return f"{self.name}: {parse_error(raw)[0] or raw[:300]}"
+
+    def public(self):
+        return {"id": self.id, "prefix": self.prefix, "name": self.name, "available": self.available(),
+                "rpm_limit": self.rpm_limit, "auto": self.auto_id, "updated": int(self.cache["t"] * 1000),
+                "limits_per_model": self.limits_per_model, "limits_url": self.limits_url,
+                "limits": self.limits if self.limits_per_model else {}}
+
+
+def parse_error(raw):
+    """(mensaje, código, estado) de un error JSON tipo OpenAI o Google (a veces viene dentro de una lista)."""
+    try:
+        j = json.loads(raw)
+        if isinstance(j, list) and j:
+            j = j[0]
+        e = j.get("error", j) if isinstance(j, dict) else {}
+        if isinstance(e, str):
+            return e, None, None
+        return e.get("message") or "", e.get("code"), e.get("status")
+    except (ValueError, AttributeError):
+        return raw[:300], None, None
+
+
+def is_free_pricing(m):
+    pr = m.get("pricing") or {}
+    return all(str(pr.get(k, "0")) in ("0", "0.0", "") for k in ("prompt", "completion", "request"))
+
+
+# ------------------------------------------------------------------ OpenRouter
+class OpenRouter(Provider):
+    id, prefix, name = "or", "or:", "OpenRouter"
+    base = "https://openrouter.ai/api/v1"
+    key_file = Path(os.environ.get("OPENROUTER_KEY_FILE", KEY_DIR / "openrouter.key"))
+    rpm_limit = 20  # modelos gratuitos (la API no lo informa)
+    auto_id = "openrouter/free"
+    title_header = {"X-Title": "LLM Raspberry Pi"}
+
+    def __init__(self):
+        super().__init__()
+        self.usage_cache = {"t": 0, "data": None}
+        self.health_cache = {}
+
+    def fetch_models(self):
+        with urllib.request.urlopen(self.base + "/models", timeout=15) as r:
+            data = json.load(r)["data"]
+        out = []
+        for m in data:
+            arch = m.get("architecture") or {}
+            if not is_free_pricing(m) or arch.get("output_modalities", ["text"]) != ["text"]:
+                continue
+            sp = m.get("supported_parameters") or []
+            out.append({
+                "id": m["id"],
+                "name": (m.get("name") or m["id"]).replace(" (free)", ""),
+                "context": m.get("context_length"),
+                "max_completion": (m.get("top_provider") or {}).get("max_completion_tokens"),
+                "reasoning": "reasoning" in sp,
+                "temperature": "temperature" in sp,
+                "default_temperature": (m.get("default_parameters") or {}).get("temperature"),
+                "vision": "image" in (arch.get("input_modalities") or []),
+            })
+        out.sort(key=lambda x: (x["id"] != self.auto_id, x["name"].lower()))
+        for x in out:
+            if x["id"] == self.auto_id:
+                x["name"] = "Automático (elige un modelo gratuito disponible)"
+        return out
+
+    def auto_name(self):
+        return "Automático"
+
+    def usage(self, force=False, mid=None):
+        """GET /key no consume peticiones. Caché de 60 s."""
+        c = self.usage_cache
+        if not force and c["data"] and time.time() - c["t"] < 60:
+            return c["data"]
+        key = self.key()
+        if not key:
+            return None
+        try:
+            req = urllib.request.Request(self.base + "/key", headers={"Authorization": f"Bearer {key}"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                d = json.load(r)["data"].get("free_model_daily_requests")
+            if d and d.get("limit"):
+                c.update(t=time.time(), data={"used": int(d.get("used", 0)), "limit": int(d["limit"]),
+                                              "remaining": int(d.get("remaining", 0))})
+        except Exception as e:
+            print("openrouter usage:", type(e).__name__)
+            c["t"] = time.time()  # no reintentar en cada sondeo si falla
+        return c["data"]
+
+    def after_chat(self):
+        """Refrescar el cupo ya y otra vez a los pocos segundos (OpenRouter tarda en contarla)."""
+        def run():
+            for delay in (1, 6):
+                time.sleep(delay)
+                self.usage(force=True)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _fetch_health(self, mid):
+        data = None
+        try:
+            req = urllib.request.Request(f"{self.base}/models/{urllib.parse.quote(mid, safe='/:')}/endpoints",
+                                         headers={"Authorization": f"Bearer {self.key()}"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                eps = json.load(r)["data"].get("endpoints") or []
+            if eps:
+                e = max(eps, key=lambda x: (x.get("uptime_last_5m") or 0, x.get("uptime_last_30m") or 0))
+                data = {"provider": e.get("provider_name"), "providers": len(eps),
+                        "uptime_5m": e.get("uptime_last_5m"), "uptime_30m": e.get("uptime_last_30m"),
+                        "uptime_1d": e.get("uptime_last_1d"),
+                        "latency_ms": (e.get("latency_last_30m") or {}).get("p50"),
+                        "latency_p90_ms": (e.get("latency_last_30m") or {}).get("p90"),
+                        "tps": (e.get("throughput_last_30m") or {}).get("p50"),
+                        "max_completion": e.get("max_completion_tokens")}
+        except Exception as ex:
+            print("openrouter health:", type(ex).__name__)
+        self.health_cache[mid] = {"t": time.time(), "data": data, "busy": False}
+
+    def health(self, mid):
+        """Estadística pública de OpenRouter (caché 5 min, refresco en segundo plano)."""
+        if mid == self.auto_id:
+            return None
+        c = self.health_cache.get(mid)
+        if (not c or time.time() - c["t"] > 300) and not (c or {}).get("busy"):
+            self.health_cache.setdefault(mid, {"t": 0, "data": None})["busy"] = True
+            threading.Thread(target=self._fetch_health, args=(mid,), daemon=True).start()
+        return (c or {}).get("data")
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        body.pop("stream_options")
+        body["usage"] = {"include": True}
+        if model.get("reasoning"):
+            body["reasoning"] = {"enabled": bool(think)}
+        return body
+
+    def retry_body(self, body, code, raw):
+        # algunos modelos no permiten desactivar el razonamiento
+        if code == 400 and "reasoning is mandatory" in raw.lower() and "reasoning" in body:
+            return {k: v for k, v in body.items() if k != "reasoning"}
+
+    def error_message(self, raw, code):
+        msg, c, _ = parse_error(raw)
+        try:
+            meta = (json.loads(raw).get("error", {}).get("metadata") or {}).get("raw")
+        except Exception:
+            meta = None
+        code = c or code
+        if code == 429:
+            return ("El modelo gratuito está saturado o se ha alcanzado el límite diario de peticiones gratuitas. "
+                    "Prueba otro modelo (o «Automático») o espera un poco.")
+        if code in (401, 403):
+            return "OpenRouter ha rechazado la clave de API."
+        if code == 402:
+            return "OpenRouter indica que hace falta saldo: ese modelo ya no es gratuito."
+        return f"OpenRouter: {msg or raw[:300]}" + (f" ({str(meta)[:200]})" if meta else "")
+
+
+# ------------------------------------------------------------- Google Gemini
+class Gemini(Provider):
+    """Google AI Studio. La clave debe ser de un proyecto SIN facturación: así sólo existe el nivel gratuito
+    y Google no puede cobrar nada. La API no dice qué modelos son gratuitos: los que responden
+    «limit: 0» se ocultan durante un día (no están en el nivel gratuito)."""
+    id, prefix, name = "gm", "gm:", "Google Gemini"
+    base = "https://generativelanguage.googleapis.com/v1beta/openai"
+    native = "https://generativelanguage.googleapis.com/v1beta"
+    key_file = Path(os.environ.get("GEMINI_KEY_FILE", KEY_DIR / "gemini.key"))
+    auto_id = "gemini-flash-lite-latest"  # el más ligero y con más cupo gratuito
+    daily_reset_tz = "America/Los_Angeles"  # el cupo diario se renueva a medianoche del Pacífico
+    # modelos que no son de chat de texto (imágenes, voz, embeddings, tiempo real…)
+    SKIP = re.compile(r"embed|tts|image|imagen|veo|lyria|genie|omni|live|audio|transcribe|robotics|"
+                      r"computer-use|decision|aqa|learnlm|nano-banana|translate", re.I)
+    BLOCK_TTL = 86400
+    limits_per_model = True  # cada modelo tiene su cupo gratuito (Google no lo informa por la API)
+    limits_url = "https://aistudio.google.com/rate-limit"
+
+    def __init__(self, state_file=None, limits_file=None):
+        super().__init__(limits_file)
+        self.state_file = state_file
+        self.blocked = {}
+        if state_file:
+            try:
+                self.blocked = json.loads(Path(state_file).read_text())
+            except (OSError, ValueError):
+                pass
+
+    def fetch_models(self):
+        out, token = [], ""
+        for _ in range(10):  # paginación
+            url = self.native + "/models?pageSize=1000" + (f"&pageToken={urllib.parse.quote(token)}" if token else "")
+            req = urllib.request.Request(url, headers={"x-goog-api-key": self.key()})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                d = json.load(r)
+            for m in d.get("models", []):
+                mid = m["name"].removeprefix("models/")
+                if "generateContent" not in (m.get("supportedGenerationMethods") or []) or self.SKIP.search(mid):
+                    continue
+                if not mid.startswith(("gemini", "gemma")):
+                    continue
+                out.append({
+                    "id": mid,
+                    "name": m.get("displayName") or mid,
+                    "context": m.get("inputTokenLimit"),
+                    "max_completion": m.get("outputTokenLimit"),
+                    "reasoning": bool(m.get("thinking")),
+                    "temperature": True,
+                    "default_temperature": m.get("temperature"),
+                    "vision": True,  # Gemini y Gemma 3+ aceptan imágenes
+                })
+            token = d.get("nextPageToken")
+            if not token:
+                break
+        # primero los alias «-latest» (siempre apuntan al modelo vigente), después el resto por nombre
+        out.sort(key=lambda x: (not x["id"].endswith("-latest"), "preview" in x["id"], x["name"].lower()))
+        for x in out:
+            if x["id"] == self.auto_id:
+                x["name"] = f"Automático ({x['name']}, el de más cupo)"
+        return out
+
+    def visible(self, models):
+        now = time.time()
+        return [m for m in models if now - self.blocked.get(m["id"], 0) > self.BLOCK_TTL]
+
+    def health(self, mid):
+        m = next((x for x in self.cache["models"] if x["id"] == mid), None)
+        return {"max_completion": m.get("max_completion")} if m else None
+
+    @staticmethod
+    def _gen25(mid):
+        return "2.5" in mid
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        if model.get("reasoning"):
+            mid = model["id"]
+            if think:
+                # el resumen del razonamiento llega dentro del texto entre <thought>…</thought>
+                tc = {"include_thoughts": True}
+                if not self._gen25(mid):
+                    tc["thinking_level"] = "high"
+                body["extra_body"] = {"google": {"thinking_config": tc}}
+            else:
+                # sólo los 2.5 (no Pro) permiten apagarlo; el resto, lo mínimo
+                body["reasoning_effort"] = "none" if self._gen25(mid) and "pro" not in mid else "low"
+        return body
+
+    def retry_body(self, body, code, raw):
+        if code != 400:
+            return None
+        if body.get("reasoning_effort") == "none":
+            return dict(body, reasoning_effort="low")
+        tc = (body.get("extra_body") or {}).get("google", {}).get("thinking_config")
+        if tc and "thinking_level" in tc:
+            return dict(body, extra_body={"google": {"thinking_config": {"include_thoughts": True}}})
+        if "extra_body" in body:
+            return {k: v for k, v in body.items() if k != "extra_body"}
+
+    def stream_filter(self, mid=None):
+        return ThoughtFilter()
+
+    def on_error(self, mid, code, raw):
+        msg = parse_error(raw)[0] or ""
+        if code == 429:
+            # «… limit: 20, model: …» y, en los detalles, «…PerDay…» o «…PerMinute…»: se aprende el límite
+            lim = re.search(r"limit:\s*(\d+)", msg)
+            if lim and int(lim.group(1)) > 0:
+                kind = "rpd" if re.search(r"PerDay|per day", raw, re.I) else "rpm" if re.search(r"PerMinute|per minute", raw, re.I) else None
+                if kind and self.model_limits(mid).get("src_" + kind) != "admin":
+                    self.set_limits(mid, **{kind: int(lim.group(1))}, src="auto")
+        if code == 429 and re.search(r"limit:\s*0\b", msg):
+            self.blocked[mid] = time.time()
+            if self.state_file:
+                try:
+                    Path(self.state_file).write_text(json.dumps(self.blocked))
+                except OSError:
+                    pass
+
+    def error_message(self, raw, code):
+        msg, c, status = parse_error(raw)
+        code = c if isinstance(c, int) else code
+        if code == 429:
+            if re.search(r"limit:\s*0\b", msg):
+                return "Ese modelo de Google no está incluido en el nivel gratuito; se ha quitado de la lista."
+            if re.search(r"per ?day|PerDay", msg, re.I):
+                return ("Se ha agotado el cupo diario gratuito de ese modelo de Google. "
+                        "Se renueva a las 9:00 (hora de España); mientras, prueba otro modelo.")
+            return "El modelo de Google está saturado o se ha superado su límite por minuto. Espera un poco."
+        if code in (401, 403) or status in ("PERMISSION_DENIED", "UNAUTHENTICATED"):
+            return "Google ha rechazado la clave de API."
+        if code == 404:
+            return "Google ya no ofrece ese modelo."
+        return f"Google: {msg or raw[:300]}"
+
+
+# ------------------------------------------- catálogo histórico de modelos
+# Cada vez que se descarga la lista de un proveedor se apuntan los modelos nuevos (con su fecha) y se marca
+# cuáles siguen en la lista. Los que el proveedor deja de ofrecer no se borran: quedan como «no disponible».
+CATALOG = {"path": None, "data": {}, "lock": threading.Lock()}
+CATALOG_FIELDS = ("name", "context", "max_completion", "reasoning", "vision", "temperature", "default_temperature")
+
+
+def catalog_load(path):
+    CATALOG["path"] = Path(path)
+    try:
+        CATALOG["data"] = json.loads(CATALOG["path"].read_text())
+    except (OSError, ValueError):
+        CATALOG["data"] = {}
+
+
+def catalog_record(prov, models):
+    now = int(time.time() * 1000)
+    with CATALOG["lock"]:
+        d, keys = CATALOG["data"], set()
+        for m in models:
+            k = prov.prefix + m["id"]
+            keys.add(k)
+            e = d.get(k) or {"provider": prov.id, "id": m["id"], "first_seen": now}
+            e.update({f: m.get(f) for f in CATALOG_FIELDS}, last_seen=now, listed=True)
+            d[k] = e
+        for k, e in d.items():
+            if e.get("provider") == prov.id and k not in keys:
+                e["listed"] = False
+        if CATALOG["path"]:
+            try:
+                tmp = CATALOG["path"].with_suffix(".tmp")
+                tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
+                tmp.replace(CATALOG["path"])
+            except OSError as ex:
+                print("catalog:", ex)
+
+
+def param_size(mid):
+    """Tamaño (miles de millones de parámetros) deducido del nombre: «120b-a12b» -> total 120, activos 12 (MoE);
+    «1t» -> 1000; «e4b» -> 4 efectivos. None si el nombre no lo dice (p. ej. Gemini)."""
+    s = mid.lower().split("/")[-1]
+    m = re.search(r"(?<![a-z0-9.])(\d+(?:\.\d+)?)([bt])(?:-a(\d+(?:\.\d+)?)b)?(?![a-z0-9])", s)
+    if m:
+        total = float(m.group(1)) * (1000 if m.group(2) == "t" else 1)
+        return {"total": total, "active": float(m.group(3)) if m.group(3) else None}
+    m = re.search(r"(?<![a-z0-9])e(\d+(?:\.\d+)?)b(?![a-z0-9])", s)
+    if m:
+        return {"total": None, "active": float(m.group(1)), "effective": True}
+    return None
+
+
+def catalog_view():
+    """Catálogo para la página de detalles: lo histórico + si cada modelo está disponible ahora."""
+    with CATALOG["lock"]:
+        items = [dict(e, key=k) for k, e in CATALOG["data"].items()]
+    out = []
+    for e in items:
+        p = by_id(e.get("provider"))
+        if not p:
+            continue
+        vis = {m["id"] for m in p.visible([{"id": e["id"]}])}
+        e["available"] = bool(e.get("listed")) and p.available() and e["id"] in vis
+        e["auto"] = e["id"] == p.auto_id
+        e["size"] = param_size(e["id"]) or param_size((e.get("name") or "").replace(" ", "-"))
+        e["limits"] = p.model_limits(e["id"]) if p.limits_per_model else {}
+        out.append(e)
+    return out
+
+
+PROVIDERS = {}
+
+
+def register(p):
+    PROVIDERS[p.prefix] = p
+    return p
+
+
+# ------------------------------------------------------------------- Groq
+def _dur(s):
+    """«2m59.56s», «7.66s», «120ms» -> segundos."""
+    tot = 0.0
+    for n, u in re.findall(r"([\d.]+)(ms|h|m|s)", s or ""):
+        tot += float(n) * {"ms": 0.001, "s": 1, "m": 60, "h": 3600}[u]
+    return tot
+
+
+class Groq(Provider):
+    """GroqCloud: modelos abiertos muy rápidos. En el plan gratuito (sin tarjeta) todo es gratis y no se puede
+    cobrar nada. Cada respuesta trae en cabeceras el límite diario del modelo y lo que queda."""
+    id, prefix, name = "gq", "gq:", "Groq"
+    base = "https://api.groq.com/openai/v1"
+    key_file = Path(os.environ.get("GROQ_KEY_FILE", KEY_DIR / "groq.key"))
+    auto_id = None  # se elige al leer la lista (AUTO_PREF)
+    limits_per_model = True
+    limits_url = "https://console.groq.com/settings/limits"
+    SKIP = re.compile(r"whisper|tts|orpheus|playai|guard|distil-whisper|safeguard", re.I)
+    REASON = re.compile(r"gpt-oss|qwen3|qwq|deepseek-r1|magistral|kimi-k2-thinking", re.I)
+    VISION = re.compile(r"llama-4|vision|scout|maverick", re.I)
+
+    def __init__(self, limits_file=None):
+        super().__init__(limits_file)
+        self.live = {}  # modelo -> {"limit", "remaining", "t", "reset_s"} leído de las cabeceras
+
+    AUTO_PREF = ("llama-3.1-8b-instant", "openai/gpt-oss-20b", "openai/gpt-oss-120b")  # rápidos y con mucho cupo
+
+    def fetch_models(self):
+        req = urllib.request.Request(self.base + "/models", headers={"Authorization": f"Bearer {self.key()}", **UA})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.load(r).get("data", [])
+        out = []
+        for m in data:
+            mid = m["id"]
+            if m.get("active") is False or self.SKIP.search(mid) or m.get("output_modalities", ["text"]) != ["text"]:
+                continue
+            feats = m.get("supported_features")
+            out.append({
+                "id": mid,
+                "name": (m.get("name") or self.pretty(mid)).split("/")[-1],
+                "context": m.get("context_window") or m.get("context_length"),
+                "max_completion": m.get("max_completion_tokens") or m.get("max_output_length"),
+                "reasoning": "reasoning" in feats if feats is not None else bool(self.REASON.search(mid)),
+                "temperature": "temperature" in (m.get("supported_sampling_parameters") or ["temperature"]),
+                "default_temperature": None,
+                "vision": "image" in m["input_modalities"] if m.get("input_modalities") else bool(self.VISION.search(mid)),
+            })
+        ids = {x["id"] for x in out}
+        self.auto_id = next((p for p in self.AUTO_PREF if p in ids), None)
+        out.sort(key=lambda x: (x["id"] != self.auto_id, x["name"].lower()))
+        for x in out:
+            if x["id"] == self.auto_id:
+                x["name"] = f"Automático ({x['name']}, rápido y con cupo)"
+        return out
+
+    @staticmethod
+    def pretty(mid):
+        n = mid.split("/")[-1].replace("-", " ")
+        n = re.sub(r"\b(\d+)b\b", lambda k: k.group(1) + "B", n)
+        n = re.sub(r"\b(llama|qwen|gemma|mistral|kimi|deepseek|allam|compound)", lambda k: k.group(1).capitalize(), n, flags=re.I)
+        return n.replace("gpt oss", "GPT-OSS").replace("instruct", "Instruct").replace("instant", "Instant").replace("versatile", "Versatile")
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        mid = model["id"]
+        if "max_tokens" in body:  # Groq usa el nombre nuevo
+            body["max_completion_tokens"] = body.pop("max_tokens")
+        if model.get("reasoning"):
+            if re.search(r"gpt-oss", mid, re.I):
+                body["reasoning_effort"] = "high" if think else "low"  # no se puede apagar
+                body["include_reasoning"] = True
+            else:
+                if re.search(r"qwen3", mid, re.I) and not think:
+                    body["reasoning_effort"] = "none"
+                if think or not re.search(r"qwen3", mid, re.I):
+                    body["reasoning_format"] = "parsed"  # el razonamiento llega aparte, en delta.reasoning
+        return body
+
+    def retry_body(self, body, code, raw):
+        if code != 400:
+            return None
+        for k in ("reasoning_effort", "include_reasoning", "reasoning_format"):
+            if k in body and (k in raw or k.split("_")[0] in raw.lower()):
+                return {kk: v for kk, v in body.items() if kk != k}
+
+    def on_response(self, mid, headers):
+        try:
+            lim, rem = headers.get("x-ratelimit-limit-requests"), headers.get("x-ratelimit-remaining-requests")
+            if lim and rem is not None:
+                self.live[mid] = {"limit": int(lim), "remaining": int(rem), "t": time.time(),
+                                  "reset_s": _dur(headers.get("x-ratelimit-reset-requests"))}
+                cur = self.model_limits(mid)
+                tpm = headers.get("x-ratelimit-limit-tokens")
+                new = {}
+                if cur.get("rpd") != int(lim) and cur.get("src_rpd") != "admin":
+                    new["rpd"] = int(lim)
+                if tpm and cur.get("tpm") != int(tpm):
+                    new["tpm"] = int(tpm)
+                if new:
+                    self.set_limits(mid, **new, src="auto")
+        except (TypeError, ValueError):
+            pass
+
+    def usage(self, force=False, mid=None):
+        e = self.live.get(mid)
+        if not e:
+            return None
+        # el cupo se recupera poco a poco: estimar lo recuperado desde la última respuesta
+        rem = e["remaining"]
+        if e["reset_s"] > 0 and e["limit"] > rem:
+            rem = min(e["limit"], rem + int((time.time() - e["t"]) / e["reset_s"] * (e["limit"] - e["remaining"])))
+        return {"used": e["limit"] - rem, "limit": e["limit"], "remaining": rem, "account": True, "rolling": True}
+
+    def on_error(self, mid, code, raw):
+        if code != 429:
+            return
+        msg = parse_error(raw)[0] or ""
+        for kind, pat in (("rpm", r"requests per minute \(RPM\): Limit (\d+)"), ("rpd", r"requests per day \(RPD\): Limit (\d+)"),
+                          ("otpm", r"output tokens per minute \(OTPM\): Limit (\d+)"), ("tpm", r"\(TPM\): Limit (\d+)")):
+            k = re.search(pat, msg)
+            if k and self.model_limits(mid).get("src_" + kind) != "admin":
+                self.set_limits(mid, **{kind: int(k.group(1))}, src="auto")
+
+    def error_message(self, raw, code):
+        msg, c, _ = parse_error(raw)
+        wait = re.search(r"try again in ([\dhms.]+)", msg)
+        wait = f" Habrá cupo en unos {max(1, round(_dur(wait.group(1))))} s." if wait else ""
+        lim = re.search(r"Limit (\d+)", msg)
+        lim = int(lim.group(1)) if lim else None
+        if code in (413, 429) and "OTPM" in msg:
+            return (f"Ese modelo de Groq sólo puede generar {lim or 'unos pocos'} tokens por minuto en el plan gratuito. "
+                    f"Baja «Máx. tokens por respuesta» o elige otro modelo.{wait}")
+        if code in (413, 429) and ("TPM" in msg or "tokens per minute" in msg):
+            return (f"La pregunta (con el historial y los adjuntos) supera los {lim or ''} tokens por minuto que admite ese modelo de Groq "
+                    f"en el plan gratuito. Usa un modelo de Google para textos largos o compacta la conversación.{wait}")
+        if code == 429:
+            if "per day" in msg:
+                return "Se ha agotado el cupo diario gratuito de ese modelo en Groq. Prueba otro modelo o espera."
+            return "El modelo de Groq está saturado o se ha superado su límite por minuto. Espera un poco."
+        if code in (401, 403):
+            return "Groq ha rechazado la clave de API."
+        if code == 413 or "too large" in msg.lower():
+            return "La pregunta (con el historial y los adjuntos) supera el límite de tokens de ese modelo en Groq."
+        if code == 404:
+            return "Groq ya no ofrece ese modelo."
+        return f"Groq: {msg or raw[:300]}"
+
+
+# ------------------------------------------------------------ NVIDIA NIM
+class Nvidia(Provider):
+    """build.nvidia.com: modelos abiertos grandes (DeepSeek, Qwen, Llama, Kimi…) gratis para prototipos,
+    ~40 peticiones/minuto. La lista no trae metadatos (contexto, visión…): se deducen del nombre y los modelos
+    que fallan con 404 (retirados) se ocultan durante un día."""
+    id, prefix, name = "nv", "nv:", "NVIDIA NIM"
+    base = "https://integrate.api.nvidia.com/v1"
+    key_file = Path(os.environ.get("NVIDIA_KEY_FILE", KEY_DIR / "nvidia.key"))
+    rpm_limit = 40  # para toda la cuenta
+    limits_url = "https://build.nvidia.com/settings/api-keys"
+    # rápidos y fiables (probado 2026-11-28: Super VL ~1 s, Ultra ~3 s)
+    AUTO_PREF = ("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b",
+                 "meta/llama-3.3-70b-instruct")
+    SKIP = re.compile(r"embed|rerank|retriev|guard|safety|clip|parse|ocr|asr|tts|whisper|reward|nemoretriever|"
+                      r"paligemma|deplot|kosmos|fuyu|neva|vila|cosmos|starcoder|codegemma|bge|nv-embed|arctic-embed|"
+                      r"riva|audio|speech|translate|detector|content-safety|topic-control|jailbreak|pii|"
+                      r"grounding|segment|image|flux|stable|sdxl|video|usdcode|ising|base$", re.I)
+    REASON = re.compile(r"deepseek|qwq|qwen3|thinking|reasoning|nemotron(?!.*bolt)|gpt-oss|magistral|kimi|"
+                        r"mistral-large-4|minimax|step-|glm", re.I)
+    VISION = re.compile(r"vision|-vl\b|-vl-|vlm|omni|llama-4|gemma-3|phi-4-multimodal|mistral-small-3\.[12]|kimi-k2\.5", re.I)
+    BLOCK_TTL = 86400
+
+    def __init__(self, state_file=None):
+        super().__init__()
+        self.state_file = state_file
+        self.blocked = {}
+        if state_file:
+            try:
+                self.blocked = json.loads(Path(state_file).read_text())
+            except (OSError, ValueError):
+                pass
+
+    def fetch_models(self):
+        req = urllib.request.Request(self.base + "/models", headers={"Authorization": f"Bearer {self.key()}", **UA})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.load(r).get("data", [])
+        out = []
+        for m in data:
+            mid = m["id"]
+            if self.SKIP.search(mid):
+                continue
+            out.append({"id": mid, "name": self.pretty(mid), "context": 131072, "max_completion": None,
+                        "reasoning": bool(self.REASON.search(mid)), "temperature": True,
+                        "default_temperature": None, "vision": bool(self.VISION.search(mid))})
+        ids = {x["id"] for x in out}
+        self.auto_id = next((p for p in self.AUTO_PREF if p in ids), None)
+        out.sort(key=lambda x: (x["id"] != self.auto_id, x["name"].lower()))
+        for x in out:
+            if x["id"] == self.auto_id:
+                x["name"] = f"Automático ({x['name']}, rápido)"
+        return out
+
+    @staticmethod
+    def pretty(mid):
+        n = mid.partition("/")[2] or mid
+        n = re.sub(r"-(\d+(?:\.\d+)?[bt])-(a\d+b)\b", r" \1-\2", n)  # 120b-a12b -> «120B-A12B»
+        out = []
+        for w in re.split(r"[-_ ]", n):
+            if w.lower() in ("it", "instruct"):
+                continue
+            out.append(w.upper() if any(c.isdigit() for c in w) and re.search(r"[a-z]", w) or w.lower() in ("vl", "glm", "xs", "r1")
+                       else w.capitalize() if w.isalpha() else w)
+        return " ".join(out).replace("Minimax", "MiniMax")
+
+    def visible(self, models):
+        now = time.time()
+        return [m for m in models if now - self.blocked.get(m["id"], 0) > self.BLOCK_TTL]
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        mid = model["id"]
+        if model.get("reasoning") and not think:
+            # probado: los Nemotron 3.x/3.5 lo apagan con enable_thinking=false (no con «detailed thinking off»);
+            # Mistral Large 4 y Step 5 razonan siempre (lo ignoran). Si un modelo lo rechaza, se reintenta sin él.
+            if re.search(r"gpt-oss", mid, re.I):
+                body["reasoning_effort"] = "low"
+            else:
+                body["chat_template_kwargs"] = {"enable_thinking": False, "thinking": False}
+        return body
+
+    def retry_body(self, body, code, raw):
+        if code in (400, 422):
+            for k in ("chat_template_kwargs", "reasoning_effort", "stream_options"):
+                if k in body:
+                    return {kk: v for kk, v in body.items() if kk != k}
+
+    def stream_filter(self, mid=None):
+        return ModelNameFilter(mid)  # NVIDIA devuelve nombres internos («private/nvidia/…»)
+
+    def on_error(self, mid, code, raw):
+        if code in (404, 410) or (code == 400 and re.search(r"not found|does not exist|deprecated|end of life", raw, re.I)):
+            self.blocked[mid] = time.time()
+            if self.state_file:
+                try:
+                    Path(self.state_file).write_text(json.dumps(self.blocked))
+                except OSError:
+                    pass
+
+    def error_message(self, raw, code):
+        msg, c, _ = parse_error(raw)
+        if not msg:
+            try:
+                msg = json.loads(raw).get("detail") or ""
+            except (ValueError, AttributeError):
+                msg = raw[:300]
+        if code == 429:
+            return "NVIDIA: se ha superado el límite (unas 40 consultas por minuto) o el modelo está saturado. Espera un poco."
+        if code in (401, 403):
+            return "NVIDIA ha rechazado la clave de API (o la cuenta no tiene acceso a ese modelo)."
+        if code == 402:
+            return "NVIDIA pide créditos o pago para ese modelo; elige otro."
+        if code in (404, 410):
+            return "NVIDIA ya no ofrece ese modelo; se ha quitado de la lista."
+        return f"NVIDIA: {msg or raw[:300]}"
+
+
+class ModelNameFilter:
+    """Pone en cada fragmento el id del modelo pedido en lugar del nombre interno del proveedor."""
+
+    def __init__(self, mid):
+        self.mid, self.buf = mid, b""
+
+    def _line(self, ln):
+        if not self.mid or not ln.startswith(b"data: {"):
+            return ln
+        try:
+            j = json.loads(ln[6:])
+        except ValueError:
+            return ln
+        if "model" in j:
+            j["model"] = self.mid
+        return b"data: " + json.dumps(j, ensure_ascii=False).encode()
+
+    def feed(self, chunk):
+        self.buf += chunk
+        *lines, self.buf = self.buf.split(b"\n")
+        return b"".join(self._line(ln) + b"\n" for ln in lines)
+
+    def flush(self):
+        out, self.buf = (self._line(self.buf) if self.buf else b""), b""
+        return out
+
+
+class ThoughtFilter:
+    """Gemini manda el resumen del razonamiento en el texto, entre <thought> y </thought>.
+    Lo pasa a `reasoning_content` (como llama.cpp) y quita las firmas internas (thought_signature)."""
+    OPEN, CLOSE = "<thought>", "</thought>"
+
+    def __init__(self):
+        self.buf = b""
+        self.inside = False
+        self.hold = ""  # posible etiqueta partida entre dos fragmentos
+
+    def _split(self, text):
+        text = self.hold + text
+        self.hold = ""
+        content = reasoning = ""
+        while text:
+            tag = self.CLOSE if self.inside else self.OPEN
+            i = text.find(tag)
+            if i < 0:
+                # guardar un final que pueda ser el principio de la etiqueta
+                k = next((n for n in range(min(len(tag) - 1, len(text)), 0, -1) if tag.startswith(text[-n:])), 0)
+                part, self.hold = (text[:-k], text[-k:]) if k else (text, "")
+                if self.inside:
+                    reasoning += part
+                else:
+                    content += part
+                break
+            if self.inside:
+                reasoning += text[:i]
+            else:
+                content += text[:i]
+            text = text[i + len(tag):]
+            self.inside = not self.inside
+            if not self.inside:
+                text = text.lstrip("\n")
+        return content, reasoning
+
+    def _line(self, ln):
+        if not ln.startswith(b"data: ") or ln.startswith(b"data: [DONE]"):
+            return ln
+        try:
+            j = json.loads(ln[6:])
+        except ValueError:
+            return ln
+        u = j.get("usage") or {}
+        if u.get("total_tokens") and u.get("prompt_tokens") is not None and u.get("completion_tokens") is not None:
+            # Gemini no separa los tokens de razonamiento: son la diferencia y se cobran (cuentan) como salida
+            th = u["total_tokens"] - u["prompt_tokens"] - u["completion_tokens"]
+            if th > 0:
+                u["completion_tokens"] += th
+                u.setdefault("completion_tokens_details", {})["reasoning_tokens"] = th
+        for ch in j.get("choices") or []:
+            d = ch.get("delta") or {}
+            d.pop("extra_content", None)
+            if isinstance(d.get("content"), str):
+                c, r = self._split(d["content"])
+                d["content"] = c
+                if r:
+                    d["reasoning_content"] = r
+        return b"data: " + json.dumps(j, ensure_ascii=False).encode()
+
+    def feed(self, chunk):
+        self.buf += chunk
+        *lines, self.buf = self.buf.split(b"\n")
+        return b"".join(self._line(ln) + b"\n" for ln in lines)
+
+    def flush(self):
+        out, self.buf = (self._line(self.buf) if self.buf else b""), b""
+        return out
+
+
+def init(data_dir):
+    catalog_load(Path(data_dir) / "model_catalog.json")
+    register(OpenRouter())
+    register(Gemini(state_file=Path(data_dir) / "gemini_blocked.json",
+                    limits_file=Path(data_dir) / "gemini_limits.json"))
+    register(Groq(limits_file=Path(data_dir) / "groq_limits.json"))
+    register(Nvidia(state_file=Path(data_dir) / "nvidia_blocked.json"))
+
+
+def of(active):
+    """(proveedor, id del modelo) para un valor de config["active"]; (None, None) si es el modelo local."""
+    for pre, p in PROVIDERS.items():
+        if active and active.startswith(pre):
+            return p, active[len(pre):]
+    return None, None
+
+
+def by_id(pid):
+    return next((p for p in PROVIDERS.values() if p.id == pid), None)

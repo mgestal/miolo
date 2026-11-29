@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detalles de los modelos · LLM Pi</title>
+<script>try{const t=localStorage.getItem("llm.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--text:#1d232b;--muted:#6b7480;--line:#e2e5ea;--accent:#2f6fde;--accent-soft:#e7effd;--ok:#1f9d55;--off:#9aa3ad;--warn:#b87800;--row:#fafbfc}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121519;--panel:#1b1f25;--text:#e4e7eb;--muted:#9099a4;--line:#2b313a;--accent:#5b8fef;--accent-soft:#22314a;--ok:#3fbf73;--off:#6b737d;--warn:#e0a83a;--row:#1f242b}}
+:root[data-theme=dark]{--bg:#121519;--panel:#1b1f25;--text:#e4e7eb;--muted:#9099a4;--line:#2b313a;--accent:#5b8fef;--accent-soft:#22314a;--ok:#3fbf73;--off:#6b737d;--warn:#e0a83a;--row:#1f242b}
+:root{color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark}}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14.5px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1280px;margin:0 auto;padding:18px 16px 40px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;margin-bottom:6px}
+h1{font-size:21px;margin:0}
+.back{font-size:13.5px;text-decoration:none}
+.lead{color:var(--muted);margin:2px 0 14px;font-size:13.5px;max-width:900px}
+.sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.sum div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:12.5px;color:var(--muted)}
+.sum b{display:block;font-size:18px;color:var(--text);font-variant-numeric:tabular-nums}
+.filters{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px 0;background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:12px}
+.filters input[type=search],.filters select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+.filters input[type=search]{width:min(260px,100%)}
+@media (max-width:640px){.filters input[type=search]{width:100%}}
+.filters label{display:flex;align-items:center;gap:5px;font-size:13.5px;cursor:pointer;white-space:nowrap}
+.filters button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer;margin-left:auto}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+section > .ph{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:11px 14px 4px}
+section h2{margin:0;font-size:16px}
+.keyok{font-size:12px;color:var(--ok)}.keyno{font-size:12px;color:var(--warn)}
+.pnote{padding:0 14px 9px;color:var(--muted);font-size:12.5px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;text-align:left;border-top:1px solid var(--line);vertical-align:top;white-space:nowrap}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;cursor:pointer;user-select:none;background:var(--panel)}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th[aria-sort=ascending]::after{content:" ▲"}th[aria-sort=descending]::after{content:" ▼"}
+tbody tr:hover{background:var(--row)}
+tr.gone td{color:var(--off)}
+tr.gone .mname{text-decoration:line-through;text-decoration-color:var(--off)}
+td.model{white-space:normal;min-width:200px;max-width:300px}
+.mname{font-weight:600}
+.mid{display:block;font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;word-break:break-all}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:9px;padding:0 7px;margin-left:5px;vertical-align:1px}
+.tag.use{background:var(--accent);color:#fff}
+.tag.auto{background:var(--accent-soft);color:var(--text)}
+.tag.new{background:#1f9d5522;color:var(--ok)}
+.st{font-size:12.5px}
+.st.on{color:var(--ok)}.st.off{color:var(--off)}
+.yes{font-weight:600}.no{color:var(--off)}
+.muted{color:var(--muted)}
+.empty{padding:14px;color:var(--muted);font-size:13px}
+.legend{font-size:12.5px;color:var(--muted);line-height:1.6}
+.legend b{color:var(--text)}
+@media (max-width:640px){.filters button{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Detalles de los modelos</h1><a class="back" href="./">← Volver a la aplicación</a></header>
+  <p class="lead">Todos los modelos que ha ofrecido cada proveedor desde que están en la aplicación. La tabla se actualiza sola: cuando un proveedor añade un modelo aparece aquí (marcado como 🆕) y, si deja de ofrecerlo, se queda en la lista como «no disponible». Las listas se consultan cada hora mientras alguien usa la web, o al pulsar «🔄 Actualizar lista» en 🤖 Modelos.</p>
+  <div class="sum" id="sum"></div>
+  <div class="filters">
+    <input type="search" id="q" placeholder="Buscar modelo, desarrollador…" aria-label="Buscar">
+    <select id="fprov" aria-label="Proveedor"><option value="">Todos los proveedores</option></select>
+    <label><input type="checkbox" id="favail"> Sólo disponibles</label>
+    <label><input type="checkbox" id="freason"> 🧠 Razonan</label>
+    <label><input type="checkbox" id="fvision"> 👁 Imágenes</label>
+    <button type="button" id="reload">🔄 Recargar</button>
+  </div>
+  <div id="list"><p class="empty">Cargando…</p></div>
+  <div class="legend">
+    <p><b>Parámetros</b>: tamaño del modelo en miles de millones (B) o billones (T). En los modelos de «mezcla de expertos» (MoE) se indica el total y, después, los que se usan en cada palabra (<i>120B · 12B activos</i>): responden como un modelo grande pero tan rápido como uno pequeño. «Efectivos» (e4B) es un modelo optimizado para equivaler a uno de ese tamaño. Google no publica el tamaño de Gemini («—»). El dato se deduce del nombre del modelo.<br>
+    <b>Contexto</b>: cuánto texto cabe en una conversación (pregunta, historial y documentos), en tokens; 1k ≈ 750 palabras. <b>Salida máx.</b>: lo más largo que puede ser una respuesta.<br>
+    <b>🧠 Razona</b>: puede pensar paso a paso antes de responder (casilla «Pensar»). <b>👁 Imágenes</b>: entiende imágenes adjuntas.<br>
+    <b>Límites</b>: cupo gratuito conocido de ese modelo (por minuto / por día / tokens por minuto), si el proveedor lo informa o lo apuntó el administrador. <b>Uso 30 d</b>: consultas desde esta web en los últimos 30 días.<br>
+    En NVIDIA, el contexto, el razonamiento y las imágenes se deducen del nombre porque su lista no los indica.</p>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtN = n => n == null ? "—" : Number(n).toLocaleString("es-ES");
+const fmtK = n => n == null ? "—" : n >= 1e6 ? +(n/1e6).toFixed(n % 1e6 ? 1 : 0) + "M" : n >= 1e3 ? Math.round(n/1e3) + "k" : String(n);
+const fmtB = n => n == null ? "" : n >= 1e9 ? (n/1e9).toFixed(1).replace(".", ",") + " GB" : Math.round(n/1e6) + " MB";
+const fmtP = b => b == null ? "" : b >= 1000 ? +(b/1000).toFixed(1) + "T" : +b.toFixed(1) + "B";
+const fmtD = ms => ms ? new Date(ms).toLocaleDateString("es-ES", {day:"numeric", month:"short", year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : "2-digit"}) : "—";
+const NOTES = {
+  local: "Se ejecuta en la propia Raspberry Pi: nada sale de casa, sin límites, pero lento y con poco contexto. No admite imágenes.",
+  or: "Enrutador de modelos gratuitos de muchos desarrolladores. Límite común: 20 consultas por minuto y 1000 al día entre todos los modelos.",
+  gm: "Modelos de Google. Cada modelo tiene su propio cupo gratuito (por minuto y por día); Google no lo informa por la API. Su lista incluye también algunos modelos de pago (p. ej. Pro o Gemini 4 Argon/Carbon/Neon): figuran como disponibles hasta que alguien los prueba; entonces se ocultan solos.",
+  gq: "Modelos abiertos en chips propios, extremadamente rápidos. Cupo diario por modelo (lo informa Groq) y límite bajo de tokens por minuto: no apto para documentos largos.",
+  nv: "Modelos abiertos muy grandes, gratis para uso personal. Unas 40 consultas por minuto para toda la cuenta. Algunos modelos están a ratos saturados.",
+};
+const ORGS = {nvidia:"NVIDIA", openai:"OpenAI", google:"Google", meta:"Meta", "meta-llama":"Meta", qwen:"Alibaba (Qwen)", mistralai:"Mistral AI",
+  moonshotai:"Moonshot AI", "z-ai":"Zhipu (Z.ai)", minimaxai:"MiniMax", minimax:"MiniMax", "stepfun-ai":"StepFun", poolside:"Poolside",
+  deepseek:"DeepSeek", "deepseek-ai":"DeepSeek", baidu:"Baidu", microsoft:"Microsoft", ibm:"IBM", tencent:"Tencent", openrouter:"Varios (enrutador)",
+  "x-ai":"xAI", cohere:"Cohere", "arcee-ai":"Arcee", liquid:"Liquid AI", tngtech:"TNG", inclusionai:"inclusionAI", "nousresearch":"Nous Research"};
+function developer(m){
+  const id = m.id.toLowerCase(), org = id.includes("/") ? id.split("/")[0] : "";
+  if (org) return ORGS[org] || org.replace(/-ai$/, "").replace(/^./, c => c.toUpperCase());
+  if (/^gemini|^gemma/.test(id)) return "Google";
+  if (/^allam/.test(id)) return "SDAIA";
+  if (/^qwen/.test(id)) return "Alibaba (Qwen)";
+  if (/^llama/.test(id)) return "Meta";
+  return "—";
+}
+let data = null, sortState = {};
+function sizeTxt(s){
+  if (!s) return "—";
+  if (s.effective) return `${fmtP(s.active)} efectivos`;
+  return fmtP(s.total) + (s.active ? ` · ${fmtP(s.active)} activos` : "");
+}
+const sizeVal = s => !s ? -1 : (s.total ?? s.active ?? -1);
+function limitsTxt(m){
+  const l = m.limits || {}, p = [];
+  if (l.rpm) p.push(`${fmtN(l.rpm)}/min`);
+  if (l.rpd) p.push(`${fmtN(l.rpd)}/día`);
+  if (l.tpm) p.push(`${fmtK(l.tpm)} tok/min`);
+  if (l.otpm) p.push(`${fmtK(l.otpm)} tok/min salida`);
+  return p.join(" · ") || "—";
+}
+const COLS = [
+  {k:"st", t:"Estado", v:m => m.available ? 0 : 1},
+  {k:"model", t:"Modelo", v:m => (m.name || m.id).toLowerCase()},
+  {k:"dev", t:"Desarrollador", v:m => developer(m).toLowerCase()},
+  {k:"size", t:"Parámetros", num:true, v:m => sizeVal(m.size)},
+  {k:"ctx", t:"Contexto", num:true, v:m => m.context ?? -1},
+  {k:"out", t:"Salida máx.", num:true, v:m => m.max_completion ?? -1},
+  {k:"reason", t:"🧠 Razona", v:m => m.reasoning ? 0 : 1},
+  {k:"vision", t:"👁 Imágenes", v:m => m.vision ? 0 : 1},
+  {k:"limits", t:"Límites", v:m => limitsTxt(m)},
+  {k:"uses", t:"Uso 30 d", num:true, v:m => m.uses_30d?.n || 0},
+  {k:"seen", t:"Añadido", num:true, v:m => m.first_seen || 0},
+];
+function rowHtml(m, seedTime){
+  const isNew = m.first_seen && m.first_seen > seedTime + 60000 && data.now - m.first_seen < 14 * 86400000;
+  const name = m.id === "openrouter/free" ? "Automático (cualquier modelo gratuito)" : (m.name || m.id).replace(/^Automático \(([^,)]*).*$/, "$1");
+  const extra = m.provider === "local" ? `<span class="mid">${esc(m.id)} · ${fmtB(m.file_size)} · ${esc(m.quant || "")}</span>` : `<span class="mid">${esc(m.id)}</span>`;
+  const st = m.available ? `<span class="st on">● Disponible</span>` : `<span class="st off" title="Visto por última vez el ${fmtD(m.last_seen)}">✕ No disponible</span>`;
+  const ctx = m.provider === "local" ? `${fmtK(m.context)} <span class="muted" title="Configurable por el administrador">(ajustable)</span>` : fmtK(m.context);
+  return `<tr class="${m.available ? "" : "gone"}">
+    <td>${st}</td>
+    <td class="model"><span class="mname">${esc(name)}</span>${m.active ? '<span class="tag use" title="El modelo que tienes elegido">tu modelo</span>' : ""}${m.default ? '<span class="tag auto" title="El que usan quienes no han elegido el suyo">por defecto</span>' : ""}${m.auto ? '<span class="tag auto" title="Se usa como «Automático» y como alternativa si el elegido falla">automático</span>' : ""}${isNew ? '<span class="tag new">🆕 nuevo</span>' : ""}${extra}</td>
+    <td>${esc(developer(m))}</td>
+    <td class="num">${sizeTxt(m.size)}</td>
+    <td class="num">${ctx}</td>
+    <td class="num">${fmtK(m.max_completion)}</td>
+    <td>${m.reasoning ? '<span class="yes">Sí</span>' : '<span class="no">No</span>'}</td>
+    <td>${m.vision ? '<span class="yes">Sí</span>' : '<span class="no">No</span>'}</td>
+    <td>${esc(limitsTxt(m))}</td>
+    <td class="num">${m.uses_30d?.n ? fmtN(m.uses_30d.n) : '<span class="no">0</span>'}</td>
+    <td class="num">${m.provider === "local" ? "—" : fmtD(m.first_seen)}</td></tr>`;
+}
+function render(){
+  const q = $("q").value.trim().toLowerCase(), fp = $("fprov").value;
+  const ok = m => (!q || [m.name, m.id, developer(m)].join(" ").toLowerCase().includes(q)) && (!fp || m.provider === fp) &&
+    (!$("favail").checked || m.available) && (!$("freason").checked || m.reasoning) && (!$("fvision").checked || m.vision);
+  let html = "";
+  for (const p of data.providers){
+    if (fp && p.id !== fp) continue;
+    const all = data.models.filter(m => m.provider === p.id), rows = all.filter(ok);
+    const seed = Math.min(...all.map(m => m.first_seen || Infinity));
+    const ss = sortState[p.id] || {k:"st", dir:1};
+    const col = COLS.find(c => c.k === ss.k);
+    rows.sort((a, b) => { const x = col.v(a), y = col.v(b); return (x < y ? -1 : x > y ? 1 : 0) * ss.dir || (a.name || a.id).localeCompare(b.name || b.id); });
+    const avail = all.filter(m => m.available).length;
+    html += `<section><div class="ph"><h2>${esc(p.name)}</h2>
+      ${p.id === "local" ? "" : p.available ? `<span class="keyok">● clave configurada · ${avail} de ${all.length} modelos disponibles</span>` : `<span class="keyno">○ falta la clave de API: no disponible</span>`}</div>
+      <div class="pnote">${esc(NOTES[p.id] || "")}${p.updated ? ` Lista consultada: ${new Date(p.updated).toLocaleString("es-ES", {dateStyle:"short", timeStyle:"short"})}.` : ""}</div>` +
+      (rows.length ? `<div class="tw"><table data-p="${esc(p.id)}"><thead><tr>${COLS.map(c => `<th data-k="${c.k}" class="${c.num ? "num" : ""}" ${ss.k === c.k ? `aria-sort="${ss.dir > 0 ? "ascending" : "descending"}"` : ""} title="Ordenar">${c.t}</th>`).join("")}</tr></thead>
+        <tbody>${rows.map(m => rowHtml(m, seed)).join("")}</tbody></table></div>` : `<p class="empty">${all.length ? "Ningún modelo coincide con los filtros." : "Sin modelos registrados todavía."}</p>`) + `</section>`;
+  }
+  $("list").innerHTML = html || '<p class="empty">Nada que mostrar.</p>';
+  document.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => {
+    const pid = th.closest("table").dataset.p, cur = sortState[pid] || {k:"st", dir:1};
+    sortState[pid] = {k: th.dataset.k, dir: cur.k === th.dataset.k ? -cur.dir : (COLS.find(c => c.k === th.dataset.k).num ? -1 : 1)};
+    render();
+  });
+}
+function summary(){
+  const ms = data.models, av = ms.filter(m => m.available);
+  const box = (n, t) => `<div><b>${n}</b>${t}</div>`;
+  $("sum").innerHTML = box(av.length, "modelos disponibles") + box(ms.length - av.length, "ya no disponibles") +
+    box(av.filter(m => m.reasoning).length, "🧠 razonan") + box(av.filter(m => m.vision).length, "👁 entienden imágenes") +
+    box(data.providers.filter(p => p.available).length, "proveedores activos");
+}
+async function load(){
+  try {
+    const r = await fetch("api/models-catalog", {headers: {"X-LLM": "1"}, cache: "no-store"});
+    if (r.status === 401){ location.href = "./"; return; }
+    data = await r.json();
+  } catch(e){ $("list").innerHTML = '<p class="empty">No se pudo cargar la lista.</p>'; return; }
+  const sel = $("fprov"), cur = sel.value;
+  sel.innerHTML = '<option value="">Todos los proveedores</option>' + data.providers.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  sel.value = cur;
+  summary(); render();
+}
+for (const id of ["q", "fprov", "favail", "freason", "fvision"]) $(id).addEventListener("input", render);
+$("reload").onclick = load;
+load();
+</script>
+</body>
+</html>
