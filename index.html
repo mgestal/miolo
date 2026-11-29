@@ -182,7 +182,7 @@ main{flex:1;overflow-y:auto;padding:16px}
 .msg.old{opacity:.55}
 .msg.flash{outline:3px solid var(--accent);transition:outline .3s}
 .oldnote{text-align:center;font-size:12px;color:var(--muted);margin:-4px 0 14px}
-.stats{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
+.stats{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-size:11px;color:var(--muted);margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
 .stats b{color:var(--text);font-weight:600}
 body.hide-stats .msg .stats:not(.live){display:none}
 details.think{font-size:13px;color:var(--muted);margin-bottom:6px;white-space:pre-wrap}
@@ -202,6 +202,11 @@ pre{background:var(--code);padding:10px;border-radius:6px;overflow-x:auto}
 .frow .docs{font-weight:400;color:var(--muted);font-size:11.5px}
 #docsList{margin:6px 0 10px}
 dialog.mid{width:min(620px,96vw)}
+#cfgDlg{width:min(960px,96vw)}
+#cfgDlg .cfgcols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 30px}
+#cfgDlg .cfgR{border-left:1px solid var(--line);padding-left:30px}
+#cfgDlg .cfgsub{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+@media (max-width:780px){#cfgDlg{width:min(480px,94vw)}#cfgDlg .cfgcols{grid-template-columns:1fr}#cfgDlg .cfgR{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px;margin-top:6px}}
 h3.dsub{font-size:14px;margin:14px 0 4px}
 #fInstr{width:100%;min-height:80px;resize:vertical}
 #noteEd{border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}
@@ -228,16 +233,28 @@ footer.dragging{outline:2px dashed var(--accent);outline-offset:-4px}
 footer .media,#attachBtn{font-size:18px;padding:6px 8px;display:inline-flex;align-items:center;gap:4px}
 footer .media .ic,#attachBtn .ic{width:20px;height:20px}
 #micBtn.rec{color:#d33}
+#webBtn.on{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
 #micBtn.rec{background:var(--danger);color:#fff;border-color:var(--danger);animation:micpulse 1.2s infinite}
 #micBtn.busy,#imgBtn.busy{opacity:.6;cursor:progress}
 @keyframes micpulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--danger) 25%,transparent)}}
-.stats .macts{display:inline-flex;gap:2px;margin-right:6px;vertical-align:middle}
+.stats .macts{display:inline-flex;gap:0;margin-right:2px;vertical-align:middle}
 .stats .macts button{line-height:1;padding:3px 5px;border-radius:6px;color:var(--muted);display:inline-flex}
 .stats .macts button:hover{color:var(--accent)}
 .stats .macts .ic{width:15px;height:15px}
 .stats .macts button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
-.stats .mname{display:inline-flex;align-items:center;gap:4px}
+.stats .mname{display:inline-flex;align-items:center;gap:4px;max-width:280px;min-width:0}
+.stats .mname .mn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .codewrap .copy{display:inline-flex;align-items:center;gap:4px}
+.sources{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:10px;font-size:12px;color:var(--muted)}
+.sources .ic{width:14px;height:14px;color:var(--accent)}
+.sources .sl{font-weight:600;margin-right:2px}
+.sources a{display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 2px;border:1px solid var(--line);border-radius:999px;color:var(--text);text-decoration:none;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sources a:hover{border-color:var(--accent);color:var(--accent)}
+.sources a b{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px}
+.sources.err .ic{color:#e8912d}
+a.cite{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 3px;margin:0 1px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10.5px;font-weight:700;text-decoration:none;vertical-align:2px}
+a.cite:hover{background:var(--accent);color:#fff}
+@media print{.sources a{border:0}.sources a::after{content:" " attr(href);font-size:10px}}
 .errbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .errbar button{display:inline-flex;align-items:center;gap:6px;font-size:13px}
 #chat > .msg:not(:last-child) .errbar{display:none}
@@ -358,7 +375,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 </style>
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
 <div id="login">
   <form id="loginForm" class="lbox" autocomplete="on">
     <div class="lhead">
@@ -415,6 +432,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
         <div class="themesel" title="Apariencia de la web en este navegador">
           <button type="button" data-theme="auto" title="Igual que el sistema"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg>Auto</button><button type="button" data-theme="light"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg>Claro</button><button type="button" data-theme="dark"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg>Oscuro</button>
         </div>
+        <button id="mInstall" hidden><svg class="ic" aria-hidden="true"><use href="#i-install"/></svg>Instalar Miolo como aplicación</button>
         <button id="mLogout"><svg class="ic" aria-hidden="true"><use href="#i-logout"/></svg>Cerrar sesión</button>
       </span>
     </span>
@@ -449,11 +467,12 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <div id="chips"></div>
     <form id="form">
       <button type="button" id="attachBtn" class="ghost" title="Adjuntar archivos de texto (también puedes arrastrarlos aquí)" ><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg></button>
+      <button type="button" id="webBtn" class="ghost media" aria-pressed="false" hidden><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></button>
       <button type="button" id="micBtn" class="ghost media" title="Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
       <button type="button" id="imgBtn" class="ghost media" title="Generar una imagen (FLUX en Cloudflare) con lo que escribas en el cuadro" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></button>
       <input type="file" id="fileInput" multiple hidden>
       <input type="file" id="docInput" multiple hidden>
-      <textarea id="input" rows="1" placeholder="Escribe tu pregunta… (Enter envía, Mayús+Enter nueva línea)"></textarea>
+      <textarea id="input" rows="1" placeholder="Escribe tu pregunta…" title="Enter envía · Mayús+Enter: nueva línea"></textarea>
       <button type="submit" id="send" class="primary">Enviar</button>
     </form>
   </footer>
@@ -462,6 +481,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 <dialog id="cfgDlg">
   <form method="dialog" id="cfgForm">
     <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 id="cfgTitle" style="margin:0">Modelos</h2><a href="modelos" target="_blank" rel="noopener" id="cfgDetails" style="font-size:13.5px;color:var(--accent);display:inline-flex;align-items:center;gap:5px"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Detalles de los modelos <svg class="ic" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+    <div class="cfgcols"><div class="cfgL">
     <div id="cfgAdmin">
     <div class="row"><label>Tu modelo (para todas tus sesiones)</label>
       <div class="msearch"><input id="cfgFind" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Buscar en todos los proveedores: «qwen», «imágenes», «razona»…" aria-label="Buscar modelo">
@@ -486,12 +506,17 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
       <span class="help">4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.</span></div>
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
     </div>
+    </div><div class="cfgR">
+    <h3 class="cfgsub">En este navegador</h3>
     <div class="row"><label for="cfgTts">Voz para «Escuchar» las respuestas</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="cfgTts" style="flex:1;min-width:180px"><option value="browser">Del navegador (gratis y sin límite)</option><option value="cf">Cloudflare Aura (más natural, con cupo diario)</option></select>
         <select id="cfgTtsVoice" style="flex:1;min-width:160px" aria-label="Voz"></select><button type="button" id="cfgTtsTest">▶ Probar</button></div>
       <span class="help" id="cfgTtsHelp"></span></div>
+    <div class="row"><label class="check"><input type="checkbox" id="cfgNotify"><span>Avisarme cuando termine una respuesta</span></label>
+      <span class="help" id="cfgNotifyHelp">Si estás en otra pestaña o ventana, el título de la pestaña cambia a «✓ Respuesta lista» y llega una notificación del sistema. Se guarda en este navegador.</span></div>
     <div class="row"><label class="check"><input type="checkbox" id="cfgStats"><span>Mostrar estadísticas debajo de las respuestas</span></label>
       <span class="help">Tokens, velocidad y tiempos de cada respuesta. Se guarda en este navegador.</span></div>
+    </div></div>
     <div id="cfgMsg" class="help"></div>
     <div class="btns">
       <button value="cancel" formnovalidate>Cancelar</button>
@@ -682,6 +707,7 @@ async function refresh(){
   try { st = await api("status"); } catch(e){ $("status").textContent="Sin conexión con la interfaz"; return; }
   const dot=$("dot"), s=$("status"), p=$("power"); s.title = "";
   $("micBtn").hidden = $("imgBtn").hidden = !st.media?.cloudflare;
+  $("webBtn").hidden = !st.web?.available; setWebBtn($("webBtn").classList.contains("on"));
   // «modelo · proveedor» (en local, la Raspberry hace de proveedor)
   $("mtitle").textContent = (isRemote() ? remoteName() + " · " + provName() : modelName(st.model?.file) + " · Raspberry");
   $("mtitle").title = $("mtitle").textContent;
@@ -828,6 +854,7 @@ async function openCfg(msg=""){
   $("cfgThreads").max = c.ncpu; $("cfgThreads").value = c.config.threads;
   $("cfgIdle").value = c.config.idle_minutes;
   $("cfgStats").checked = !document.body.classList.contains("hide-stats");
+  $("cfgNotify").checked = lsGet("notifyDone") === "1" && window.Notification?.permission === "granted";
   const isAdmin = me?.role==="admin";
   $("cfgSave").hidden = false;
   $("cfgTitle").textContent = "Modelos";
@@ -1011,6 +1038,7 @@ $("cfgDlg").addEventListener("close", async () => {
   const v = $("cfgDlg").returnValue; if (v!=="save" && v!=="apply") return;
   document.body.classList.toggle("hide-stats", !$("cfgStats").checked);
   lsSet("showStats", $("cfgStats").checked ? "1" : "0");
+  lsSet("notifyDone", $("cfgNotify").checked ? "1" : "0");
   const admin = me?.role==="admin";
   const choice = cfgSrc()==="local" ? {active:"local", ...(admin ? {model: $("cfgModel").value} : {})} : {active: $("cfgRemote").value};
   const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked} : {};
@@ -1222,14 +1250,14 @@ async function openSession(id){
   $("maxtok").value = set.max_tokens ?? "";
   updateSamplingHints();
   $("system").value = set.system || "";
-  setSysBtn();
+  setSysBtn(); setWebBtn(!!set.web);
   renderChat(); if (!$("search").value.trim()) renderTree(); renderCtx(); renderDocsChip(); updateSend();
   $("side").classList.remove("open");
 }
 function currentSettings(){
   const num = v => v==="" ? null : Number(v);
   const clamp = (v, lo, hi) => v==null ? null : Math.min(hi ?? Infinity, Math.max(lo, v));
-  return {system: $("system").value, think: $("think").checked,
+  return {system: $("system").value, think: $("think").checked, web: $("webBtn").classList.contains("on"),
           temperature: tempSupported() ? clamp(num($("temp").value), 0, TEMP_MAX) : null,
           max_tokens: clamp(num($("maxtok").value), 1, ctxSize() || null)};
 }
@@ -1274,6 +1302,7 @@ function statsText(s){
   if (s.prompt!=null) p.push(`entrada ${s.prompt}` + (s.cached ? ` (${s.cached} en caché)` : ""));
   if (s.completion!=null) p.push(`salida ${s.completion}` + (s.reasoning ? ` (${s.reasoning} razonando)` : ""));
   if (s.total!=null) p.push(`total ${s.total} tokens`);
+  if (s.web?.sources?.length) p.push(`🌐 ${s.web.sources.length} fuentes`);
   if (s.gen_tps) p.push(`${s.gen_tps.toFixed(1)} tok/s`);
   if (s.seconds!=null) p.push(`${s.seconds.toFixed(1)} s`);
   return p.join(" · ");
@@ -1286,7 +1315,7 @@ $("exportMd").onclick = () => {
   for (const m of cur.messages){
     if (m.role==="user") md += `\n## 🧑 Usuario\n\n${fullContent(m)}\n`;
     else if (m.role==="summary") md += `\n## 🗜 Resumen de la conversación anterior\n\n${m.content}\n`;
-    else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
+    else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats?.web?.sources?.length) md += `\nFuentes:\n` + m.stats.web.sources.map((x, i) => `${i + 1}. [${x.title}](${x.url})`).join("\n") + "\n"; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], {type:"text/markdown;charset=utf-8"}));
@@ -1379,14 +1408,14 @@ function statsHtml(s, speakable){
   const sp = speakable ? `<span class="macts"><button type="button" class="ghost speak" title="Escuchar: leer la respuesta en voz alta">${I("volume")}</button><button type="button" class="ghost mcopy" title="Copiar la respuesta entera (en Markdown)">${I("copy")}</button></span>` : "";
   if (s.model && s.remote){
     const auto = s.selected === "openrouter/free" && !s.fallback_from, fb = s.fallback_from, pn = s.cloud || "OpenRouter";
-    p.push(`<span class="mname" title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">${I("cloud")}${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}${esc(orName(s.model))}${s.provider ? ` <span class="muted">(${esc(s.provider)})</span>` : ""}</span>`);
+    p.push(`<span class="mname" title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">${I("cloud")}${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}<span class="mn">${esc(orName(s.model))}</span></span>`);
   } else if (s.model) p.push(`<span class="mname" title="Modelo local de la Raspberry">${I("home")}${esc(s.model)}</span>`);
-  if (s.prompt!=null) p.push(`Entrada <b>${fmtN(s.prompt)}</b>` + (s.cached ? ` <span title="Tokens reutilizados de la caché (no se recalculan)">(${fmtN(s.cached)} en caché)</span>` : ""));
+  if (s.prompt!=null) p.push(`<span title="Tokens de entrada (pregunta, historial e instrucciones)${s.cached ? `; ${fmtN(s.cached)} reutilizados de la caché, que no se recalculan` : ""}">Entrada <b>${fmtN(s.prompt)}</b>${s.cached ? "*" : ""}</span>`);
   if (s.completion!=null) p.push(`Salida <b>${fmtN(s.completion)}</b>` + (s.reasoning ? ` (${fmtN(s.reasoning)} razonando)` : ""));
-  if (s.total!=null) p.push(`Total <b>${fmtN(s.total)}</b> tokens`);
-  if (s.gen_tps) p.push(`<span title="Velocidad de generación">${s.gen_tps.toFixed(1)} tok/s</span>`);
-  if (s.prompt_tps) p.push(`<span title="Velocidad de lectura del prompt">lectura ${s.prompt_tps.toFixed(0)} tok/s</span>`);
-  if (s.ttft!=null) p.push(`<span title="Tiempo hasta el primer token">1er token ${s.ttft.toFixed(1)} s</span>`);
+  if (s.total!=null) p.push(`<span title="Tokens en total (entrada + salida)">Total <b>${fmtN(s.total)}</b></span>`);
+  if (s.gen_tps) p.push(`<span title="Velocidad de generación">${s.gen_tps.toFixed(0)} tok/s</span>`);
+  if (s.prompt_tps) p.push(`<span title="Velocidad de lectura del prompt">lect. ${s.prompt_tps.toFixed(0)} tok/s</span>`);
+  if (s.ttft!=null) p.push(`<span title="Tiempo hasta el primer token">1er ${s.ttft.toFixed(1)} s</span>`);
   if (s.seconds!=null) p.push(`${s.seconds.toFixed(1)} s`);
   if (s.finish==="length") p.push("⚠️ cortado por límite de tokens");
   if (s.trimmed) p.push(`<span title="La conversación no cabe entera en el contexto de este modelo: se enviaron sólo los mensajes más recientes. Compacta la sesión (Más ▾ → Compactar) o elige un modelo con más contexto para que tenga en cuenta todo.">✂ ${s.trimmed} mensaje${s.trimmed === 1 ? "" : "s"} antiguo${s.trimmed === 1 ? "" : "s"} sin enviar (no caben)</span>`);
@@ -1402,7 +1431,7 @@ function msgHtml(m){
   if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : "") + render(m.content) + filesHtml(m);
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
-  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + render((m.content||"").replace(/^\s+/, "")) + statsHtml(m.stats, !!(m.content||"").trim()) +
+  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + linkCites(render((m.content||"").replace(/^\s+/, "")), m.stats?.web) + sourcesHtml(m.stats?.web) + statsHtml(m.stats, !!(m.content||"").trim()) +
     (m.error ? `<div class="errbar"><button type="button" class="retry">${I("retry")}Reintentar</button><button type="button" class="ghost othermodel">${I("bot")}Probar con otro modelo</button></div>` : "");
 }
 const lastSummaryIdx = msgs => { for (let i = msgs.length-1; i >= 0; i--) if (msgs[i].role==="summary") return i; return -1; };
@@ -1490,6 +1519,76 @@ function renderCfUsage(u){
     `Las comparten todas las personas y todo lo que usa Cloudflare: 🎤 dictado (muy poco), 🖼️ imágenes (unas 170 cada una), 🔊 voz de Aura (unas 2,7 por carácter) y los modelos de chat cf:.\n` +
     `Al agotarse, esas funciones dejan de ir hasta que el cupo se renueva a las 00:00 UTC (01:00 en invierno, 02:00 en verano, hora peninsular).\n` +
     `Lo cuenta esta web con lo que informa Cloudflare; no incluye usos de la clave desde fuera.`;
+}
+/* ---------- aviso al terminar una respuesta ---------- */
+$("cfgNotify").addEventListener("change", async e => {
+  if (!e.target.checked) return;
+  if (!window.Notification){ e.target.checked = false; $("cfgNotifyHelp").textContent = "Este navegador no admite notificaciones (en iPhone, primero instala Miolo en la pantalla de inicio)."; return; }
+  const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+  if (p !== "granted"){ e.target.checked = false; $("cfgNotifyHelp").textContent = "El navegador tiene bloqueadas las notificaciones de esta web: actívalas en los permisos del sitio (el candado de la barra de direcciones) y vuelve a marcar la casilla."; }
+});
+const BASE_TITLE = "Miolo";
+let doneFlash = null;
+function notifyDone(sess, msg){
+  if (!document.hidden) return;  // la estás viendo: no hace falta avisar
+  const ok = !msg.error && !msg.stats?.stopped;
+  document.title = (ok ? "✓ Respuesta lista" : "⚠️ Error") + " · " + BASE_TITLE;
+  clearInterval(doneFlash);
+  let on = true; doneFlash = setInterval(() => { on = !on; document.title = on ? (ok ? "✓ Respuesta lista" : "⚠️ Error") + " · " + BASE_TITLE : BASE_TITLE; }, 1500);
+  if (lsGet("notifyDone") !== "1" || window.Notification?.permission !== "granted") return;
+  const title = ok ? `Miolo: respuesta lista en «${sess.title}»` : `Miolo: error en «${sess.title}»`;
+  const opts = {body: (msg.content || "").replace(/[#*`>\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 140), icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "miolo-" + sess.id, data: {session: sess.id}};
+  // en móviles sólo funcionan las notificaciones del service worker
+  (navigator.serviceWorker?.ready || Promise.reject()).then(r => r.showNotification(title, opts))
+    .catch(() => { try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); if (cur?.id !== sess.id) openSession(sess.id); n.close(); }; } catch(e){} });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden){ clearInterval(doneFlash); doneFlash = null; document.title = BASE_TITLE; } });
+navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.open && me && cur?.id !== e.data.open) openSession(e.data.open); });
+
+/* ---------- aplicación instalable (PWA) y «Compartir con Miolo» ---------- */
+let installEvt = null;
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("mInstall").hidden = false; });
+window.addEventListener("appinstalled", () => { installEvt = null; $("mInstall").hidden = true; });
+async function takeShared(){
+  if (!new URLSearchParams(location.search).has("share")) return;
+  history.replaceState(null, "", location.pathname);
+  try {
+    const c = await caches.open("miolo-share"), metaR = await c.match("meta");
+    if (!metaR) return;
+    const meta = await metaR.json(), files = [];
+    for (const f of meta.files || []){ const r = await c.match("file-" + f.i); if (r) files.push(new File([await r.blob()], f.name, {type: f.type})); }
+    await caches.delete("miolo-share");
+    const text = [meta.title, meta.text, meta.url].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join("\n");
+    if (text){ $("input").value = ($("input").value ? $("input").value + "\n" : "") + text; $("input").dispatchEvent(new Event("input")); }
+    if (files.length) await addFiles(files);
+    $("input").focus();
+  } catch(e){}
+}
+
+/* ---------- 🌐 búsqueda en internet ---------- */
+function setWebBtn(on){
+  const b = $("webBtn"), w = st?.web || {};
+  b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+  const quota = w.limit ? `\nEste mes: ${fmtN(w.used)} de ${fmtN(w.limit)} búsquedas gratuitas (para todos; se renuevan el día 1).`
+                        : `\nSin clave del buscador: hay muy pocas búsquedas al día. El administrador puede añadir una clave gratuita de Tavily.`;
+  b.title = (on ? "Buscar en internet: ACTIVADO. Antes de responder, Miolo busca la pregunta en internet y se la pasa al modelo con las fuentes. Pulsa para desactivarlo."
+                : "Buscar en internet antes de responder (para noticias, precios, el tiempo o cualquier dato reciente). Los modelos sólo saben lo que aprendieron al entrenarse.") + quota;
+}
+$("webBtn").onclick = () => { setWebBtn(!$("webBtn").classList.contains("on")); saveSettingsSoon(); };
+function sourcesHtml(w){
+  if (!w) return "";
+  if (w.error) return `<div class="sources err">${I("globe")}<span>No se pudo buscar en internet (${esc(w.error)}). La respuesta sale sólo de la memoria del modelo.</span></div>`;
+  if (!w.sources?.length) return `<div class="sources err">${I("globe")}<span>La búsqueda en internet no encontró resultados.</span></div>`;
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch(e){ return ""; } };
+  return `<div class="sources">${I("globe")}<span class="sl">Fuentes</span>${w.sources.map((x, i) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.title)}\n${esc(x.url)}"><b>${i + 1}</b>${esc(host(x.url))}</a>`).join("")}</div>`;
+}
+// [n] del texto -> enlace a la fuente n (fuera de los bloques de código)
+function linkCites(html, w){
+  if (!w?.sources?.length) return html;
+  return html.split(/(<pre>[\s\S]*?<\/pre>)/).map((part, i) => i % 2 ? part : part.replace(/\[(\d{1,2})\]/g, (m, n) => {
+    const x = w.sources[+n - 1]; return x ? `<a class="cite" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.title)}">${n}</a>` : m;
+  })).join("");
 }
 function renderChatHint(){
   const e = $("chat").querySelector(".empty"); if (!e) return;
@@ -1645,6 +1744,8 @@ async function streamChat(body, onUpdate){
         if (!line.startsWith("data: ") || line==="data: [DONE]") continue;
         let j; try{ j = JSON.parse(line.slice(6)); }catch(_){ continue; }
         if (j.error){ out.error = j.error.message || String(j.error); continue; }
+        if (j.llm_web){ out.web = j.llm_web; continue; }
+        if (j.llm_notice?.type === "web"){ out.web = {searching: true, query: j.llm_notice.query}; continue; }
         if (j.llm_notice){ const n = j.llm_notice; if (n.type === "queue") out.queue = n.seconds; else if (n.type === "retry") out.retry = n; else if (n.type === "fallback"){ out.fallback = n; out.retry = null; } continue; }
         if (j.model) out.model = j.model;
         if (j.provider) out.provider = j.provider;
@@ -1750,6 +1851,10 @@ async function runTurn(sess, um){
   if (folderHasContext(sess.project_id)) body.folder = sess.project_id;  // el servidor añade instrucciones y documentos de la carpeta
   if (set.temperature!=null) body.temperature = set.temperature;
   if (set.max_tokens) body.max_tokens = set.max_tokens;
+  if (set.web && st.web?.available){
+    const prev = [...sess.messages].slice(0, -1).reverse().find(m => m.role === "user" && m.content)?.content || "";
+    body.web = {query: um.content || "", prev: prev.slice(0, 300)};
+  }
   const remote = isRemote();
   const fit = fitContext(body.messages, ctxSize(), set.max_tokens); body.messages = fit.messages;
 
@@ -1757,15 +1862,18 @@ async function runTurn(sess, um){
   busy = true; updateSend();
   const res = await streamChat(body, (o, secs) => {
     const waiting = !o.content && !o.reasoning;
-    const note = waiting && o.retry ? `⚠️ ${esc(orName(o.retry.from))} no responde (${o.retry.code === 429 ? "saturado" : "error " + o.retry.code}); probando con otro modelo gratuito…`
+    const note = waiting && o.web?.searching ? `${I("globe")} Buscando en internet: «${esc(o.web.query)}»…`
+      : waiting && o.web?.sources?.length && !o.retry && !o.queue ? `${I("globe")} ${o.web.sources.length} resultados encontrados; el modelo los está leyendo… ${secs.toFixed(0)} s`
+      : waiting && o.retry ? `⚠️ ${esc(orName(o.retry.from))} no responde (${o.retry.code === 429 ? "saturado" : "error " + o.retry.code}); probando con otro modelo gratuito…`
       : waiting && o.queue ? `⏳ En cola: ${esc(provName())} admite ${st.remote_rpm?.limit || 20} consultas por minuto. Se enviará en ~${o.queue} s…`
       : `Generando… ${secs.toFixed(0)} s`;
-    box.innerHTML = msgHtml({role:"assistant", content:o.content, reasoning:o.reasoning}) + `<div class="stats live">${note}</div>`;
+    box.innerHTML = msgHtml({role:"assistant", content:o.content, reasoning:o.reasoning, stats: o.web?.sources ? {web: o.web} : undefined}).replace(/<div class="stats">[\s\S]*$/, "") + `<div class="stats live">${note}</div>`;
     scroll();
   });
   res.stats.model = remote ? (res.model || remoteInfo()?.id) : modelName(st.model?.file); res.stats.remote = remote;
   if (remote){ res.stats.provider = res.provider; res.stats.selected = remoteInfo()?.id; res.stats.cloud = provName(); res.stats.auto = !!st.provider?.auto && st.provider.auto === remoteInfo()?.id; if (res.fallback) res.stats.fallback_from = res.fallback.from; }
   if (fit.dropped) res.stats.trimmed = fit.dropped;
+  if (res.web && !res.web.searching) res.stats.web = res.web;
   const msg = {role:"assistant", content: res.error ? (res.content.trim() ? res.content + "\n\n" : "") + `⚠️ ${res.error}` : res.content, stats: res.stats};
   if (res.error) msg.error = true;
   if (res.reasoning) msg.reasoning = res.reasoning;
@@ -1773,6 +1881,7 @@ async function runTurn(sess, um){
   box.innerHTML = msgHtml(msg);
   sess.messages.push(msg);
   busy = false; updateSend(); scroll();
+  notifyDone(sess, msg);
   await saveSession(sess);
   if (cur?.id===sess.id) renderCtx();
   loadTree();
@@ -1945,6 +2054,7 @@ function applyRole(){
   $("cfgBtn").innerHTML = I("bot") + "<span>Modelos</span>";
   $("noticeBtn").hidden = me.role!=="admin";
 }
+$("mInstall").onclick = async () => { $("profDd").classList.remove("open"); if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("mInstall").hidden = true; };
 $("profBtn").onclick = e => { e.stopPropagation(); $("profDd").classList.toggle("open"); };
 document.addEventListener("click", () => $("profDd").classList.remove("open"));
 $("mLogout").onclick = () => logout();
@@ -2259,6 +2369,7 @@ async function boot(){
   await Promise.all([refresh(), loadTree(), loadOrNames(), loadTemplates()]);
   const last = lsGet("session."+me.user);
   if (last && tree.sessions.some(s => s.id===last)) await openSession(last); else { cur = null; openSession(null); }
+  takeShared();
   if (!timersOn){ timersOn = true; setInterval(() => { if (me) refresh(); }, 3000); setInterval(() => { if (me) renderCharts(); }, 5000); }
 }
 boot();

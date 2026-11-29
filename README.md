@@ -22,6 +22,8 @@
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
 - Copiar la respuesta entera, «Reintentar» cuando un modelo falla y copia de seguridad diaria de los datos (local y con rclone).
+- 🌐 Búsqueda en internet para cualquier modelo (Tavily, 1.000 búsquedas gratis al mes): la respuesta cita las fuentes.
+- Instalable como aplicación (PWA) en móvil y ordenador, con «Compartir → Miolo» desde otras apps y aviso cuando termina una respuesta.
 
 ## Arquitectura
 
@@ -164,6 +166,8 @@ read -r -p "Account ID: " A && printf '%s' "$A" > ~/.config/llm-web/cloudflare.a
 | NVIDIA NIM | `nvidia.key` | <https://build.nvidia.com/settings/api-keys> | Gratis para prototipos, unas 40 peticiones por minuto en toda la cuenta. |
 | Cloudflare Workers AI | `cloudflare.key` **y** `cloudflare.account` | Token: <https://dash.cloudflare.com/profile/api-tokens> → *Create Token* → plantilla **Workers AI**. ID de cuenta (32 caracteres hexadecimales): panel de Cloudflare → menú de la cuenta → *Copy account ID* | Plan Free sin tarjeta: 10.000 «neuronas» al día para todo (chat, dictado, voz e imágenes), que se renuevan a las 00:00 UTC; al agotarse falla y nunca cobra. Activa también 🎤, 🖼️ y la voz Aura. Los modelos marcados `require_workers_paid` se ocultan. |
 
+**Búsqueda en internet (opcional, recomendada):** crea una cuenta gratuita en <https://app.tavily.com> (1.000 búsquedas al mes, sin tarjeta; al agotarse deja de buscar hasta el día 1, nunca cobra) y guarda la clave como `tavily.key` con el comando de arriba. Sin clave, Miolo usa el acceso sin clave de Tavily, cuyo cupo diario es muy pequeño. Solo se envía al buscador la pregunta de quien activa 🌐.
+
 Tras añadir o cambiar una clave, reinicia el servicio:
 
 ```bash
@@ -204,7 +208,7 @@ Se definen con líneas `Environment=` en `llm-webui.service`:
 | `DATA_DIR` | `<carpeta de app.py>/data` | Datos de la aplicación |
 | `IDLE_MINUTES` | `30` | Minutos sin uso antes de parar el modelo local (también se cambia en la web) |
 | `INITIAL_USERS` | `admin:admin` | Usuarios creados en el primer arranque (`nombre:rol,…`) |
-| `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE`, `CLOUDFLARE_KEY_FILE`, `CLOUDFLARE_ACCOUNT_FILE` | `~/.config/llm-web/<proveedor>.key` (y `cloudflare.account`) | Ubicación de cada clave |
+| `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE`, `CLOUDFLARE_KEY_FILE`, `CLOUDFLARE_ACCOUNT_FILE`, `TAVILY_KEY_FILE` | `~/.config/llm-web/<proveedor>.key` (y `cloudflare.account`) | Ubicación de cada clave |
 | `TELEGRAM_TOKEN_FILE`, `TELEGRAM_CHAT_FILE` | (sin definir) | Activan los avisos por Telegram |
 
 ## Actualizar

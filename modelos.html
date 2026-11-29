@@ -84,6 +84,7 @@ td.model{white-space:normal;min-width:200px;max-width:300px}
     <p><b>Parámetros</b>: tamaño del modelo en miles de millones (B) o billones (T). En los modelos de «mezcla de expertos» (MoE) se indica el total y, después, los que se usan en cada palabra (<i>120B · 12B activos</i>): responden como un modelo grande pero tan rápido como uno pequeño. «Efectivos» (e4B) es un modelo optimizado para equivaler a uno de ese tamaño. Google no publica el tamaño de Gemini («—»). El dato se deduce del nombre del modelo.<br>
     <b>Contexto</b>: cuánto texto cabe en una conversación (pregunta, historial y documentos), en tokens; 1k ≈ 750 palabras. <b>Salida máx.</b>: lo más largo que puede ser una respuesta.<br>
     <b>🧠 Razona</b>: puede pensar paso a paso antes de responder (casilla «Pensar»). <b>👁 Imágenes</b>: entiende imágenes adjuntas.<br>
+    <b>🌐 Internet</b>: «Busca en internet» si el propio modelo consulta la web antes de responder; «Memoria interna» si sólo sabe lo que aprendió al entrenarse (no conoce noticias, precios ni hechos posteriores). Con el botón 🌐 de la caja de escribir, Miolo busca en internet y le pasa los resultados a <b>cualquier</b> modelo.<br>
     <b>Límites</b>: cupo gratuito conocido de ese modelo (por minuto / por día / tokens por minuto), si el proveedor lo informa o lo apuntó el administrador. <b>Uso 30 d</b>: consultas desde esta web en los últimos 30 días.<br>
     En NVIDIA, el contexto, el razonamiento y las imágenes se deducen del nombre porque su lista no los indica.</p>
   </div>
@@ -132,6 +133,10 @@ function limitsTxt(m){
   if (l.otpm) p.push(`${fmtK(l.otpm)} tok/min salida`);
   return p.join(" · ") || "—";
 }
+// ¿Busca en internet por sí mismo? Sólo algunos modelos especiales (Perplexity Sonar, Groq Compound, variantes
+// «online»/«search»); el resto responde con lo que aprendió al entrenarse. Con 🌐 de Miolo cualquiera recibe resultados.
+const SEARCHES = /sonar|compound|[-:]online\b|search|grounding/i;
+const searches = m => SEARCHES.test(m.id);
 const COLS = [
   {k:"st", t:"Estado", v:m => m.available ? 0 : 1},
   {k:"model", t:"Modelo", v:m => (m.name || m.id).toLowerCase()},
@@ -141,6 +146,7 @@ const COLS = [
   {k:"out", t:"Salida máx.", num:true, v:m => m.max_completion ?? -1},
   {k:"reason", t:"🧠 Razona", v:m => m.reasoning ? 0 : 1},
   {k:"vision", t:"👁 Imágenes", v:m => m.vision ? 0 : 1},
+  {k:"web", t:"🌐 Internet", v:m => searches(m) ? 0 : 1},
   {k:"limits", t:"Límites", v:m => limitsTxt(m)},
   {k:"uses", t:"Uso 30 d", num:true, v:m => m.uses_30d?.n || 0},
   {k:"seen", t:"Añadido", num:true, v:m => m.first_seen || 0},
@@ -160,6 +166,7 @@ function rowHtml(m, seedTime){
     <td class="num">${fmtK(m.max_completion)}</td>
     <td>${m.reasoning ? '<span class="yes">Sí</span>' : '<span class="no">No</span>'}</td>
     <td>${m.vision ? '<span class="yes">Sí</span>' : '<span class="no">No</span>'}</td>
+    <td>${searches(m) ? '<span class="yes" title="El propio modelo busca en internet antes de responder">Busca en internet</span>' : '<span class="no" title="Responde con lo que aprendió al entrenarse: no conoce lo ocurrido después. Activa 🌐 en la caja de escribir para que Miolo le pase resultados de internet.">Memoria interna</span>'}</td>
     <td>${esc(limitsTxt(m))}</td>
     <td class="num">${m.uses_30d?.n ? fmtN(m.uses_30d.n) : '<span class="no">0</span>'}</td>
     <td class="num">${m.provider === "local" ? "—" : fmtD(m.first_seen)}</td></tr>`;
@@ -194,7 +201,7 @@ function summary(){
   const ms = data.models, av = ms.filter(m => m.available);
   const box = (n, t) => `<div><b>${n}</b>${t}</div>`;
   $("sum").innerHTML = box(av.length, "modelos disponibles") + box(ms.length - av.length, "ya no disponibles") +
-    box(av.filter(m => m.reasoning).length, "🧠 razonan") + box(av.filter(m => m.vision).length, "👁 entienden imágenes") +
+    box(av.filter(m => m.reasoning).length, "🧠 razonan") + box(av.filter(m => m.vision).length, "👁 entienden imágenes") + box(av.filter(searches).length, "🌐 buscan en internet") +
     box(data.providers.filter(p => p.available).length, "proveedores activos");
 }
 async function load(){

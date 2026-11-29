@@ -244,7 +244,19 @@ details.faq > :last-child{margin-bottom:12px}
 
 <h3>Estadísticas de cada respuesta</h3>
 <figure><img src="img/05-respuesta.png" alt="Respuesta con un bloque de código y estadísticas" loading="lazy"></figure>
-<p>Debajo de cada respuesta: modelo y proveedor que respondió (con «Automático», <i>Automático → modelo elegido</i>), tokens de entrada, de salida y total, velocidad (tok/s), tiempo hasta la primera palabra y tiempo total. Se pueden ocultar en <span class="ui">🤖 Modelos</span> → <i>Mostrar estadísticas</i>.</p>
+<p>Debajo de cada respuesta, en una sola línea: modelo que respondió (con «Automático», <i>Automático → modelo elegido</i>; el proveedor sale al pasar el ratón), tokens de entrada, de salida y total, velocidad (tok/s), <i>1er</i> (segundos hasta la primera palabra) y tiempo total. Un asterisco tras la entrada indica que parte se reutilizó de la caché. Se pueden ocultar en <span class="ui">🤖 Modelos</span> → <i>Mostrar estadísticas</i>.</p>
+
+<h3 id="web">Buscar en internet</h3>
+<figure><img src="img/23-busqueda-web.png" alt="Respuesta con las fuentes de una búsqueda en internet" loading="lazy"></figure>
+<p>Los modelos sólo saben lo que aprendieron al entrenarse: no conocen noticias, precios, el tiempo ni nada posterior (en <a href="modelos" target="_blank">Detalles de los modelos</a>, la columna <b>🌐 Internet</b> lo indica como «Memoria interna»). Para preguntas así, activa el botón del globo 🌐 de la caja de escribir antes de enviar:</p>
+<ul>
+  <li>Miolo busca la pregunta en internet (con el buscador Tavily), le pasa al modelo los 5 mejores resultados y le pide que cite de dónde saca cada dato.</li>
+  <li>Bajo la respuesta aparecen las <b>Fuentes</b> numeradas; los números del texto (<span class="ui">1</span>, <span class="ui">2</span>…) son enlaces a cada una. Comprueba siempre lo importante en la fuente.</li>
+  <li>Funciona con cualquier modelo, también el local. El botón se queda activado para esa sesión hasta que lo vuelvas a pulsar.</li>
+  <li>En preguntas cortas de seguimiento («¿y mañana?») se busca junto con tu pregunta anterior, para que tenga sentido.</li>
+  <li>Hay <b>1.000 búsquedas gratuitas al mes para todos</b>, que se renuevan el día 1; al pasar el ratón por el botón ves cuántas se llevan. Si se agotan, la respuesta lo dice y sale sólo de la memoria del modelo.</li>
+  <li>Lo que preguntas con 🌐 activado se envía al buscador; sin él, no.</li>
+</ul>
 
 <h3 id="voz">Dictar, escuchar y crear imágenes</h3>
 <p>Si el administrador ha configurado Cloudflare, junto al 📎 aparecen dos botones más, y cada respuesta lleva un botón para escucharla:</p>
@@ -377,6 +389,15 @@ details.faq > :last-child{margin-bottom:12px}
 <ul>
   <li><b>Tema</b>: <span class="ui">🖥 Auto</span> (igual que tu sistema), <span class="ui">☀️ Claro</span> u <span class="ui">🌙 Oscuro</span>. Se recuerda en cada navegador, así que puedes tener el móvil en oscuro y el ordenador en claro.</li>
   <li><b>Estadísticas bajo las respuestas</b>: se activan o desactivan en <span class="ui">🤖 Modelos</span>.</li>
+  <li><b>Avisarme cuando termine una respuesta</b> (en <span class="ui">🤖 Modelos</span>): útil con el modelo local o el razonamiento, que tardan. Si estás en otra pestaña o ventana, el título de la pestaña parpadea con <i>✓ Respuesta lista</i> y llega una notificación del sistema; al pulsarla vuelves a esa sesión. La primera vez el navegador pide permiso.</li>
+</ul>
+<h3 id="instalar">Instalar Miolo como aplicación</h3>
+<p>Miolo se puede instalar en el móvil o en el ordenador: tendrá su icono, se abrirá en su propia ventana, sin barra de direcciones, y aparecerá al <b>compartir</b> desde otras aplicaciones.</p>
+<ul>
+  <li><b>Android y ordenador (Chrome, Edge):</b> menú de usuario → <span class="ui">Instalar Miolo como aplicación</span>, o el icono de instalar de la barra de direcciones.</li>
+  <li><b>iPhone y iPad (Safari):</b> botón Compartir → <i>Añadir a pantalla de inicio</i>. Las notificaciones de «respuesta lista» sólo funcionan en iPhone si Miolo está instalado así.</li>
+  <li><b>Compartir con Miolo</b> (Android y ordenador, una vez instalado): desde otra aplicación, <i>Compartir → Miolo</i> con un texto, un enlace o archivos (texto, PDF o imágenes). Miolo se abre con el texto en la caja de escribir y los archivos adjuntos, listos para preguntar, p. ej. «resume esto».</li>
+  <li>Sin conexión, la aplicación muestra un aviso con el botón <span class="ui">Reintentar</span>.</li>
 </ul>
 <figure><img src="img/20-oscuro.png" alt="La aplicación en modo oscuro" loading="lazy"><figcaption>Modo oscuro.</figcaption></figure>
 </section>

@@ -11,6 +11,7 @@ Sólo usa la biblioteca estándar. Funciones:
   * Detiene el modelo tras `idle_minutes` sin uso.
 """
 import base64
+import calendar
 import copy
 import hashlib
 import hmac
@@ -311,6 +312,8 @@ def status(user=None):
           "model": {"file": mp.name, "quant": quant_of(mp.name),
                     "file_size": mp.stat().st_size if mp.exists() else None}}
     st["media"] = {"cloudflare": bool(cloudflare())}  # dictado, voz e imágenes
+    has_key = bool(web_key())
+    st["web"] = {"available": True, "keyless": not has_key, "used": web_used_month(), "limit": WEB_MONTHLY if has_key else None}
     if st["media"]["cloudflare"]:
         st["media"]["neurons"] = {"used": cf_neurons_today(), "limit": CF_DAILY_NEURONS}
     prov, rid = providers.of(cfg.get("active", "local"))
@@ -770,6 +773,83 @@ def cf_neurons_today():
     return round(total)
 
 
+# ------------------------------------------------------------------ búsqueda en internet (Tavily)
+# Plan gratuito: 1.000 búsquedas al mes con una clave (sin tarjeta, nunca cobra). Sin clave se usa el acceso
+# «keyless» de Tavily, que tiene un cupo diario muy pequeño. La clave nunca sale del servidor.
+WEB_KEY_FILE = Path(os.environ.get("TAVILY_KEY_FILE", providers.KEY_DIR / "tavily.key"))
+WEB_MONTHLY = 1000
+WEB_NAME = "Búsqueda web (Tavily)"
+
+
+class WebSearchError(Exception):
+    pass
+
+
+def web_key():
+    try:
+        return WEB_KEY_FILE.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def web_search(query, n=5):
+    """Devuelve [{title, url, content, date}] con los mejores resultados para la consulta."""
+    key = web_key()
+    headers = {"Content-Type": "application/json", "User-Agent": "Miolo (+https://github.com/mgestal/miolo)"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    else:
+        headers["X-Tavily-Access-Mode"] = "keyless"
+    body = {"query": query, "max_results": n, "search_depth": "basic"}
+    req = urllib.request.Request("https://api.tavily.com/search", data=json.dumps(body).encode(), headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 429 and not key:
+            msg = "se agotó el cupo diario de búsquedas sin clave (el administrador puede añadir una clave gratuita de Tavily)"
+        else:
+            msg = {401: "la clave de Tavily no es válida",
+                   429: "demasiadas búsquedas seguidas; prueba en un minuto",
+                   432: f"se agotaron las {WEB_MONTHLY:,} búsquedas gratuitas del mes (se renuevan el día 1)".replace(",", "."),
+                   433: "se agotó el cupo del buscador",
+                   434: "el buscador está saturado; prueba en un rato"}.get(e.code, f"error {e.code} del buscador")
+        raise WebSearchError(msg)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        raise WebSearchError("el buscador no responde")
+    out = []
+    for x in d.get("results") or []:
+        url = str(x.get("url") or "")
+        if not url.startswith(("http://", "https://")):
+            continue
+        out.append({"title": re.sub(r"\s+", " ", str(x.get("title") or url))[:200], "url": url[:500],
+                    "content": re.sub(r"\s+", " ", str(x.get("content") or ""))[:900],
+                    "date": str(x.get("published_date") or "")[:10] or None})
+    return out[:n]
+
+
+def web_used_month():
+    """Búsquedas hechas desde esta web en el mes en curso (Tavily renueva el cupo el día 1)."""
+    t = time.gmtime()
+    start = calendar.timegm((t.tm_year, t.tm_mon, 1, 0, 0, 0))
+    n = 0
+    try:
+        with usage_lock:
+            lines = USAGE_LOG.read_text().splitlines()
+    except OSError:
+        return 0
+    for ln in reversed(lines):
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if r.get("t", 0) / 1000 < start:
+            break
+        if r.get("cloud") == "web" and r.get("ok"):
+            n += 1
+    return n
+
+
 def decode_data_url(data, max_bytes):
     """'data:<tipo>;base64,<...>' -> (tipo, bytes). Lanza ValueError si no es válido o es grande."""
     m = re.match(r"^data:([\w/+.-]+);base64,(.*)$", data or "", re.S)
@@ -1204,6 +1284,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_icon("favicon.ico")
         if self.command == "GET" and p == ["modelos"]:
             return self.serve_page("modelos.html")
+        if self.command == "GET" and p == ["sw.js"]:  # service worker (público: el navegador lo pide sin sesión)
+            body = (BASE / "sw.js").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        if p == ["share"]:  # «Compartir con Miolo» sin service worker activo: abrir la aplicación sin más
+            prefix = (self.headers.get("X-Forwarded-Prefix") or "").rstrip("/")
+            self.send_response(303)
+            self.send_header("Location", prefix + "/")
+            self.end_headers()
+            return
         if not p or p[0] != "api":
             return self.send_error(404)
         r = self.account_routes(p)
@@ -1810,6 +1904,41 @@ class Handler(BaseHTTPRequestHandler):
         payload["messages"] = msgs
         return has_images
 
+    def add_web_results(self, web, payload, ctx):
+        """🌐: busca en internet la pregunta y añade los resultados a las instrucciones del modelo.
+        Avisa al navegador (llm_notice «web») y le manda las fuentes (llm_web) para mostrarlas bajo la respuesta."""
+        q = re.sub(r"\s+", " ", str(web.get("query") or "")).strip()
+        prev = re.sub(r"\s+", " ", str(web.get("prev") or "")).strip()
+        if len(q.split()) < 6 and prev:  # «¿y mañana?»: sin la pregunta anterior no se sabe qué buscar
+            q = prev[:200] + " — " + q
+        q = q[:380]
+        if not q:
+            return
+        self.sse_send({"llm_notice": {"type": "web", "query": q}})
+        rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote", "cloud": "web", "kind": "web",
+               "selected": WEB_NAME, "model": WEB_NAME, "provider": "Tavily", "prompt": None, "completion": None, "ok": False}
+        try:
+            res, err = web_search(q), None
+            rec["ok"] = True
+        except WebSearchError as e:
+            res, err = [], str(e)
+            rec["error"] = err
+        log_usage(rec)
+        self.sse_send({"llm_web": {"query": q, "sources": [{"title": x["title"], "url": x["url"]} for x in res], "error": err}})
+        if not res:
+            return
+        today = time.strftime("%d/%m/%Y")
+        block = (f"Resultados de una búsqueda en internet hecha hoy ({today}) para «{q}». Úsalos para responder cuando sean "
+                 "relevantes y da prioridad a la información más reciente; si no bastan para responder, dilo. Cita la fuente de "
+                 "cada dato con su número entre corchetes, p. ej. [2] (no escribas las direcciones web: se muestran aparte).\n\n" +
+                 "\n\n".join(f"[{i}] {x['title']}" + (f" ({x['date']})" if x.get("date") else "") + f"\n{x['content']}"
+                             for i, x in enumerate(res, 1)) + "\n\n--- Fin de los resultados de la búsqueda ---")
+        msgs = payload["messages"]
+        if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str):
+            msgs[0]["content"] += "\n\n" + block
+        else:
+            msgs.insert(0, {"role": "system", "content": block})
+
     def proxy_chat(self):
         global last_activity
         self.sse_started = False
@@ -1818,10 +1947,16 @@ class Handler(BaseHTTPRequestHandler):
         active = user_active(ctx.get("user"))  # el modelo elegido por ese usuario (o el por defecto), nunca el que mande el navegador
         prov, rid = providers.of(active)
         remote = prov is not None
+        web = payload.pop("web", None)
         try:
             has_images = self.prepare_messages(payload, ctx)
         except ValueError as e:
             return self.err(400, str(e))
+        if isinstance(web, dict) and (remote or not has_images):
+            try:
+                self.add_web_results(web, payload, ctx)
+            except (BrokenPipeError, ConnectionResetError):
+                return
         rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote" if remote else "local",
                "cloud": prov.id if remote else None,
                "selected": rid if remote else load_config()["model"],
