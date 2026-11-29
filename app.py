@@ -25,6 +25,7 @@ import threading
 import time
 import urllib.error
 import urllib.parse
+import socket
 import urllib.request
 import uuid
 from collections import deque
@@ -979,6 +980,25 @@ def search_sessions(owner, q, limit=60):
 DEFAULT_SETTINGS = {"system": "", "think": False, "temperature": None, "max_tokens": None}
 
 
+def set_sock_timeout(resp, t):
+    """Cambia la espera máxima de lectura de una respuesta ya abierta (si se puede)."""
+    try:
+        resp.fp.raw._sock.settimeout(t)
+    except Exception:
+        pass
+
+
+def read_first(resp, t):
+    """Primer trozo de la respuesta, esperando como mucho t segundos; None si no llega a tiempo."""
+    set_sock_timeout(resp, max(1.0, t))
+    try:
+        chunk = resp.read1(4096)
+    except OSError:  # incluye la espera agotada
+        return None
+    set_sock_timeout(resp, 900)
+    return chunk
+
+
 # ------------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "LLMWeb/4.0"
@@ -1864,14 +1884,16 @@ class Handler(BaseHTTPRequestHandler):
             payload["messages"] = self.strip_images(payload.get("messages") or [])
         return prov.build_body(model, payload, think), model, None
 
-    def open_upstream(self, req, prov=None, body=None):
-        """Abre la conexión con llama-server o el proveedor. Devuelve (respuesta, None) o (None, (código, mensaje))."""
+    def open_upstream(self, req, prov=None, body=None, timeout=900):
+        """Abre la conexión con llama-server o el proveedor. Devuelve (respuesta, None) o (None, (código, mensaje)).
+        «timeout»: espera máxima hasta que el proveedor empieza a contestar (Miolo automático la acorta)."""
         for attempt in (1, 2, 3):
             if prov:
                 self.wait_slot(prov, body.get("model"))  # cola: respeta el límite por minuto; cuenta cada intento
                 req = prov.request(body)
             try:
-                resp = urllib.request.urlopen(req, timeout=900)
+                resp = urllib.request.urlopen(req, timeout=timeout)
+                set_sock_timeout(resp, 900)
                 if prov:
                     prov.on_response(body.get("model"), resp.headers)
                 return resp, None
@@ -1887,6 +1909,8 @@ class Handler(BaseHTTPRequestHandler):
                     return None, (e.code, providers.Provider.error_message(prov, raw, e.code) if ctx_err else prov.error_message(raw, e.code))
                 return None, (e.code, raw)
             except Exception as e:
+                if isinstance(e, (TimeoutError, socket.timeout)) or "timed out" in str(e):
+                    return None, (504, f"{prov.name if prov else 'El modelo'} tarda demasiado en empezar a responder (más de {timeout} s).")
                 return None, (503, (f"No se pudo contactar con {prov.name}: " if prov else "El modelo no responde: ") + str(e))
 
     @staticmethod
@@ -2108,7 +2132,7 @@ class Handler(BaseHTTPRequestHandler):
                                      headers={"Content-Type": "application/json"})
         return self.open_upstream(req, False)
 
-    def relay(self, upstream, prov, body, rec):
+    def relay(self, upstream, prov, body, rec, first=b""):
         """Pasa al navegador la respuesta (SSE) del modelo, leyendo de paso los datos para el registro de uso."""
         global last_activity
         remote = prov is not None
@@ -2120,9 +2144,10 @@ class Handler(BaseHTTPRequestHandler):
             self.sse_started = True
         sniff = b""
         filt = prov.stream_filter(body.get("model")) if remote else None  # p. ej. Gemini: <thought> -> reasoning_content
+        pending = [first] if first else []
         try:
             while True:
-                chunk = upstream.read1(4096)
+                chunk = pending.pop() if pending else upstream.read1(4096)
                 if not chunk:
                     if filt:
                         tail = filt.flush()
@@ -2209,7 +2234,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.chat_error(503, "Ahora mismo no hay ningún modelo gratuito disponible para esta pregunta "
                                         "(cupos agotados, proveedores saturados o la conversación es demasiado larga). "
                                         "Prueba en un rato o compacta la sesión.")
-        tried, first_error, upstream, chosen, body = [], None, None, None, None
+        tried, first_error, upstream, chosen, body, first = [], None, None, None, None, b""
+        wait_first = {"fast": 12, "think": 45}.get(prof, 25)  # espera máxima hasta el primer dato (s)
         rec = {}
         for c in cands[:4]:
             local = bool(c.get("local"))
@@ -2219,6 +2245,7 @@ class Handler(BaseHTTPRequestHandler):
             if ctx.get("as"):
                 rec["by"] = ctx.get("real")
             try:
+                self.sse_send({"llm_notice": {"type": "auto_try", "name": c["name"], "provider": c["provider"], "wait": wait_first}})
                 if local:
                     if has_images or llm_health() != "ok":
                         error = (503, "El modelo local está detenido: arráncalo con «Arrancar modelo».")
@@ -2229,8 +2256,16 @@ class Handler(BaseHTTPRequestHandler):
                     body, _m, error = self.build_remote(c["prov"], c["id"], payload)
                     if not error:
                         rec["_t0"] = time.time()
-                        upstream, error = self.open_upstream(None, c["prov"], body)
+                        upstream, error = self.open_upstream(None, c["prov"], body, timeout=wait_first)
                         c["prov"].after_chat()
+                        if upstream:  # que empiece a responder a tiempo; si no, se prueba el siguiente
+                            first = read_first(upstream, wait_first - (time.time() - rec["_t0"]))
+                            if first is None:
+                                upstream.close()
+                                upstream = None
+                                error = (504, f"{c['provider']} tarda demasiado en empezar a responder (más de {wait_first} s).")
+                        if error and error[0] == 504:
+                            rec.update(ttft=wait_first * 1000, slow=True)  # cuenta como medida de velocidad
             except (BrokenPipeError, ConnectionResetError):
                 rec.update(error="cliente", model=rec["selected"])
                 self.log_chat(rec)
@@ -2261,7 +2296,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             upstream.close()
             return
-        self.relay(upstream, None if chosen.get("local") else chosen["prov"], body, rec)
+        self.relay(upstream, None if chosen.get("local") else chosen["prov"], body, rec, first or b"")
 
     def consensus_step(self, a, payload, ctx):
         """Miolo Consensus: pregunta a la vez a tres modelos distintos, manda sus respuestas al navegador

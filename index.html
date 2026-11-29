@@ -1825,6 +1825,7 @@ async function streamChat(body, onUpdate){
   const out = {content:"", reasoning:"", usage:null, timings:null, finish:null, rchunks:0, tFirst:null, stopped:false, error:null};
   const t0 = performance.now();
   controller = new AbortController();
+  const waitTick = setInterval(() => { if (!out.content && !out.reasoning) onUpdate?.(out, (performance.now()-t0)/1000); }, 1000);  // el contador avanza aunque no lleguen datos
   try{
     const r = await fetch("api/chat",{method:"POST",headers:{"Content-Type":"application/json","X-LLM":"1"},signal:controller.signal,body:JSON.stringify(body)});
     if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || r.statusText);
@@ -1841,6 +1842,7 @@ async function streamChat(body, onUpdate){
         if (j.llm_auto){ out.auto = j.llm_auto; out.retry = null; continue; }
         if (j.llm_consensus){ out.consensus = j.llm_consensus.answers; continue; }
         if (j.llm_notice?.type === "consensus"){ out.consensusWait = j.llm_notice; continue; }
+        if (j.llm_notice?.type === "auto_try"){ out.trying = {...j.llm_notice, t: performance.now()}; continue; }
         if (j.llm_notice?.type === "auto_retry"){ out.retry = {from: j.llm_notice.from, code: j.llm_notice.code, auto: true}; continue; }
         if (j.llm_notice?.type === "web"){ out.web = {searching: true, query: j.llm_notice.query}; continue; }
         if (j.llm_notice){ const n = j.llm_notice; if (n.type === "queue") out.queue = n.seconds; else if (n.type === "retry") out.retry = n; else if (n.type === "fallback"){ out.fallback = n; out.retry = null; } continue; }
@@ -1860,6 +1862,7 @@ async function streamChat(body, onUpdate){
   }catch(err){
     if (err.name==="AbortError") out.stopped = true; else out.error = err.message;
   }
+  clearInterval(waitTick);
   controller = null;
   const tm = out.timings;
   const prompt = out.usage?.prompt_tokens ?? (tm ? (tm.prompt_n||0)+(tm.cache_n||0) : null);
@@ -1963,6 +1966,9 @@ async function runTurn(sess, um){
       : waiting && o.web?.sources?.length && !o.retry && !o.queue ? `${I("globe")} ${o.web.sources.length} resultados encontrados; el modelo los está leyendo… ${secs.toFixed(0)} s`
       : waiting && o.consensus ? `${I("spark")} Han respondido ${o.consensus.filter(x => x.text).length} modelos; redactando la respuesta común… ${secs.toFixed(0)} s`
       : waiting && o.consensusWait ? `${I("spark")} Preguntando a la vez a ${o.consensusWait.models.map(m => esc(m.name)).join(", ")}… (${o.consensusWait.done}/${o.consensusWait.models.length} han respondido) ${secs.toFixed(0)} s`
+      : waiting && o.trying && !o.auto ? (o.retry?.auto ? `⚠️ ${esc(o.retry.from)} ${o.retry.code === 504 ? "tarda demasiado" : o.retry.code === 429 ? "está saturado o sin cupo" : "no responde (error " + o.retry.code + ")"}. ` : "") +
+          `${I("spark")} Esperando a <b>${esc(o.trying.name)}</b> (${esc(o.trying.provider)})… ${Math.round((performance.now() - o.trying.t) / 1000)} s` +
+          `<span class="muted"> · si no empieza en ${o.trying.wait} s, Miolo prueba con otro</span>`
       : waiting && o.retry?.auto ? `⚠️ ${esc(o.retry.from)} no responde (${o.retry.code === 429 ? "saturado o sin cupo" : "error " + o.retry.code}); Miolo prueba con el siguiente modelo…`
       : waiting && o.auto ? `${I("spark")} ${esc(o.auto.profile_name)} → <b>${esc(o.auto.name)}</b> (${esc(o.auto.provider)}) · ${secs.toFixed(0)} s`
       : waiting && o.retry ? `⚠️ ${esc(orName(o.retry.from))} no responde (${o.retry.code === 429 ? "saturado" : "error " + o.retry.code}); probando con otro modelo gratuito…`

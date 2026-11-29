@@ -266,7 +266,7 @@ class Learned:
             since = (time.time() - 7 * 86400) * 1000
             acc = {}
             for r in lines_fn():
-                if r.get("t", 0) < since or not r.get("ok") or not r.get("ttft") or r.get("kind"):
+                if r.get("t", 0) < since or not (r.get("ok") or r.get("slow")) or not r.get("ttft") or r.get("kind"):
                     continue
                 k = ("local" if r.get("source") == "local" else r.get("cloud") or "or", r.get("selected"))
                 a = acc.setdefault(k, {"ttft": [], "tps": []})
@@ -303,7 +303,7 @@ def load_cooldown(path):
 
 
 def penalize(prov_id, mid, code):
-    secs = 1800 if code == 429 else 86400 if code in (404, 410) else 3600 if code == 403 else 180
+    secs = 1800 if code == 429 else 86400 if code in (404, 410) else 3600 if code == 403 else 900 if code == 504 else 180
     with cooldown_lock:
         now = time.time()
         cooldown[(prov_id, mid)] = now + secs
@@ -415,7 +415,7 @@ def candidates(a):
             wait = rpm.get("free_in") or 0
             sp = speed_prior(prov.id, mid)
             ln = stats.get((prov.id, mid))
-            if ln and ln["n"] >= 2:  # corregir con lo medido: segundos para una respuesta de ~400 tokens
+            if ln and ln["n"] >= 1:  # corregir con lo medido (una respuesta muy lenta ya cuenta): segundos para una respuesta de ~400 tokens
                 secs = ln["ttft"] + (400 / ln["tps"] if ln.get("tps") else 0)
                 meas = max(1.0, min(10.0, 11 - 2.2 * math.log1p(secs)))
                 w = min(ln["n"], 8)
