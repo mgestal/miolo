@@ -44,31 +44,6 @@ aside .top button{flex:1}
 .frow .caret{width:14px;color:var(--muted);font-size:11px}
 .frow .count{font-weight:400;color:var(--muted);font-size:12px}
 .srow{padding-left:24px;font-size:14px}
-.srow.unread .t{font-weight:650}
-.srow.unread .t::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:1px}
-dialog#autoDlg{width:min(860px,96vw)}
-#autoDlg form{padding:18px 20px}
-.atg{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:0 0 12px;font-size:13.5px}
-.atg .grow{flex:1;min-width:200px}
-.acard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
-.acard.off{opacity:.62}
-.acard .ah{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.acard .ah b{font-size:15px}
-.acard .kind{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--muted)}
-.acard .ameta{font-size:12.5px;color:var(--muted);margin:4px 0 6px;line-height:1.5}
-.acard .ameta .bad{color:var(--danger,#c0392b)}
-.acard .abtns{display:flex;gap:6px;flex-wrap:wrap}
-.acard .abtns button{font-size:12.5px;padding:3px 9px}
-.aform .row{margin-bottom:10px}
-.aform .days{display:flex;gap:4px;flex-wrap:wrap}
-.aform .days label{border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-weight:400;font-size:13px;display:flex;gap:4px;align-items:center;cursor:pointer}
-.aform .days label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
-.aform .days input{margin:0;width:auto}
-.aform .sched{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.aform .sched select,.aform .sched input{width:auto!important}
-.aform .sched>span{display:inline-flex;align-items:center;gap:6px}
-#aEst{font-size:12.5px;color:var(--muted)}
-.aempty{color:var(--muted);text-align:center;padding:18px 8px;font-size:14px;line-height:1.6}
 .loose .srow{padding-left:8px}
 .lsep{display:flex;align-items:center;gap:8px;margin:10px 4px 4px;padding:2px 0;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;border-radius:6px}
 .lsep::before,.lsep::after{content:"";flex:1;border-top:1px solid var(--line)}
@@ -425,7 +400,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 </style>
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
 <div id="login">
   <form id="loginForm" class="lbox" autocomplete="on">
     <div class="lhead">
@@ -475,7 +450,6 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       <span class="menu">
         <button id="mPw"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Cambiar contraseña</button>
         <button id="mManual"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Manual</button>
-        <button id="mAuto"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Automatizaciones…</button>
         <button id="mUsage"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Uso…</button>
         <button id="mUsers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>Usuarios…</button>
         <button id="mAs"><svg class="ic" aria-hidden="true"><use href="#i-login"/></svg>Conectarse como…</button>
@@ -597,39 +571,6 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <div class="row"><label for="pNew2">Repite la nueva contraseña</label><input id="pNew2" type="password" autocomplete="new-password"></div>
     <div class="ferr" id="pErr"></div>
     <div class="btns"><button value="cancel" formnovalidate>Cancelar</button><button id="pSave" type="button" class="primary">Cambiar</button></div>
-  </form>
-</dialog>
-
-<dialog id="autoDlg">
-  <form method="dialog" onsubmit="return false">
-    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px"><h2 style="margin:0;display:flex;align-items:center;gap:8px"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Automatizaciones</h2><a href="manual/#automatizaciones" target="_blank" rel="noopener" style="font-size:13px;color:var(--accent)">¿Cómo funcionan?</a></div>
-    <div class="atg" id="aTg"></div>
-    <div id="aList"></div>
-    <div id="aFormBox" class="aform" hidden>
-      <h3 class="cfgsub" id="aFormTitle">Nueva automatización</h3>
-      <div class="row"><label for="aName">Nombre</label><input id="aName" maxlength="80" placeholder="Ej.: Noticias de ciencia, Convocatorias de becas, Artículos sobre LLM en educación"></div>
-      <div class="row"><label>Qué hace</label><div class="seg" id="aKind">
-        <label><input type="radio" name="aKind" value="prompt" checked> Pregunta periódica</label>
-        <label><input type="radio" name="aKind" value="web"> Vigilar una página web</label>
-        <label><input type="radio" name="aKind" value="papers"> Artículos científicos</label></div></div>
-      <div class="row ak ak-prompt"><label for="aPrompt">Pregunta que se hará cada vez</label><textarea id="aPrompt" rows="3" placeholder="Ej.: Haz un resumen de las 5 noticias de ciencia y tecnología más importantes de hoy, con una frase cada una."></textarea>
-        <label class="check" style="font-weight:400;margin-top:4px"><input type="checkbox" id="aWeb"> <span>Buscar en internet antes de responder (gasta 1 búsqueda del cupo mensual por ejecución)</span></label></div>
-      <div class="row ak ak-web" hidden><label for="aUrl">Dirección de la página</label><input id="aUrl" type="url" placeholder="https://… (también sirven páginas de la red de casa o de Tailscale)">
-        <label for="aCrit" style="margin-top:6px">¿Qué cambios te interesan? <span class="muted" style="font-weight:400">(opcional)</span></label><textarea id="aCrit" rows="2" placeholder="Ej.: avísame sólo si publican una convocatoria nueva o cambia el plazo. Vacío = cualquier cambio de contenido importante."></textarea>
-        <span class="help">Sólo se avisa si la página cambia y el modelo juzga que el cambio es relevante. La primera vez se guarda la página y se resume lo que contiene.</span></div>
-      <div class="row ak ak-papers" hidden><label for="aQuery">Búsqueda</label><div style="display:flex;gap:6px"><input id="aQuery" style="flex:1" placeholder="Ej.: large language models education"><select id="aSource" style="width:auto"><option value="arxiv">arXiv</option><option value="pubmed">PubMed</option></select></div>
-        <span class="help">Mejor en inglés. Sólo se avisa cuando aparecen artículos nuevos; la primera vez, los 5 más recientes. arXiv: física, informática, matemáticas…; PubMed: biomedicina.</span></div>
-      <div class="row"><label>Cuándo</label><div class="sched"><select id="aSched"><option value="daily">Cada día</option><option value="weekly">Algunos días</option><option value="interval">Cada cierto número de horas</option></select>
-        <span id="aAt">a las <input type="time" id="aTime" value="08:00"></span><span id="aEvery" hidden>cada <input type="number" id="aHours" min="1" max="720" value="6" style="width:70px"> horas</span></div>
-        <div class="days" id="aDays" hidden style="margin-top:6px"></div>
-        <span class="help" id="aSchedHelp"></span></div>
-      <div class="row"><label for="aProfile">Modelo</label><select id="aProfile"></select></div>
-      <div class="row"><label class="check" style="font-weight:400"><input type="checkbox" id="aNotify" checked> <span id="aNotifyLbl">Enviarme el resultado por Telegram</span></label></div>
-      <div id="aEst"></div>
-      <div class="ferr" id="aErr"></div>
-      <div class="btns"><button type="button" id="aCancel">Cancelar</button><button type="button" id="aSave" class="primary">Guardar</button></div>
-    </div>
-    <div class="btns" id="aMainBtns"><button type="button" id="aNew" class="primary"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Nueva automatización</button><button value="close" formnovalidate onclick="this.closest('dialog').close()">Cerrar</button></div>
   </form>
 </dialog>
 
@@ -1179,128 +1120,6 @@ $("cfgDlg").addEventListener("close", async () => {
   refresh();
 });
 
-
-/* ---------- automatizaciones: tareas programadas con aviso por Telegram ---------- */
-let autoData = null, autoEdit = null, autoPoll = null;
-const AKIND = {prompt: "Pregunta", web: "Página web", papers: "Artículos"};
-$("mAuto").onclick = () => { $("profDd").classList.remove("open"); openAuto(); };
-async function openAuto(){
-  autoEdit = null; showAutoForm(false);
-  if (!$("autoDlg").open) $("autoDlg").showModal();
-  await loadAuto();
-}
-async function loadAuto(){
-  const r = await api("automations").catch(e => ({error: e.message}));
-  if (r.error){ $("aList").innerHTML = `<div class="aempty">⚠️ ${esc(r.error)}</div>`; return; }
-  autoData = r; renderAuto();
-  clearTimeout(autoPoll);
-  if ($("autoDlg").open && r.tasks.some(t => t.running)) autoPoll = setTimeout(loadAuto, 3000);
-}
-const fmtWhen = ms => { if (!ms) return "–"; const d = new Date(ms), t = new Date(); const same = d.toDateString() === t.toDateString();
-  const tom = new Date(t.getTime() + 86400000).toDateString() === d.toDateString();
-  return (same ? "hoy" : tom ? "mañana" : d.toLocaleDateString("es-ES", {weekday: "short", day: "numeric", month: "short"})) + " a las " + d.toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"}); };
-function renderAuto(){
-  const r = autoData, tg = r.telegram;
-  $("aTg").innerHTML = !tg.available ? `${I("send")}<span class="grow">Telegram no está configurado en el servidor: los resultados sólo se guardan en Miolo.</span>`
-    : tg.linked ? `${I("send")}<span class="grow">Telegram <b>vinculado</b>: los resultados te llegarán a tu chat con el bot de Miolo.</span><button type="button" id="aTgOff" class="ghost">Desvincular</button>`
-    : `${I("send")}<span class="grow">Vincula tu Telegram para recibir los resultados en el móvil. Se abrirá el bot de Miolo: pulsa <b>Iniciar</b> y vuelve aquí.</span><button type="button" id="aTgOn" class="primary">Vincular Telegram</button>`;
-  if ($("aTgOn")) $("aTgOn").onclick = linkTelegram;
-  if ($("aTgOff")) $("aTgOff").onclick = async () => { if (!await uiConfirm("¿Dejar de recibir los avisos por Telegram?", "Desvincular")) return; await api("telegram/link", "DELETE"); loadAuto(); };
-  $("aList").hidden = !!autoEdit; $("aMainBtns").hidden = !!autoEdit;
-  if (autoEdit) return;
-  $("aList").innerHTML = !r.tasks.length ? `<div class="aempty">Aún no tienes automatizaciones.<br>Por ejemplo: un resumen diario de noticias, avisos cuando cambie una página web o los artículos nuevos de tu tema en arXiv o PubMed.<br>Los resultados se guardan como sesiones en una carpeta ⏰ y, si quieres, te llegan por Telegram.</div>`
-    : r.tasks.map(t => {
-      const ls = t.last_status, run = t.running;
-      const last = !ls ? "todavía no se ha ejecutado" : ls.ok ? `${fmtWhen(ls.t)}: ${ls.session ? "✓ resultado guardado" + (ls.model ? ` (${esc(ls.model)})` : "") + (ls.telegram === false ? " · ⚠️ no se pudo enviar a Telegram" : ls.telegram ? " · enviado a Telegram" : "") : "sin novedades"}`
-        : `<span class="bad">${fmtWhen(ls.t)}: ⚠️ ${esc(ls.error || "error")}</span>`;
-      const what = t.kind === "web" ? esc(t.url) : t.kind === "papers" ? `${t.source === "pubmed" ? "PubMed" : "arXiv"}: «${esc(t.query)}»` : `«${esc(t.prompt.length > 110 ? t.prompt.slice(0, 110) + "…" : t.prompt)}»`;
-      return `<div class="acard${t.enabled ? "" : " off"}" data-id="${t.id}"><div class="ah"><b>${esc(t.name)}</b><span class="kind">${AKIND[t.kind]}</span>${t.enabled ? "" : `<span class="kind">${t.fails >= 3 ? "pausada por errores" : "pausada"}</span>`}${run ? `<span class="muted small">${I("spin", "spin")} ejecutándose…</span>` : ""}</div>
-        <div class="ameta">${what}<br>${esc(t.schedule_text)}${t.enabled && t.next_run ? ` · próxima: ${fmtWhen(t.next_run * 1000)}` : ""}${t.notify === "telegram" && tg.linked ? " · 📨 Telegram" : ""}<br>Última: ${last}</div>
-        <div class="abtns"><button type="button" data-a="run" ${run ? "disabled" : ""}>${I("play")}Ejecutar ahora</button>${t.folder_id ? `<button type="button" data-a="open">${I("folder")}Ver resultados</button>` : ""}<button type="button" data-a="toggle">${t.enabled ? I("pause") + "Pausar" : I("play") + "Reanudar"}</button><button type="button" data-a="edit">${I("pencil")}Editar</button><button type="button" data-a="del" class="ghost">${I("trash")}Borrar</button></div></div>`;
-    }).join("") + `<div class="help">Se revisan cada ${r.tick_minutes} minutos (siempre que alguien tenga una sesión iniciada en Miolo), así que pueden ejecutarse hasta ${r.tick_minutes} minutos después de la hora. Se guardan las últimas ${r.keep_runs} ejecuciones de cada tarea.</div>`;
-}
-$("aList").addEventListener("click", async e => {
-  const b = e.target.closest("button[data-a]"); if (!b) return;
-  const id = b.closest(".acard").dataset.id, t = autoData.tasks.find(x => x.id === id), a = b.dataset.a;
-  if (a === "run"){ const r = await api(`automations/${id}/run`, "POST"); if (r.error) return uiAlert(r.error); loadAuto(); }
-  if (a === "toggle"){ const r = await api(`automations/${id}`, "PUT", {enabled: !t.enabled}); if (r.error) return uiAlert(r.error); loadAuto(); }
-  if (a === "del"){ if (!await uiConfirm(`¿Borrar la automatización «${t.name}»?\n\nLos resultados ya guardados se conservan en su carpeta.`, "Borrar", true)) return; await api(`automations/${id}`, "DELETE"); loadAuto(); }
-  if (a === "edit"){ autoEdit = t; showAutoForm(true, t); }
-  if (a === "open"){
-    $("autoDlg").close(); closed.delete(t.folder_id); lsSet("closed", JSON.stringify([...closed])); await loadTree();
-    const sid = t.last_status?.session || tree.sessions.filter(s => s.project_id === t.folder_id).sort((x, y) => y.created - x.created)[0]?.id;
-    if (sid) openSession(sid);
-  }
-});
-async function linkTelegram(){
-  const w = window.open("about:blank", "_blank");
-  const r = await api("telegram/link", "POST").catch(e => ({error: e.message}));
-  if (r.error){ w?.close(); return uiAlert(r.error); }
-  if (w) w.location = r.url; else location.href = r.url;
-  $("aTg").innerHTML = `${I("spin", "spin")}<span class="grow">Esperando a que pulses <b>Iniciar</b> en el chat con el bot… (si no se abrió, <a href="${esc(r.url)}" target="_blank" rel="noopener">abre este enlace</a>)</span>`;
-  const t0 = Date.now();
-  const tick = async () => {
-    if (!$("autoDlg").open || Date.now() - t0 > 600000) return;
-    const d = await api("automations").catch(() => null);
-    if (d?.telegram?.linked){ autoData = d; renderAuto(); return; }
-    setTimeout(tick, 3000);
-  };
-  setTimeout(tick, 3000);
-}
-function fillAutoProfiles(sel){
-  const ps = autoData?.profiles || [];
-  $("aProfile").innerHTML = `<option value="">Mi modelo actual (el que tenga elegido al ejecutarse)</option>` +
-    ps.map(p => `<option value="${esc(p.key)}">${esc(p.name)} — ${esc(p.short)}${p.id === "consensus" ? " (en tareas, una sola respuesta)" : ""}</option>`).join("");
-  $("aProfile").value = sel ?? "auto:fast";
-}
-function showAutoForm(on, t){
-  $("aFormBox").hidden = !on; $("aErr").textContent = "";
-  if (autoData) renderAuto();
-  if (!on) return;
-  $("aFormTitle").textContent = t ? "Editar automatización" : "Nueva automatización";
-  $("aName").value = t?.name || ""; $("aPrompt").value = t?.prompt || ""; $("aWeb").checked = !!t?.web;
-  $("aUrl").value = t?.url || ""; $("aCrit").value = t?.criterion || ""; $("aQuery").value = t?.query || ""; $("aSource").value = t?.source || "arxiv";
-  document.querySelector(`input[name=aKind][value=${t?.kind || "prompt"}]`).checked = true;
-  const sc = t?.schedule || {type: "daily", time: "08:00"};
-  $("aSched").value = sc.type; $("aTime").value = sc.time || "08:00"; $("aHours").value = sc.hours || 6;
-  $("aDays").innerHTML = ["L", "M", "X", "J", "V", "S", "D"].map((d, i) => `<label title="${["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][i]}"><input type="checkbox" value="${i}" ${(sc.days || [0, 1, 2, 3, 4]).includes(i) ? "checked" : ""}>${d}</label>`).join("");
-  fillAutoProfiles(t ? t.profile : undefined);
-  const tg = autoData?.telegram;
-  $("aNotify").checked = t ? t.notify === "telegram" : true; $("aNotify").disabled = !tg?.available;
-  $("aNotifyLbl").textContent = !tg?.available ? "Telegram no está configurado: sólo se guardará en Miolo" : tg.linked ? "Enviarme el resultado por Telegram" : "Enviarme el resultado por Telegram (vincúlalo arriba; mientras, sólo se guarda en Miolo)";
-  syncAutoForm(); $("aName").focus();
-}
-function autoSchedule(){
-  const type = $("aSched").value;
-  return type === "interval" ? {type, hours: Number($("aHours").value) || 6}
-    : type === "weekly" ? {type, time: $("aTime").value || "08:00", days: [...$("aDays").querySelectorAll("input:checked")].map(x => +x.value)}
-    : {type, time: $("aTime").value || "08:00"};
-}
-function syncAutoForm(){
-  const kind = document.querySelector("input[name=aKind]:checked").value, type = $("aSched").value;
-  document.querySelectorAll("#aFormBox .ak").forEach(el => el.hidden = !el.classList.contains("ak-" + kind));
-  $("aAt").hidden = type === "interval"; $("aEvery").hidden = type !== "interval"; $("aDays").hidden = type !== "weekly";
-  const sc = autoSchedule(), n = type === "interval" ? Math.round(720 / Math.max(1, sc.hours)) : type === "weekly" ? Math.round((sc.days?.length || 0) * 30 / 7) : 30;
-  const web = (kind === "prompt" && ($("aWeb").checked || $("aProfile").value === "auto:research")) ? n : 0;
-  $("aEst").innerHTML = `≈ <b>${n}</b> ejecuciones al mes` + (kind === "prompt" ? ` · ${n} consultas al modelo` : " · consulta al modelo sólo cuando hay novedades") +
-    (web ? ` · <b>${web}</b> búsquedas web al mes${autoData?.web_left != null ? ` (quedan ${fmtN(autoData.web_left)} este mes, para todos)` : ""}` : "") +
-    (n > 120 ? ` · ⚠️ muchas ejecuciones: gastan cupo de los proveedores gratuitos que compartimos todos` : "");
-}
-["aKind", "aSched", "aDays"].forEach(id => $(id).addEventListener("change", syncAutoForm));
-["aHours", "aWeb", "aProfile"].forEach(id => $(id).addEventListener("input", syncAutoForm));
-$("aProfile").addEventListener("change", syncAutoForm);
-$("aNew").onclick = () => { autoEdit = {}; showAutoForm(true); };
-$("aCancel").onclick = () => { autoEdit = null; showAutoForm(false); };
-$("aSave").onclick = async () => {
-  const body = {name: $("aName").value.trim(), kind: document.querySelector("input[name=aKind]:checked").value, prompt: $("aPrompt").value,
-    web: $("aWeb").checked, url: $("aUrl").value.trim(), criterion: $("aCrit").value, query: $("aQuery").value.trim(), source: $("aSource").value,
-    schedule: autoSchedule(), profile: $("aProfile").value, notify: $("aNotify").checked ? "telegram" : "none"};
-  const editing = autoEdit?.id;
-  const r = await api(editing ? `automations/${editing}` : "automations", editing ? "PUT" : "POST", body);
-  if (r.error){ $("aErr").textContent = r.error; return; }
-  autoEdit = null; showAutoForm(false); await loadAuto();
-};
-
 /* ---------- árbol, búsqueda ---------- */
 async function loadTree(){
   const t = await api("tree");
@@ -1402,7 +1221,7 @@ $("sysFolderNote").addEventListener("click", e => { if (e.target.closest("[data-
 
 function renderTree(){
   renderDocsChip();
-  const srow = s => `<div class="srow ${cur?.id===s.id?"active":""}${s.unread && cur?.id!==s.id ? " unread" : ""}" draggable="true" data-sid="${s.id}" title="${s.unread ? "Nuevo resultado de una automatización · " : ""}${esc(s.title)} · ${s.n_messages} mensajes · ${fmtN(s.tokens)} tokens · ${new Date(s.updated).toLocaleString("es-ES")}">
+  const srow = s => `<div class="srow ${cur?.id===s.id?"active":""}" draggable="true" data-sid="${s.id}" title="${esc(s.title)} · ${s.n_messages} mensajes · ${fmtN(s.tokens)} tokens · ${new Date(s.updated).toLocaleString("es-ES")}">
           <span class="t">${esc(s.title)}</span><span class="tok">${s.tokens ? fmtN(s.tokens)+" tk" : ""}</span>
           <span class="acts"><button class="ghost" data-act="sren" title="Renombrar">${I("pencil")}</button><button class="ghost" data-act="sdel" title="Borrar sesión">${I("trash")}</button></span>
         </div>`;
@@ -2643,12 +2462,10 @@ async function boot(){
   $("search").value = "";
   applyRole();
   await Promise.all([refresh(), loadTree(), loadOrNames(), loadTemplates()]);
-  const last = lsGet("session."+me.user), linked = new URLSearchParams(location.search).get("s");
-  if (linked && tree.sessions.some(s => s.id===linked)){ await openSession(linked); history.replaceState(null, "", location.pathname); }
-  else if (last && tree.sessions.some(s => s.id===last)) await openSession(last); else { cur = null; openSession(null); }
+  const last = lsGet("session."+me.user);
+  if (last && tree.sessions.some(s => s.id===last)) await openSession(last); else { cur = null; openSession(null); }
   takeShared();
-  if (!timersOn){ timersOn = true; setInterval(() => { if (me) refresh(); }, 3000); setInterval(() => { if (me) renderCharts(); }, 5000);
-    setInterval(() => { if (me && !document.hidden && !busy) loadTree(); }, 120000); }  // resultados nuevos de las automatizaciones
+  if (!timersOn){ timersOn = true; setInterval(() => { if (me) refresh(); }, 3000); setInterval(() => { if (me) renderCharts(); }, 5000); }
 }
 boot();
 </script>

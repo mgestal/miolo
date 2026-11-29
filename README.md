@@ -24,7 +24,6 @@
 - Avisos opcionales de inicio de sesión por Telegram.
 - Copiar la respuesta entera, «Reintentar» cuando un modelo falla y copia de seguridad diaria de los datos (local y con rclone).
 - 🌐 Búsqueda en internet para cualquier modelo (Tavily, 1.000 búsquedas gratis al mes): la respuesta cita las fuentes.
-- ⏰ **Automatizaciones**: preguntas periódicas, vigilancia de páginas web (avisa sólo de cambios relevantes) y alertas de artículos nuevos en arXiv o PubMed; el resultado se guarda como sesión y llega por Telegram (cada usuario vincula su chat con el bot).
 - Instalable como aplicación (PWA) en móvil y ordenador, con «Compartir → Miolo» desde otras apps y aviso cuando termina una respuesta.
 
 ## Arquitectura
@@ -39,7 +38,6 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 |---|---|
 | `app.py` | Servidor HTTP: login, API, proxy de streaming, control de llama-server y estadísticas |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
-| `automations.py` | Automatizaciones: tareas programadas (pregunta, página web, artículos), motor cada 5 min y avisos por Telegram |
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
 | `index.html` | La aplicación web completa (HTML, CSS y JS en un solo fichero) |
 | `modelos.html` | Página «Detalles de los modelos» |
@@ -185,8 +183,6 @@ En la web, cada usuario elige el proveedor y el modelo en **🤖 Modelos**. Un p
 ### 8. Avisos por Telegram (opcional)
 
 Crea un bot con [@BotFather](https://t.me/BotFather). Guarda el token en un fichero con permisos 600 y el chat en otro con el contenido `{"chat_id": 123456789}`. Después descomenta las dos líneas `TELEGRAM_*` de `llm-webui.service`, ejecuta `systemctl --user daemon-reload` y reinicia el servicio. Los usuarios cuyo nombre empieza por `zz` no generan avisos; están pensados para pruebas.
-
-El mismo bot envía los resultados de las **automatizaciones**: cada usuario vincula su chat desde la web (⏰ Automatizaciones → Vincular Telegram, que abre `t.me/<bot>?start=<código>`). Para recibir ese `/start`, Miolo lee los mensajes del bot con `getUpdates` sin confirmarlos y sólo durante los 10 minutos siguientes a pedir la vinculación; no usa webhook. Las tareas y los chats vinculados se guardan en `data/automations.json`.
 
 ### 9. Copia de seguridad diaria (recomendada)
 

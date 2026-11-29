@@ -388,7 +388,6 @@ def background():
 # ------------------------------------------------- proveedores en la nube
 import providers  # noqa: E402  (OpenRouter, Google Gemini… ver providers.py)
 import router  # noqa: E402  (Miolo automático: elige el modelo para cada pregunta)
-import automations  # noqa: E402  (tareas programadas con aviso por Telegram)
 providers.init(DATA_DIR)
 
 
@@ -934,7 +933,7 @@ def save_store(data):
 def session_summary(s):
     msgs = s.get("messages", [])
     tok = sum((m.get("stats") or {}).get("total") or 0 for m in msgs)  # total puede ser None (respuesta cortada)
-    return {k: s.get(k) for k in ("id", "title", "project_id", "created", "updated", "unread", "auto_task")} | {
+    return {k: s.get(k) for k in ("id", "title", "project_id", "created", "updated")} | {
         "n_messages": len(msgs), "tokens": tok}
 
 
@@ -969,203 +968,6 @@ def search_sessions(owner, q, limit=60):
 
 
 DEFAULT_SETTINGS = {"system": "", "think": False, "temperature": None, "max_tokens": None}
-
-
-# ------------------------------------------------- respuestas sin navegador (automatizaciones)
-def web_results_block(q, res):
-    """Bloque de instrucciones con los resultados de una búsqueda en internet."""
-    today = time.strftime("%d/%m/%Y")
-    return (f"Resultados de una búsqueda en internet hecha hoy ({today}) para «{q}». Úsalos para responder cuando sean "
-            "relevantes y da prioridad a la información más reciente; si no bastan para responder, dilo. Cita la fuente de "
-            "cada dato con su número entre corchetes, p. ej. [2] (no escribas las direcciones web: se muestran aparte).\n\n" +
-            "\n\n".join(f"[{i}] {x['title']}" + (f" ({x['date']})" if x.get("date") else "") + f"\n{x['content']}"
-                        for i, x in enumerate(res, 1)) + "\n\n--- Fin de los resultados de la búsqueda ---")
-
-
-def search_logged(q, user):
-    """Búsqueda en internet apuntada en el registro de uso. Devuelve (resultados, error)."""
-    rec = {"t": now_ms(), "user": user, "source": "remote", "cloud": "web", "kind": "web",
-           "selected": WEB_NAME, "model": WEB_NAME, "provider": "Tavily", "prompt": None, "completion": None, "ok": False}
-    try:
-        res, err = web_search(q), None
-        rec["ok"] = True
-    except WebSearchError as e:
-        res, err = [], str(e)
-        rec["error"] = err
-    log_usage(rec)
-    return res, err
-
-
-def build_remote_body(prov, mid, payload):
-    """Petición al proveedor, sólo con sus modelos gratuitos. (cuerpo, modelo, error)."""
-    if not prov.available():
-        return None, None, (503, f"{prov.name} no está configurado.")
-    model = prov.find(mid)
-    if not model:
-        return None, None, (400, f"Ese modelo de {prov.name} no está disponible o ya no es gratuito.")
-    payload = dict(payload)
-    clamp_sampling(payload, model.get("max_completion") or model.get("context"))
-    think = (payload.pop("chat_template_kwargs", None) or {}).get("enable_thinking")
-    if not model.get("vision"):
-        payload["messages"] = Handler.strip_images(payload.get("messages") or [])
-    return prov.build_body(model, payload, think), model, None
-
-
-def remote_complete(prov, mid, payload, rec, queue_max=90):
-    """Respuesta completa de un modelo en la nube (lee su streaming). Devuelve (texto, error)."""
-    body, _m, error = build_remote_body(prov, mid, payload)
-    if error:
-        return "", error[1]
-    for _ in range(int(queue_max * 2)):  # cola del límite por minuto
-        if not prov.try_acquire(mid):
-            break
-        time.sleep(0.5)
-    else:
-        return "", "límite por minuto ocupado"
-    rec["_t0"] = time.time()
-    text, err = [], None
-    for attempt in (1, 2):
-        try:
-            resp = urllib.request.urlopen(prov.request(body), timeout=180)
-            prov.on_response(body.get("model"), resp.headers)
-            filt, buf = prov.stream_filter(body.get("model")), b""
-            while True:
-                chunk = resp.read1(4096)
-                last = not chunk
-                if filt:
-                    chunk = filt.flush() if last else filt.feed(chunk)
-                buf += chunk or b""
-                *lines, buf = buf.split(b"\n")
-                for ln in lines:
-                    Handler.sniff_sse(ln, rec)
-                    if ln.startswith(b"data: ") and not ln.startswith(b"data: [DONE]"):
-                        try:
-                            j = json.loads(ln[6:])
-                            d = ((j.get("choices") or [{}])[0] or {}).get("delta") or {}
-                            if d.get("content"):
-                                text.append(d["content"])
-                        except (ValueError, AttributeError, IndexError):
-                            pass
-                if last:
-                    break
-            resp.close()
-            break
-        except urllib.error.HTTPError as e:
-            raw = e.read().decode(errors="replace")
-            fixed = prov.retry_body(body, e.code, raw) if attempt == 1 else None
-            if fixed is not None:
-                body = fixed
-                continue
-            prov.on_error(body.get("model"), e.code, raw)
-            err = prov.error_message(raw, e.code)
-            rec["error"] = e.code
-            if e.code in providers.RETRY_CODES or e.code in (404, 410):
-                router.penalize(prov.id, mid, e.code)
-            break
-        except Exception as e:
-            err = f"{prov.name} no responde ({type(e).__name__})"
-            rec["error"] = "red"
-            break
-    prov.after_chat()
-    txt = re.sub(r"<think>.*?</think>", "", "".join(text), flags=re.S).strip()
-    return txt, (None if txt else (err or "respuesta vacía"))
-
-
-def ensure_local(wait=180):
-    """Arranca el modelo local si hace falta y espera a que esté listo. True si lo está."""
-    global last_activity
-    last_activity = time.time()
-    if llm_health() == "ok":
-        return True
-    if service_metrics()["state"] not in ("active", "activating"):
-        systemctl("start", SERVICE)
-    t0 = time.time()
-    while time.time() - t0 < wait:
-        time.sleep(3)
-        if llm_health() == "ok":
-            last_activity = time.time()
-            return True
-    return False
-
-
-def local_complete(payload, rec):
-    global last_activity
-    if not ensure_local():
-        return "", "El modelo local no ha arrancado."
-    p = dict(payload, stream=False)
-    for k in ("model", "folder"):
-        p.pop(k, None)
-    clamp_sampling(p, (model_cache.get("info") or {}).get("n_ctx") or load_config()["ctx"])
-    rec["_t0"] = time.time()
-    try:
-        req = urllib.request.Request(LLM_URL + "/v1/chat/completions", data=json.dumps(p).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=1800) as r:
-            j = json.load(r)
-        last_activity = time.time()
-        u = j.get("usage") or {}
-        rec["prompt"], rec["completion"] = u.get("prompt_tokens"), u.get("completion_tokens")
-        txt = (((j.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
-        txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S).strip()
-        return txt, (None if txt else "respuesta vacía")
-    except Exception as e:
-        rec["error"] = "local"
-        return "", f"El modelo local no responde ({type(e).__name__})."
-
-
-def complete_chat(user, messages, active=None, web_query=None, max_tokens=None, tag="automation"):
-    """Pregunta completa sin navegador: elige el modelo (perfil de Miolo automático, modelo fijo o local),
-    añade la búsqueda en internet si se pide y devuelve {text, error, model, provider, profile, reason, web, seconds}."""
-    active = active or user_active(user)
-    prof = router.profile_of(active)
-    pid = prof["id"] if prof else None
-    if pid == "consensus":
-        pid = "think"  # en tareas programadas, una sola respuesta (más barato y fiable)
-    msgs = copy.deepcopy(messages)
-    payload = {"messages": msgs, "chat_template_kwargs": {"enable_thinking": pid == "think"}}
-    if max_tokens:
-        payload["max_tokens"] = max_tokens
-    out = {"text": "", "error": None, "model": None, "provider": None, "profile": prof["name"] if prof else None,
-           "reason": None, "web": None, "t0": time.time()}
-    if pid == "research" and not web_query:
-        web_query = next((router.text_of(m) for m in reversed(msgs) if m.get("role") == "user"), "")[:380]
-    if pid == "research":
-        Handler.add_system(payload, Handler.RESEARCH_PROMPT)
-    if web_query:
-        res, err = search_logged(web_query[:380], user)
-        out["web"] = {"query": web_query[:380], "sources": [{"title": x["title"], "url": x["url"]} for x in res], "error": err}
-        if res:
-            Handler.add_system(payload, web_results_block(web_query[:380], res))
-    if pid:
-        a = router.analyze(payload["messages"], pid == "think", False, max_tokens)
-        cands = router.plan(pid, a)[:4]
-    else:
-        prov, rid = providers.of(active)
-        cands = ([{"prov": prov, "pid": prov.id, "id": m, "name": (prov.find(m) or {}).get("name") or m,
-                   "provider": prov.name} for m in dict.fromkeys(prov.fallback(rid))] if prov
-                 else [{"local": True, "name": modelname_local(load_config()["model"]), "provider": "Raspberry Pi"}])
-    errors = []
-    for c in cands:
-        local = bool(c.get("local"))
-        rec = {"t": now_ms(), "user": user, "source": "local" if local else "remote", "cloud": None if local else c["pid"],
-               "selected": load_config()["model"] if local else c["id"], "model": None, "provider": None,
-               "prompt": None, "completion": None, "ok": False, "auto": pid, "kind_src": tag}
-        txt, err = local_complete(payload, rec) if local else remote_complete(c["prov"], c["id"], payload, rec)
-        rec["model"] = rec["model"] or rec["selected"]
-        rec["ok"] = bool(txt) and "error" not in rec
-        if rec["ok"]:
-            rec["_t1"] = rec.get("_t1") or time.time()
-        Handler.log_chat(rec)
-        if txt:
-            out.update(text=txt, model=c["name"], provider=c["provider"], reason=c.get("reason"))
-            break
-        errors.append(f"{c['name']}: {err}")
-    if not out["text"]:
-        out["error"] = "Ningún modelo respondió. " + " · ".join(errors[:3])
-    out["seconds"] = round(time.time() - out.pop("t0"), 1)
-    return out
-
-
 
 
 # ------------------------------------------------------------------- HTTP
@@ -1575,8 +1377,6 @@ class Handler(BaseHTTPRequestHandler):
 
     # -------- rutas de la aplicación
     def app_GET(self, p, ctx):
-        if p[:2] in (["api", "automations"], ["api", "telegram"]):
-            return self.automation_routes(p, ctx)
         if p == ["api", "status"]:
             self.send_json(status(ctx["user"]))
         elif p == ["api", "remote-models"]:
@@ -1660,101 +1460,11 @@ class Handler(BaseHTTPRequestHandler):
             with store_lock:
                 s = load_store()["sessions"].get(p[2])
             if s and s.get("owner") == ctx["user"]:
-                if s.get("unread"):  # resultado de una automatización: al abrirlo deja de estar «sin leer»
-                    with store_lock:
-                        d = load_store()
-                        if p[2] in d["sessions"]:
-                            d["sessions"][p[2]].pop("unread", None)
-                            save_store(d)
-                    s.pop("unread", None)
                 self.send_json(s)
             else:
                 self.err(404, "no existe")
         else:
             self.send_error(404)
-
-    # ---------------------------------------------------------------- automatizaciones
-    def public_base(self):
-        """Dirección de Miolo tal como la usa el navegador (para los enlaces de Telegram)."""
-        host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
-        prefix = (self.headers.get("X-Forwarded-Prefix") or "").rstrip("/")
-        return f"https://{host}{prefix}/" if host and not host.startswith("127.0.0.1:") else ""
-
-    def automation_routes(self, p, ctx):
-        user, cmd = ctx["user"], self.command
-        if p == ["api", "telegram", "link"]:
-            if cmd == "POST":
-                try:
-                    code, url = automations.start_link(user)
-                except ValueError as e:
-                    return self.err(400, str(e))
-                return self.send_json({"url": url, "code": code})
-            if cmd == "DELETE":
-                with automations.lock:
-                    d = automations.load()
-                    d["telegram"].pop(user, None)
-                    automations.save(d)
-                return self.send_json({"ok": True})
-            return self.send_error(405)
-        if p == ["api", "automations"]:
-            if cmd == "GET":
-                with automations.lock:
-                    d = automations.load()
-                tasks = sorted((automations.public(t) for t in d["tasks"].values() if t["owner"] == user),
-                               key=lambda t: t["created"])
-                return self.send_json({"tasks": tasks, "telegram": {"linked": user in d["telegram"],
-                                       "available": bool(TG_TOKEN_FILE and Path(TG_TOKEN_FILE).exists())},
-                                       "kinds": automations.KINDS, "web_left": (WEB_MONTHLY - web_used_month()) if web_key() else None,
-                                       "profiles": [router.public(x["id"]) for x in router.PROFILES],
-                                       "tick_minutes": automations.TICK // 60, "keep_runs": automations.KEEP_RUNS})
-            if cmd == "POST":
-                try:
-                    t = automations.clean(self.body_json())
-                except ValueError as e:
-                    return self.err(400, str(e))
-                t.update(id=uuid.uuid4().hex[:10], owner=user, created=now_ms(), base_url=self.public_base(), fails=0)
-                t["next_run"] = automations.next_run(t) if t["enabled"] else None
-                with automations.lock:
-                    d = automations.load()
-                    d["tasks"][t["id"]] = t
-                    automations.save(d)
-                return self.send_json(automations.public(t), 201)
-            return self.send_error(405)
-        if len(p) >= 3 and p[1] == "automations":
-            with automations.lock:
-                d = automations.load()
-                t = d["tasks"].get(p[2])
-                if not t or t["owner"] != user:
-                    return self.err(404, "no existe")
-                if len(p) == 4 and p[3] == "run" and cmd == "POST":
-                    if t["id"] in automations.running:
-                        return self.err(409, "Ya se está ejecutando.")
-                    run = True
-                elif len(p) == 3 and cmd == "PUT":
-                    b = self.body_json()
-                    try:
-                        new = automations.clean(b, t)
-                    except ValueError as e:
-                        return self.err(400, str(e))
-                    if any(new.get(k) != t.get(k) for k in ("url", "query", "source", "kind")):
-                        new["state"] = {}  # cambia lo que se vigila: empezar de cero
-                    if new["enabled"] and not t.get("enabled"):
-                        new["fails"] = 0
-                    new["base_url"] = self.public_base() or t.get("base_url", "")
-                    new["next_run"] = automations.next_run(new) if new["enabled"] else None
-                    d["tasks"][t["id"]] = new
-                    automations.save(d)
-                    return self.send_json(automations.public(new))
-                elif len(p) == 3 and cmd == "DELETE":
-                    d["tasks"].pop(t["id"], None)
-                    automations.save(d)
-                    return self.send_json({"ok": True})
-                else:
-                    return self.send_error(405)
-            if run:
-                automations.start_async(t["id"])
-                return self.send_json({"started": True})
-        return self.send_error(404)
 
     def media_route(self, kind, ctx):
         """Dictado (Whisper), voz (Aura) e imágenes (FLUX) con Cloudflare Workers AI."""
@@ -1817,8 +1527,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def app_POST(self, p, ctx):
         global last_activity
-        if p[:2] in (["api", "automations"], ["api", "telegram"]):
-            return self.automation_routes(p, ctx)
         if p in (["api", "start"], ["api", "stop"], ["api", "restart"]):
             last_activity = time.time()
             if p[1] != "stop":
@@ -1912,8 +1620,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def app_PUT(self, p, ctx):
-        if p[:2] in (["api", "automations"], ["api", "telegram"]):
-            return self.automation_routes(p, ctx)
         if p == ["api", "config"]:
             return self.put_config()
         if p == ["api", "provider-limits"]:  # límites gratuitos de un modelo (los copia el admin de la web del proveedor)
@@ -2052,8 +1758,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(out)
 
     def app_DELETE(self, p, ctx):
-        if p[:2] in (["api", "automations"], ["api", "telegram"]):
-            return self.automation_routes(p, ctx)
         if len(p) == 3 and p[1] == "models":
             return self.delete_model(urllib.parse.unquote(p[2]))
         if len(p) == 5 and p[1] == "projects" and p[3] == "docs":
@@ -2124,7 +1828,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def build_remote(self, prov, mid, payload):
         """Petición al proveedor, sólo con sus modelos gratuitos (se comprueba aquí, no en el navegador)."""
-        return build_remote_body(prov, mid, payload)
+        if not prov.available():
+            return None, None, (503, f"{prov.name} no está configurado.")
+        model = prov.find(mid)
+        if not model:
+            return None, None, (400, f"Ese modelo de {prov.name} no está disponible o ya no es gratuito.")
+        payload = dict(payload)
+        clamp_sampling(payload, model.get("max_completion") or model.get("context"))
+        think = (payload.pop("chat_template_kwargs", None) or {}).get("enable_thinking")
+        if not model.get("vision"):
+            payload["messages"] = self.strip_images(payload.get("messages") or [])
+        return prov.build_body(model, payload, think), model, None
 
     def open_upstream(self, req, prov=None, body=None):
         """Abre la conexión con llama-server o el proveedor. Devuelve (respuesta, None) o (None, (código, mensaje))."""
@@ -2254,11 +1968,24 @@ class Handler(BaseHTTPRequestHandler):
         if not q:
             return
         self.sse_send({"llm_notice": {"type": "web", "query": q}})
-        res, err = search_logged(q, ctx.get("user"))
+        rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote", "cloud": "web", "kind": "web",
+               "selected": WEB_NAME, "model": WEB_NAME, "provider": "Tavily", "prompt": None, "completion": None, "ok": False}
+        try:
+            res, err = web_search(q), None
+            rec["ok"] = True
+        except WebSearchError as e:
+            res, err = [], str(e)
+            rec["error"] = err
+        log_usage(rec)
         self.sse_send({"llm_web": {"query": q, "sources": [{"title": x["title"], "url": x["url"]} for x in res], "error": err}})
         if not res:
             return
-        block = web_results_block(q, res)
+        today = time.strftime("%d/%m/%Y")
+        block = (f"Resultados de una búsqueda en internet hecha hoy ({today}) para «{q}». Úsalos para responder cuando sean "
+                 "relevantes y da prioridad a la información más reciente; si no bastan para responder, dilo. Cita la fuente de "
+                 "cada dato con su número entre corchetes, p. ej. [2] (no escribas las direcciones web: se muestran aparte).\n\n" +
+                 "\n\n".join(f"[{i}] {x['title']}" + (f" ({x['date']})" if x.get("date") else "") + f"\n{x['content']}"
+                             for i, x in enumerate(res, 1)) + "\n\n--- Fin de los resultados de la búsqueda ---")
         msgs = payload["messages"]
         if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str):
             msgs[0]["content"] += "\n\n" + block
@@ -2558,23 +2285,66 @@ class Handler(BaseHTTPRequestHandler):
 
     def collect(self, c, payload, ctx):
         """Respuesta completa (sin streaming hacia el navegador) de un modelo, para el modo consenso."""
-        prov = c["prov"]
+        prov, out = c["prov"], {"name": c["name"], "provider": c["provider"], "key": c["key"]}
+        body, _m, error = self.build_remote(prov, c["id"], payload)
+        if error:
+            return dict(out, error=error[1])
+        for _ in range(40):  # cola: como mucho ~20 s
+            if not prov.try_acquire(c["id"]):
+                break
+            time.sleep(0.5)
+        else:
+            return dict(out, error="límite por minuto ocupado")
         rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote", "cloud": prov.id, "selected": c["id"],
-               "model": None, "provider": None, "prompt": None, "completion": None, "ok": False, "auto": "consensus"}
-        txt, err = remote_complete(prov, c["id"], payload, rec, queue_max=20)
+               "model": None, "provider": None, "prompt": None, "completion": None, "ok": False, "auto": "consensus",
+               "_t0": time.time()}
+        text, err = [], None
+        try:
+            resp = urllib.request.urlopen(prov.request(body), timeout=120)
+            prov.on_response(body.get("model"), resp.headers)
+            filt, buf = prov.stream_filter(body.get("model")), b""
+            while True:
+                chunk = resp.read1(4096)
+                last = not chunk
+                if filt:
+                    chunk = filt.flush() if last else filt.feed(chunk)
+                buf += chunk or b""
+                *lines, buf = buf.split(b"\n")
+                for ln in lines:
+                    self.sniff_sse(ln, rec)
+                    if ln.startswith(b"data: ") and not ln.startswith(b"data: [DONE]"):
+                        try:
+                            j = json.loads(ln[6:])
+                            d = ((j.get("choices") or [{}])[0] or {}).get("delta") or {}
+                            if d.get("content"):
+                                text.append(d["content"])
+                        except (ValueError, AttributeError, IndexError):
+                            pass
+                if last:
+                    break
+            resp.close()
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode(errors="replace")
+            prov.on_error(body.get("model"), e.code, raw)
+            err = prov.error_message(raw, e.code)
+            rec["error"] = e.code
+            if e.code in providers.RETRY_CODES:
+                router.penalize(prov.id, c["id"], e.code)
+        except Exception as e:
+            err = f"no responde ({type(e).__name__})"
+            rec["error"] = "red"
+        txt = re.sub(r"<think>.*?</think>", "", "".join(text), flags=re.S).strip()
         rec["model"] = rec["model"] or c["id"]
         rec["ok"] = bool(txt) and "error" not in rec
         self.log_chat(rec)
-        return {"name": c["name"], "provider": c["provider"], "key": c["key"], "text": txt,
-                "ms": round((time.time() - rec["t"] / 1000) * 1000), "error": err}
+        prov.after_chat()
+        return dict(out, text=txt, ms=round((time.time() - rec["t"] / 1000) * 1000), error=None if txt else (err or "respuesta vacía"))
 
 if __name__ == "__main__":
     if not ENV_FILE.exists():
         write_env(load_config())
     ensure_initial_data()
     threading.Thread(target=background, daemon=True).start()
-    automations.init(DATA_DIR, complete_chat, lambda: bool(load_auth()), load_store, save_store, store_lock, now_ms,
-                     lambda: Path(TG_TOKEN_FILE).read_text().strip() if TG_TOKEN_FILE and Path(TG_TOKEN_FILE).exists() else None)
     ThreadingHTTPServer.daemon_threads = True
     print(f"LLM web en http://{HOST}:{PORT}  (servicio: {SERVICE}, modelos: {MODELS_DIR})")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
