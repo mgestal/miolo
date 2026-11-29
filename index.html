@@ -78,8 +78,10 @@ aside .btag b{color:var(--accent);font-weight:700}
 .msearch{margin:2px 0 10px}
 .msearch input{width:100%}
 #cfgFindRes{margin-top:6px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#cfgFindRes .flist{max-height:272px;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#cfgFindRes .fcount{padding:5px 10px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:var(--bg)}
 #cfgFindRes .fres{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--panel);padding:7px 10px;font-weight:400;cursor:pointer}
-#cfgFindRes .fres:last-child{border-bottom:0}
+#cfgFindRes .flist .fres:last-child{border-bottom:0}
 #cfgFindRes .fres:hover,#cfgFindRes .fres:focus-visible{background:var(--accent-soft)}
 #cfgFindRes .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cfgFindRes .fprov{flex:none;font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
@@ -798,13 +800,13 @@ function findModels(q){
 function renderFind(){
   const q = $("cfgFind").value.trim(), box = $("cfgFindRes");
   if (!q){ box.hidden = true; box.innerHTML = ""; return; }
-  const res = findModels(q), mine = cfgData?.my_active || cfgData?.config?.active, MAX = 8;
+  const res = findModels(q), mine = cfgData?.my_active || cfgData?.config?.active;
   box.hidden = false;
   box.innerHTML = !res.length ? `<div class="fmore">Ningún modelo coincide con «${esc(q)}».</div>` :
-    res.slice(0, MAX).map((x, i) => `<button type="button" class="fres${x.active === mine ? " fcur" : ""}" data-i="${i}" title="${esc(x.active)}">` +
+    `<div class="flist">` + res.map((x, i) => `<button type="button" class="fres${x.active === mine ? " fcur" : ""}" data-i="${i}" title="${esc(x.active)}">` +
       `<span class="fname">${esc(x.name)}${x.r ? " 🧠" : ""}${x.v ? " 👁" : ""}</span>${x.ctx ? `<span class="fmeta">${fmtK(x.ctx)}</span>` : ""}` +
       `<span class="fprov">${esc(x.prov)}</span><span class="fact">${x.active === mine ? "✓ En uso" : "Activar"}</span></button>`).join("") +
-    (res.length > MAX ? `<div class="fmore">… y ${res.length - MAX} más: escribe algo más concreto.</div>` : "");
+    `</div>` + (res.length > 7 ? `<div class="fcount">${res.length} modelos · desplázate para ver todos o escribe algo más concreto</div>` : "");
   box.querySelectorAll(".fres").forEach(b => b.onclick = () => activateFound(res[+b.dataset.i]));
 }
 async function activateFound(x){
@@ -827,7 +829,7 @@ $("cfgFind").addEventListener("keydown", e => {
 });
 $("cfgFindRes").addEventListener("keydown", e => {
   const b = e.target.closest(".fres"); if (!b) return;
-  if (e.key === "ArrowDown"){ e.preventDefault(); (b.nextElementSibling?.classList.contains("fres") ? b.nextElementSibling : b).focus(); }
+  if (e.key === "ArrowDown"){ e.preventDefault(); (b.nextElementSibling || b).focus(); }
   if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling || $("cfgFind")).focus(); }
 });
 /* proveedor elegido en el desplegable y sus modelos */
