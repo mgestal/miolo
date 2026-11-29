@@ -375,21 +375,39 @@ def init(lines_fn, daily_count_fn, cf_remaining_fn, local_fn):
     Ctx.local = staticmethod(local_fn)
 
 
-def quota_left(prov, mid):
-    """Fracción del cupo diario que queda (1 = entero; 0 = agotado; None = no se sabe)."""
+def quota(prov, mid):
+    """Cupo diario de un modelo: {frac, rem, lim, unit, rolling} (frac 1 = entero, 0 = agotado) o None si no se sabe."""
     try:
         if prov.id == "cf":
             rem = Ctx.cf_remaining()
-            return None if rem is None else rem / 10000
+            return None if rem is None else {"frac": rem / 10000, "rem": rem, "lim": 10000, "unit": "neuronas"}
         u = prov.usage(mid=mid)
-        if u and u.get("limit"):
-            return max(0.0, u.get("remaining", u["limit"] - u.get("used", 0)) / u["limit"])
+        if u and u.get("limit") and not u.get("neurons"):
+            if u.get("tokens"):
+                unit = "tokens"
+            else:
+                unit = "consultas"
+            rem = max(0, u.get("remaining", u["limit"] - u.get("used", 0)))
+            return {"frac": rem / u["limit"], "rem": rem, "lim": u["limit"], "unit": unit, "rolling": bool(u.get("rolling"))}
         lim = prov.model_limits(mid).get("rpd")
         if lim:
-            return max(0.0, 1 - Ctx.daily_count(prov.id, mid, prov.daily_reset_tz) / lim)
+            rem = max(0, lim - Ctx.daily_count(prov.id, mid, prov.daily_reset_tz))
+            return {"frac": rem / lim, "rem": rem, "lim": lim, "unit": "consultas"}
     except Exception as e:
         print("router quota:", type(e).__name__, e)
     return None
+
+
+def quota_left(prov, mid):
+    q = quota(prov, mid)
+    return q["frac"] if q else None
+
+
+def quota_text(q):
+    n = lambda x: f"{x:,}".replace(",", ".")
+    if q["unit"] == "neuronas":
+        return f"quedan {n(round(q['rem']))} de {n(q['lim'])} neuronas del cupo diario de Cloudflare (para todos)"
+    return f"le quedan {n(q['rem'])} de {n(q['lim'])} {q['unit']} de su cupo {'de 24 h' if q.get('rolling') else 'diario'}"
 
 
 def candidates(a):
@@ -408,8 +426,12 @@ def candidates(a):
                 continue
             if cooling(prov.id, mid):
                 continue
-            left = quota_left(prov, mid)
+            qd = quota(prov, mid)
+            left = qd["frac"] if qd else None
             if left is not None and left <= 0.01:
+                continue
+            tpm = prov.model_limits(mid).get("tpm")  # p. ej. Groq: 8.000 tokens por minuto (pregunta + respuesta)
+            if tpm and a["need_ctx"] > tpm:
                 continue
             rpm = prov.rpm(mid)
             wait = rpm.get("free_in") or 0
@@ -428,7 +450,7 @@ def candidates(a):
                 "provider": prov.name, "context": ctxlen, "vision": bool(m.get("vision")),
                 "reasoning": bool(m.get("reasoning")),
                 "quality": max(0.0, min(10.0, quality_of(prov.id, mid, m.get("name") or "") + fb["adj"])), "votes": fb,
-                "speed": sp, "code": code_affinity(mid), "left": left, "wait": wait,
+                "speed": sp, "code": code_affinity(mid), "left": left, "quota": qd, "wait": wait,
                 "uptime": (h or {}).get("uptime_5m"), "measured": bool(ln and ln["n"] >= 2),
                 "scarce": bool(re.search(r"-pro\b|-pro-|gemini-pro", mid)) or (prov.model_limits(mid).get("rpd") or 999) <= 100,
             })
@@ -478,8 +500,8 @@ def why(c, prof, a):
         bits.append("admite imágenes")
     if a["long"]:
         bits.append(f"contexto de {c['context'] // 1000}k")
-    if c["left"] is not None:
-        bits.append(f"le queda el {round(c['left'] * 100)} % del cupo diario")
+    if c.get("quota"):
+        bits.append(quota_text(c["quota"]))
     return ", ".join(bits) or "el mejor disponible ahora"
 
 

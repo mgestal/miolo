@@ -936,7 +936,7 @@ $("srcAuto").addEventListener("click", async e => {
   if (r.error){ box.innerHTML = `<div class="aphead"><b>${esc(pname)}</b></div>⚠️ ${esc(r.error)}`; return; }
   const pct = x => x == null ? "" : ` · le queda el ${Math.round(x * 100)} % del cupo diario`;
   const chip = (m, i) => `<span class="apchip${i === 0 && !m.last_resort ? " first" : ""}${m.last_resort ? " lr" : ""}" title="${esc(
-      `${i + 1}. ${m.name} (${m.provider})${m.role ? " — " + m.role : ""}\n${m.reason}${m.reason.includes("cupo") ? "" : pct(m.left)}` +
+      `${i + 1}. ${m.name} (${m.provider})${m.role ? " — " + m.role : ""}\n${m.reason}${m.reason.includes("cupo") || m.left == null ? "" : pct(m.left)}` +
       (m.quality != null ? `\nCapacidad estimada ${m.quality}/10 · velocidad ${m.speed}/10${m.measured ? " (medida en esta web)" : " (estimada)"}` : "") +
       (m.context ? `\nContexto ${fmtK(m.context)}${m.vision ? " · 👁 imágenes" : ""}${m.reasoning ? " · 🧠 razona" : ""}` : "") +
       (m.votes && (m.votes.up || m.votes.down) ? `\nValoraciones: 👍 ${m.votes.up} · 👎 ${m.votes.down} (capacidad ${m.votes.adj > 0 ? "+" : ""}${String(m.votes.adj).replace(".", ",")})` : ""))}">${m.role === "redacta" ? "✍ " : ""}${esc(m.name)} <i>${esc(m.provider.replace(/^Google /, ""))}</i></span>`;
