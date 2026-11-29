@@ -33,6 +33,7 @@ Navegador ──► Apache (/llm/) ──► app.py (127.0.0.1:8090, servicio sy
 | `index.html` | La aplicación web completa (HTML, CSS y JS en un solo fichero) |
 | `modelos.html` | Página «Detalles de los modelos» |
 | `manual/` | Manual de usuario con capturas |
+| `icons/` | Icono de la aplicación (SVG, PNG, favicon) y manifiesto web |
 | `deploy/` | Plantillas de los servicios systemd y de la configuración de Apache |
 | `data/` | Se crea al arrancar y guarda usuarios, sesiones y uso. **No se versiona.** |
 

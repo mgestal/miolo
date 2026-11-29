@@ -910,6 +910,25 @@ class Handler(BaseHTTPRequestHandler):
     MANUAL_DIR = BASE / "manual"
     MANUAL_FILE = re.compile(r"^[\w.-]+\.(png|jpg|webp|svg)$")
 
+    ICONS_DIR = BASE / "icons"
+    ICON_TYPES = {"png": "image/png", "svg": "image/svg+xml", "ico": "image/x-icon", "webmanifest": "application/manifest+json"}
+    ICON_FILE = re.compile(r"^[\w.-]+\.(png|svg|ico|webmanifest)$")
+
+    def serve_icon(self, name):
+        """Iconos de la aplicación y manifiesto: públicos (se ven también en la pantalla de acceso)."""
+        if not self.ICON_FILE.match(name):
+            return self.send_error(404)
+        try:
+            body = (self.ICONS_DIR / name).read_bytes()
+        except OSError:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header("Content-Type", self.ICON_TYPES[name.rsplit(".", 1)[1]])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.end_headers()
+        self.wfile.write(body)
+
     def serve_page(self, name):
         """Páginas sueltas de la aplicación (p. ej. detalles de los modelos): requieren sesión."""
         prefix = (self.headers.get("X-Forwarded-Prefix") or "").rstrip("/")
@@ -1123,6 +1142,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_index()
         if self.command == "GET" and p and p[0] == "manual":
             return self.serve_manual(p[1:])
+        if self.command == "GET" and len(p) == 2 and p[0] == "icons":
+            return self.serve_icon(p[1])
+        if self.command == "GET" and p == ["favicon.ico"]:
+            return self.serve_icon("favicon.ico")
         if self.command == "GET" and p == ["modelos"]:
             return self.serve_page("modelos.html")
         if not p or p[0] != "api":

@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LLM · Raspberry Pi</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="icons/manifest.webmanifest">
+<meta name="theme-color" content="#2f6fde">
 <script>try{const t=localStorage.getItem("llm.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
 <style>
 :root{--bg:#f6f7f9;--panel:#fff;--side:#eef0f3;--text:#1d232b;--muted:#6b7480;--line:#e2e5ea;--accent:#2f6fde;--accent-soft:#e7effd;--user:#e7effd;--ok:#1f9d55;--warn:#d38b00;--off:#9aa3ad;--danger:#c93c37;--code:#f0f2f5;--bar:#dfe3e8;--sum:#fff8e6;--sum-line:#f0d58c;--mark:#ffe58a}
@@ -64,6 +69,9 @@ header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 1
 .titlebox{display:flex;align-items:center;gap:8px;flex:1 1 140px;min-width:140px;margin-right:auto}
 #mhealth{flex:none;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:help}
 @media (max-width:700px){#mhealth{display:none}}
+aside .brand{flex:1 1 100%;display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;padding:2px 0 4px}
+aside .brand img{flex:none;display:block}
+.lbox .llogo{display:block;margin:0 0 10px}
 header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #menu{display:none}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
@@ -280,6 +288,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 <body>
 <div id="login">
   <form id="loginForm" class="lbox" autocomplete="on">
+    <img class="llogo" src="icons/icon.svg" alt="" width="48" height="48">
     <h2>LLM · Raspberry Pi</h2>
     <p>Inicia sesión para continuar.</p>
     <label for="lUser">Usuario</label><input id="lUser" name="username" autocomplete="username" autocapitalize="none" required>
@@ -300,6 +309,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 </div>
 <aside id="side">
   <div class="top">
+    <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>LLM · Raspberry Pi</span></div>
     <input id="search" type="search" name="llm-session-search" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="Buscar en todas las sesiones…">
     <button id="newSess" class="primary" title="Nueva sesión en la carpeta seleccionada">+ Sesión</button>
     <button id="newProj" title="Nueva carpeta / proyecto">+ Carpeta</button>
