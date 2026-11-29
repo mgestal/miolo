@@ -86,7 +86,7 @@ Puedes copiar más ficheros `.gguf` en `~/llm/models`: aparecen en la web y el a
 ```bash
 sudo mkdir -p /var/www/llm
 sudo chown "$USER":"$USER" /var/www/llm
-git clone https://github.com/mgestal/llm /var/www/llm
+git clone https://github.com/mgestal/miolo /var/www/llm
 ```
 
 El servicio escribe en `/var/www/llm/data`, que se crea con permisos 700. Por eso la carpeta debe pertenecer al usuario que ejecuta el servicio.
