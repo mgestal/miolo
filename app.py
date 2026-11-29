@@ -300,7 +300,7 @@ def user_active(user, cfg=None):
 
 def anyone_uses_local(cfg=None):
     cfg = cfg or load_config()
-    return any(user_active(u, cfg) in ("local", "auto:private") for u in load_users())
+    return any(user_active(u, cfg) == "local" for u in load_users())
 
 
 def status(user=None):
@@ -323,11 +323,10 @@ def status(user=None):
     if prof:  # Miolo automático: un modelo «virtual» que elige el real en cada pregunta
         st["auto"] = router.public(prof["id"])
         st["auto_last"] = router.last_choice.get(user)
-        if prof["id"] != "private":
-            st["provider"] = {"id": "auto", "prefix": router.PREFIX, "name": "Miolo", "available": True, "auto": None,
-                              "limits_per_model": False, "limits": {}}
-            st["remote"] = {"id": prof["id"], "name": prof["name"], "context": 131072, "vision": True,
-                            "reasoning": True, "temperature": True, "default_temperature": None}
+        st["provider"] = {"id": "auto", "prefix": router.PREFIX, "name": "Miolo", "available": True, "auto": None,
+                          "limits_per_model": False, "limits": {}}
+        st["remote"] = {"id": prof["id"], "name": prof["name"], "context": 131072, "vision": True,
+                        "reasoning": True, "temperature": True, "default_temperature": None}
     prov, rid = providers.of(cfg.get("active", "local"))
     if prov:
         st["provider"] = prov.public()
@@ -2168,18 +2167,13 @@ class Handler(BaseHTTPRequestHandler):
         payload["chat_template_kwargs"] = {"enable_thinking": think}
         users = [m for m in payload["messages"] if m.get("role") == "user"]
         try:
-            if prof == "private":
-                if web:
-                    self.sse_send({"llm_web": {"query": "", "sources": [],
-                                               "error": "Miolo Private no busca en internet: nada sale de la Raspberry."}})
-            else:
-                if prof == "research":
-                    if not isinstance(web, dict):
-                        web = {"query": router.text_of(users[-1]) if users else "",
-                               "prev": router.text_of(users[-2])[:200] if len(users) > 1 else ""}
-                    self.add_system(payload, self.RESEARCH_PROMPT)
-                if isinstance(web, dict):
-                    self.add_web_results(web, payload, ctx)
+            if prof == "research":
+                if not isinstance(web, dict):
+                    web = {"query": router.text_of(users[-1]) if users else "",
+                           "prev": router.text_of(users[-2])[:200] if len(users) > 1 else ""}
+                self.add_system(payload, self.RESEARCH_PROMPT)
+            if isinstance(web, dict):
+                self.add_web_results(web, payload, ctx)
             a = router.analyze(payload["messages"], think, has_images, payload.get("max_tokens"))
             if prof == "consensus":
                 cands = self.consensus_step(a, payload, ctx)
@@ -2187,9 +2181,6 @@ class Handler(BaseHTTPRequestHandler):
                 cands = router.plan(prof, a)
         except (BrokenPipeError, ConnectionResetError):
             return
-        if prof == "private" and has_images:
-            return self.chat_error(400, "Miolo Private usa sólo el modelo local, que no admite imágenes. "
-                                        "Elige otro perfil (por ejemplo Miolo Auto) para preguntar sobre imágenes.")
         if not cands:
             return self.chat_error(503, "Ahora mismo no hay ningún modelo gratuito disponible para esta pregunta "
                                         "(cupos agotados, proveedores saturados o la conversación es demasiado larga). "
@@ -2229,15 +2220,11 @@ class Handler(BaseHTTPRequestHandler):
             self.log_chat(rec)
             if not local and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410)):
                 router.penalize(c["pid"], c["id"], error[0])
-            if prof == "private":
-                break
             try:
                 self.sse_send({"llm_notice": {"type": "auto_retry", "from": c["name"], "code": error[0]}})
             except (BrokenPipeError, ConnectionResetError):
                 return
         if not upstream:
-            if prof == "private":
-                return self.chat_error(*first_error)
             return self.chat_error(first_error[0] if first_error else 503,
                                    f"Miolo no ha conseguido respuesta de ningún modelo (probados: {', '.join(tried)}). "
                                    + (f"Primer error: {first_error[1]} " if first_error else "") + "Prueba de nuevo en un rato.")

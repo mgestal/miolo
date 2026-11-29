@@ -738,7 +738,7 @@ async function refresh(){
   $("micBtn").hidden = $("imgBtn").hidden = !st.media?.cloudflare;
   $("webBtn").hidden = !st.web?.available; setWebBtn($("webBtn").classList.contains("on"));
   // «modelo · proveedor» (en local, la Raspberry hace de proveedor)
-  $("mtitle").textContent = st.auto ? st.auto.name + " · " + (st.auto.id === "private" ? "Raspberry" : "automático")
+  $("mtitle").textContent = st.auto ? st.auto.name + " · automático"
     : (isRemote() ? remoteName() + " · " + provName() : modelName(st.model?.file) + " · Raspberry");
   $("mtitle").title = st.auto ? `${st.auto.name}: ${st.auto.desc}` + (st.auto_last ? `\nÚltima respuesta: ${st.auto_last.name} (${st.auto_last.provider})` : "") : $("mtitle").textContent;
   if (isRemote()){
@@ -902,7 +902,7 @@ function fillAuto(act){
   const ps = cfgData?.auto_profiles || [], cloud = (cfgData?.providers || []).some(p => p.available);
   $("srcAutoLbl").hidden = !ps.length;
   $("srcAuto").innerHTML = ps.map(p => {
-    const off = p.id !== "private" && !cloud;
+    const off = !cloud;
     return `<label class="${off ? "off" : ""}" title="${off ? "Hace falta configurar al menos un proveedor en la nube" : esc(p.desc)}"><input type="radio" name="cfgAuto" value="${esc(p.key)}" ${p.key === act ? "checked" : ""} ${off ? "disabled" : ""}><span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small><button type="button" class="seeprev" data-prof="${esc(p.id)}" title="Qué modelos elegiría ahora este perfil para cada tipo de pregunta">${I("list")}Ver modelos</button></span></label>`;
   }).join("");
   if (!document.querySelector("input[name=cfgAuto]:checked")) document.querySelector("input[name=cfgAuto]:not(:disabled)")?.click();
@@ -929,7 +929,7 @@ $("srcAuto").addEventListener("click", async e => {
       (m.context ? `\nContexto ${fmtK(m.context)}${m.vision ? " · 👁 imágenes" : ""}${m.reasoning ? " · 🧠 razona" : ""}` : ""))}">${m.role === "redacta" ? "✍ " : ""}${esc(m.name)} <i>${esc(m.provider.replace(/^Google /, ""))}</i></span>`;
   box.innerHTML = `<div class="aphead"><b>Qué elegiría ahora ${esc(pname)}</b><span class="muted small">${id === "consensus" ? "tres responden y ✍ redacta" : "los 4 primeros, en orden: si uno falla, el siguiente"}</span></div>` +
     r.samples.map(s => `<div class="aprow"><span class="apcat">${esc(s.category[0].toUpperCase() + s.category.slice(1))}</span><span class="apchips">${
-      s.models.length ? s.models.map(chip).join("") : `<span class="muted">${id === "private" ? "El modelo local no puede (no admite imágenes o no le cabe)" : "Ningún modelo disponible ahora"}</span>`}</span></div>`).join("") +
+      s.models.length ? s.models.map(chip).join("") : `<span class="muted">Ningún modelo disponible ahora</span>`}</span></div>`).join("") +
     `<div class="help" style="margin-top:4px">No es una lista fija: se recalcula en cada pregunta con los cupos que quedan, los fallos recientes y la velocidad medida. Pasa el ratón por un modelo para ver por qué.</div>`;
 });
 /* buscador de modelos: todos los proveedores a la vez; al pulsar un resultado se activa ese modelo */

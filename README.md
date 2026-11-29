@@ -12,7 +12,7 @@
 ## Funciones
 
 - Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
-- ✨ **Miolo automático**: modelos «virtuales» que eligen en cada pregunta el modelo gratuito más adecuado según la pregunta (código, razonamiento, imágenes, longitud), la capacidad de cada modelo, los cupos que quedan y la velocidad medida, con siete perfiles: Auto (equilibrio), Fast (latencia), Think (razonamiento), Private (sólo local), Code (programación), Research (busca y contrasta fuentes) y Consensus (tres modelos a la vez y un cuarto redacta la respuesta común). Si el elegido falla, prueba el siguiente.
+- ✨ **Miolo automático**: modelos «virtuales» que eligen en cada pregunta el modelo gratuito más adecuado según la pregunta (código, razonamiento, imágenes, longitud), la capacidad de cada modelo, los cupos que quedan y la velocidad medida, con seis perfiles: Auto (equilibrio), Fast (latencia), Think (razonamiento), Code (programación), Research (busca y contrasta fuentes) y Consensus (tres modelos a la vez y un cuarto redacta la respuesta común). Si el elegido falla, prueba el siguiente.
 - Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
 - Con Cloudflare: 🎤 dictado por voz (Whisper), 🖼️ generación de imágenes (FLUX.1 schnell) y 🔊 lectura en voz alta de las respuestas (voz del navegador, gratis, o Deepgram Aura en español).
 - Buscador de modelos en todos los proveedores a la vez (por nombre, «razona», «imágenes» o «local»): pulsar un resultado lo activa.

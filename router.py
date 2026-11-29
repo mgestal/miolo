@@ -1,6 +1,6 @@
 """Miolo automático: modelos «virtuales» que eligen, para cada pregunta, el modelo real más adecuado.
 
-Cada perfil (Auto, Fast, Think, Private, Code, Research, Consensus) puntúa todos los modelos gratuitos
+Cada perfil (Auto, Fast, Think, Code, Research, Consensus) puntúa todos los modelos gratuitos
 disponibles según:
   * lo que pide la pregunta: imágenes (visión), tamaño de la conversación (contexto), si es de programación,
     de razonamiento o una consulta sencilla;
@@ -29,8 +29,6 @@ PROFILES = [
      "desc": "La respuesta más rápida: modelos ligeros y proveedores veloces."},
     {"id": "think", "name": "Miolo Think", "short": "Razonamiento",
      "desc": "El mayor razonamiento: modelos grandes que piensan paso a paso (más lento)."},
-    {"id": "private", "name": "Miolo Private", "short": "Sólo local",
-     "desc": "Nada sale de la Raspberry: siempre el modelo local (más lento y sin imágenes)."},
     {"id": "code", "name": "Miolo Code", "short": "Programación",
      "desc": "Especializado en programación: modelos que destacan con código."},
     {"id": "research", "name": "Miolo Research", "short": "Investigación",
@@ -332,10 +330,6 @@ def why(c, prof, a):
 
 def plan(prof, a, n=5):
     """Lista ordenada de candidatos (el primero es el elegido) para un perfil. Cada uno lleva su motivo."""
-    if prof == "private":
-        loc = Ctx.local()
-        return [{"local": True, "pid": "local", "id": loc.get("file"), "key": "local", "name": loc.get("name") or "modelo local",
-                 "provider": "Raspberry Pi", "reason": "ejecución exclusivamente local: nada sale de la Raspberry"}]
     cs = candidates(a)
     for c in cs:
         c["score"] = score(c, prof, a)
@@ -435,7 +429,5 @@ def preview(prof, n=4):
         else:
             rows = [_row(c, prof) for c in plan(prof, a, n=n)]
             rows = [r for r in rows if not r["last_resort"]][:n] or rows[:1]
-            if prof == "private" and (a["vision"] or a["need_ctx"] > (Ctx.local().get("ctx") or 0)):
-                rows = []
         out.append({"category": label, "models": rows})
     return out
