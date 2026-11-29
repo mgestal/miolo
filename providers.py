@@ -377,7 +377,7 @@ class Gemini(Provider):
     # modelos que no son de chat de texto (imágenes, voz, embeddings, tiempo real…)
     SKIP = re.compile(r"embed|tts|image|imagen|veo|lyria|genie|omni|live|audio|transcribe|robotics|"
                       r"computer-use|decision|aqa|learnlm|nano-banana|translate", re.I)
-    BLOCK_TTL = 86400
+    BLOCK_TTL = 7 * 86400  # fuera del plan gratuito («limit: 0») o retirados: se vuelven a probar a la semana
     limits_per_model = True  # cada modelo tiene su cupo gratuito (Google no lo informa por la API)
     limits_url = "https://aistudio.google.com/rate-limit"
 

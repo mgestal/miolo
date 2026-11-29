@@ -64,11 +64,20 @@ td.model{white-space:normal;min-width:200px;max-width:300px}
 .legend{font-size:12.5px;color:var(--muted);line-height:1.6}
 .legend b{color:var(--text)}
 @media (max-width:640px){.filters button{margin-left:0}}
+.cap{font-weight:600;font-variant-numeric:tabular-nums}
+.cap small{font-weight:400;color:var(--muted);margin-left:3px}
+.capsrc{display:inline-block;font-size:10.5px;border:1px solid var(--line);border-radius:6px;padding:0 4px;margin-left:4px;color:var(--muted);font-weight:400}
+.votes{font-variant-numeric:tabular-nums}
+#capacidad{padding-bottom:6px}
+#capacidad .in{padding:0 14px 8px;font-size:13px}
+#capacidad table{font-size:12.5px;max-width:860px}
+#capacidad td,#capacidad th{white-space:normal;cursor:default}
+#capacidad h3{font-size:14px;margin:12px 0 4px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><h1><img src="icons/icon.svg" alt="" width="24" height="24" style="vertical-align:-4px;margin-right:8px">Detalles de los modelos</h1><a class="back" href="./">← Volver a la aplicación</a></header>
+  <header><h1><img src="icons/icon.svg" alt="" width="24" height="24" style="vertical-align:-4px;margin-right:8px">Detalles de los modelos</h1><a class="back" href="./">← Volver a la aplicación</a><a class="back" href="#capacidad">Cómo se calcula la capacidad ↓</a></header>
   <p class="lead">Todos los modelos que ha ofrecido cada proveedor desde que están en la aplicación. La tabla se actualiza sola: cuando un proveedor añade un modelo aparece aquí (marcado como 🆕) y, si deja de ofrecerlo, se queda en la lista como «no disponible». Las listas se consultan cada hora mientras alguien usa la web, o al pulsar «🔄 Actualizar lista» en 🤖 Modelos.</p>
   <div class="sum" id="sum"></div>
   <div class="filters">
@@ -80,8 +89,10 @@ td.model{white-space:normal;min-width:200px;max-width:300px}
     <button type="button" id="reload">🔄 Recargar</button>
   </div>
   <div id="list"><p class="empty">Cargando…</p></div>
+  <section id="capacidad"><div class="ph"><h2>Cómo calcula Miolo automático la capacidad de cada modelo</h2></div><div class="in" id="capbox">Cargando…</div></section>
   <div class="legend">
-    <p><b>Parámetros</b>: tamaño del modelo en miles de millones (B) o billones (T). En los modelos de «mezcla de expertos» (MoE) se indica el total y, después, los que se usan en cada palabra (<i>120B · 12B activos</i>): responden como un modelo grande pero tan rápido como uno pequeño. «Efectivos» (e4B) es un modelo optimizado para equivaler a uno de ese tamaño. Google no publica el tamaño de Gemini («—»). El dato se deduce del nombre del modelo.<br>
+    <p><b>Capacidad</b>: nota de 0 a 10 que usa Miolo automático para elegir modelo (ver <a href="#capacidad">cómo se calcula</a>); entre paréntesis, lo que suman o restan las valoraciones. <b>Valoración</b>: 👍 y 👎 que le han dado todos los usuarios a sus respuestas.<br>
+    <b>Parámetros</b>: tamaño del modelo en miles de millones (B) o billones (T). En los modelos de «mezcla de expertos» (MoE) se indica el total y, después, los que se usan en cada palabra (<i>120B · 12B activos</i>): responden como un modelo grande pero tan rápido como uno pequeño. «Efectivos» (e4B) es un modelo optimizado para equivaler a uno de ese tamaño. Google no publica el tamaño de Gemini («—»). El dato se deduce del nombre del modelo.<br>
     <b>Contexto</b>: cuánto texto cabe en una conversación (pregunta, historial y documentos), en tokens; 1k ≈ 750 palabras. <b>Salida máx.</b>: lo más largo que puede ser una respuesta.<br>
     <b>🧠 Razona</b>: puede pensar paso a paso antes de responder (casilla «Pensar»). <b>👁 Imágenes</b>: entiende imágenes adjuntas.<br>
     <b>🌐 Internet</b>: «Busca en internet» si el propio modelo consulta la web antes de responder; «Memoria interna» si sólo sabe lo que aprendió al entrenarse (no conoce noticias, precios ni hechos posteriores). Con el botón 🌐 de la caja de escribir, Miolo busca en internet y le pasa los resultados a <b>cualquier</b> modelo.<br>
@@ -148,6 +159,8 @@ const COLS = [
   {k:"vision", t:"👁 Imágenes", v:m => m.vision ? 0 : 1},
   {k:"web", t:"🌐 Internet", v:m => searches(m) ? 0 : 1},
   {k:"limits", t:"Límites", v:m => limitsTxt(m)},
+  {k:"cap", t:"Capacidad", num:true, v:m => m.capacity?.final ?? -1},
+  {k:"votes", t:"Valoración", num:true, v:m => m.votes ? (m.votes.up - m.votes.down) * 1000 + m.votes.up : -1e9},
   {k:"uses", t:"Uso 30 d", num:true, v:m => m.uses_30d?.n || 0},
   {k:"seen", t:"Añadido", num:true, v:m => m.first_seen || 0},
 ];
@@ -168,8 +181,29 @@ function rowHtml(m, seedTime){
     <td>${m.vision ? '<span class="yes">Sí</span>' : '<span class="no">No</span>'}</td>
     <td>${searches(m) ? '<span class="yes" title="El propio modelo busca en internet antes de responder">Busca en internet</span>' : '<span class="no" title="Responde con lo que aprendió al entrenarse: no conoce lo ocurrido después. Activa 🌐 en la caja de escribir para que Miolo le pase resultados de internet.">Memoria interna</span>'}</td>
     <td>${esc(limitsTxt(m))}</td>
+    <td class="num">${capTxt(m)}</td>
+    <td class="num votes">${m.votes && (m.votes.up || m.votes.down) ? `<span title="${m.votes.up} a favor y ${m.votes.down} en contra (capacidad ${m.votes.adj > 0 ? "+" : ""}${String(m.votes.adj).replace(".", ",")})">👍 ${m.votes.up} · 👎 ${m.votes.down}</span>` : '<span class="no">—</span>'}</td>
     <td class="num">${m.uses_30d?.n ? fmtN(m.uses_30d.n) : '<span class="no">0</span>'}</td>
     <td class="num">${m.provider === "local" ? "—" : fmtD(m.first_seen)}</td></tr>`;
+}
+const SRC = {aa: "AA", tabla: "tabla", "tamaño": "tamaño", defecto: "—"};
+const dec = n => String(n).replace(".", ",");
+function capTxt(m){
+  const c = m.capacity; if (!c) return '<span class="no">—</span>';
+  const adj = m.votes?.adj || 0;
+  return `<span class="cap" title="${esc(c.rule + (adj ? `\nValoraciones: ${adj > 0 ? "+" : ""}${dec(adj)}` : "") + `\nNota usada: ${dec(c.final)} de 10`)}">${dec(c.final)}${adj ? `<small>(${adj > 0 ? "+" : ""}${dec(adj)})</small>` : ""}<span class="capsrc">${SRC[c.src] || c.src}</span></span>`;
+}
+function renderRules(){
+  const r = data.capacity_rules; if (!r) return;
+  const aa = r.aa || {};
+  $("capbox").innerHTML = `<p>La <b>capacidad</b> es una nota de 0 a 10 que estima lo bien que responde cada modelo. Miolo automático la combina con la velocidad (medida en esta web), los cupos que quedan y la especialidad de cada modelo para elegir cuál responde a cada pregunta. Se calcula así, en este orden:</p>
+    <ol>
+      <li><b>Artificial Analysis</b> <span class="capsrc">AA</span>: ${aa.available ? `si el modelo tiene puntuación en su <i>Intelligence Index</i>, la nota sale de ella (índice ${aa.min} → ${dec(aa.qmin)} … índice ${aa.max} → ${dec(aa.qmax)}). Datos de <a href="https://artificialanalysis.ai/" target="_blank" rel="noopener">Artificial Analysis</a>, actualizados ${aa.updated ? new Date(aa.updated).toLocaleString("es-ES", {dateStyle: "short", timeStyle: "short"}) : "—"} (${aa.scored} modelos con puntuación). Sólo se usa a partir del índice ${aa.min_ii}: por debajo, su índice (muy exigente) apenas distingue entre modelos pequeños y medianos, y manda la tabla.` : "todavía sin datos (falta la clave de su API en el servidor)."}</li>
+      <li><b>Tabla de Miolo</b> <span class="capsrc">tabla</span>: si no hay puntuación, la primera regla que encaja con el nombre del modelo:
+        <div class="tw"><table><thead><tr><th>Modelos</th><th class="num">Nota</th></tr></thead><tbody>${r.table.map(x => `<tr><td>${esc(x.rule)}</td><td class="num">${dec(x.q)}</td></tr>`).join("")}</tbody></table></div></li>
+      <li><b>Tamaño</b> <span class="capsrc">tamaño</span>: si tampoco encaja ninguna regla, según los parámetros que indica el nombre: ${r.size.map(x => x.min ? `≥ ${x.min}B → ${dec(x.q)}` : `menos → ${dec(x.q)}`).join(" · ")}. Sin ningún dato, 6.</li>
+      <li><b>Valoraciones</b>: a esa nota se le suman los 👍 y se le restan los 👎 de todos los usuarios: <code>2 × (👍 − 👎) / (👍 + 👎 + 4)</code>. Un voto mueve unos 0,4 puntos y, por muchos que haya, nunca más de 2.</li>
+    </ol>`;
 }
 function render(){
   const q = $("q").value.trim().toLowerCase(), fp = $("fprov").value;
@@ -213,7 +247,7 @@ async function load(){
   const sel = $("fprov"), cur = sel.value;
   sel.innerHTML = '<option value="">Todos los proveedores</option>' + data.providers.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
   sel.value = cur;
-  summary(); render();
+  summary(); render(); renderRules();
 }
 for (const id of ["q", "fprov", "favail", "freason", "fvision"]) $(id).addEventListener("input", render);
 $("reload").onclick = load;

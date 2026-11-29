@@ -419,6 +419,7 @@ router.init(usage_records, lambda pid, mid, tz: local_daily_count(pid, mid, tz),
             lambda: max(0, CF_DAILY_NEURONS - cf_neurons_today()) if cloudflare() else None, local_state)
 router.load_cooldown(DATA_DIR / "auto_cooldown.json")
 router.load_feedback(DATA_DIR / "feedback.json")
+router.aa_load(DATA_DIR, Path(os.environ.get("AA_KEY_FILE", providers.KEY_DIR / "artificialanalysis.key")))
 
 
 def all_remote_names():
@@ -462,6 +463,11 @@ def models_catalog(user=None):
     models += providers.catalog_view()
     for m in models:
         m["uses_30d"] = uses.get((m["provider"], m["id"]), {"n": 0, "tokens": 0})
+        if m["provider"] != "local":  # nota de capacidad para Miolo automático (y de dónde sale) y valoraciones 👍/👎
+            cap, fb = router.capacity(m["provider"], m["id"], m.get("name") or ""), router.votes_of(m["key"])
+            m["capacity"] = dict(cap, final=round(max(0.0, min(10.0, cap["q"] + fb["adj"])), 1))
+            m["capacity"].pop("aa", None)
+            m["votes"] = fb
         m["active"] = (cfg.get("active") == "local" and m["provider"] == "local" and m["id"] == cfg["model"]) or \
                       (m["provider"] != "local" and cfg.get("active") == m["key"])
         m["default"] = (cfg["default_active"] == "local" and m["provider"] == "local" and m["id"] == cfg["model"]) or \
@@ -469,7 +475,9 @@ def models_catalog(user=None):
     provs = [{"id": "local", "name": "Raspberry Pi (local)", "available": True}] + \
             [{"id": p.id, "name": p.name, "available": p.available(), "rpm_limit": p.rpm_limit,
               "limits_per_model": p.limits_per_model, "updated": int(p.cache["t"] * 1000)} for p in providers.PROVIDERS.values()]
-    return {"providers": provs, "models": models, "now": now_ms()}
+    rules = {"table": [{"rule": label, "q": q} for _rx, q, label in router.QUALITY],
+             "size": [{"min": lim, "q": q} for lim, q in router.SIZE_RULES], "aa": router.aa_info()}
+    return {"providers": provs, "models": models, "now": now_ms(), "capacity_rules": rules}
 
 
 def modelname_local(f):

@@ -50,38 +50,192 @@ def profile_of(active):
 
 # ------------------------------------------------------------ características de cada modelo
 # Capacidad estimada (0-10). Lo primero que coincide manda; si nada coincide, se deduce del tamaño.
-QUALITY = [
-    (r"gemini-[\d.]+-pro|gemini-pro", 9.5),
-    (r"kimi-k3|mistral-large|nemotron-3-ultra|step-5|glm-5(?!\.\d-flash)|deepseek-(v4|r2)", 9.0),
-    (r"gpt-oss-120b|qwen3\.\d+-(27|32|72|235)b|gemma-4-31b|nemotron-3\.5-super|gemini-4-", 8.3),
-    (r"gemini-[\d.]*-?flash(?!-lite)|gemini-flash-latest|minimax-m3|glm-5\.\d-flash", 8.0),
-    (r"flash-lite|gemma-4-26b|gpt-oss-20b|glm-4\.7|llama-3\.3-70b|llama-4-scout|mistral-small|"
-     r"qwen2\.5-coder-32b|ernie|nemotron-3\.5-lightning|nemotron-3-nano", 7.0),
-    (r"gemma-3-12b|eurollm|apertus|sea-lion|clairic|clef|laguna|flint", 5.5),
-    (r"gemma-3-4b|bolt-e4b|granite.*micro|lfm|phonellm|allam|1\.7b|3b-instruct", 3.5),
+QUALITY = [  # (expresión sobre el nombre, nota, descripción legible para la página de detalles)
+    (r"gemini-4-neon|gemini-4-carbon", 9.5, "Gemini 4 Neon y Carbon"),
+    (r"gemini-[\d.]+-pro|gemini-pro", 9.0, "Gemini Pro (2.5, 3.x)"),
+    (r"gemini-4-", 9.0, "Otros Gemini 4 (Hydrogen, Argon…)"),
+    (r"kimi-k3", 8.8, "Kimi K3"),
+    (r"glm-5(?!\.\d-flash)|deepseek-(v4|r2)", 8.3, "GLM 5, DeepSeek V4/R2"),
+    (r"ernie-5|minimax-m3|step-5|glm-5\.\d-flash", 8.0, "ERNIE 5, MiniMax M3, Step 5, GLM 5.x Flash"),
+    (r"mistral-large|gemini-[\d.]*-?flash(?!-lite)|gemini-flash-latest", 7.8, "Mistral Large, Gemini Flash"),
+    (r"qwen3\.\d+-(27|32|72|235)b", 7.5, "Qwen3.x de 27B o más"),
+    (r"nemotron-3\.5-super|nemotron-3-ultra", 6.8, "Nemotron 3.5 Super y Nemotron 3 Ultra"),
+    (r"flash-lite|gpt-oss-120b|glm-4\.7|llama-3\.3-70b|llama-4-scout|mistral-small|qwen2\.5-coder-32b", 6.5,
+     "Gemini Flash-Lite, GPT-OSS 120B, GLM 4.7, Llama 3.3 70B y 4 Scout, Mistral Small, Qwen2.5 Coder"),
+    (r"nemotron-3\.5-lightning|nemotron-3-nano|gemma-4-(26|31)b|gpt-oss-20b", 6.0,
+     "Nemotron Lightning y Nano, Gemma 4 26B/31B, GPT-OSS 20B"),
+    (r"gemma-3-12b|eurollm|apertus|sea-lion|clairic|clef|laguna|flint", 5.0, "Modelos de 8–12B (Gemma 3 12B, EuroLLM, Apertus…)"),
+    (r"gemma-3-4b|bolt-e4b|granite.*micro|lfm|phonellm|allam|1\.7b|3b-instruct", 3.5, "Modelos diminutos (≤ 4B)"),
 ]
 SKIP = re.compile(r"customtools|guard|allam|phonellm|lfm-\d", re.I)  # sin interés para chatear
 CODE_STRONG = re.compile(r"coder|codestral|devstral|laguna|qwen.*coder", re.I)
 CODE_GOOD = re.compile(r"qwen3|gpt-oss|kimi|glm|minimax|mistral-large|step-|deepseek|gemini-[\d.]+-pro|gemini-pro|"
                        r"nemotron-3-ultra|nemotron-3\.5-super|gemini-[\d.]*-?flash(?!-lite)", re.I)
-FAST_NAME = re.compile(r"lite|lightning|bolt|flash|fast|mini|nano|micro|(?<![\d.])(20|4|8|9)b\b|e4b|scout", re.I)
-SLOW_NAME = re.compile(r"pro\b|-pro|ultra|large|1t-|550b|kimi|thinking|reasoning|step-5", re.I)
+# palabras completas: «mini» no debe encajar dentro de «gemini»
+FAST_NAME = re.compile(r"(?<![a-z])(lite|lightning|bolt|flash|fast|mini|nano|micro|scout)(?![a-z])|(?<![\d.])(20|4|8|9)b\b|e4b", re.I)
+SLOW_NAME = re.compile(r"(?<![a-z])(pro|ultra|large|thinking|reasoning)(?![a-z])|1t-|550b|kimi|step-5", re.I)
 PROV_SPEED = {"gq": 9.0, "gm": 7.0, "cf": 6.5, "nv": 5.0, "or": 4.0}
 PROV_BIAS = {"gq": 0.2, "gm": 0.3}  # desempate: proveedores estables y con buen cupo
 
 
-def quality_of(prov_id, mid, name=""):
+SIZE_RULES = [(200, 8.5), (70, 7.5), (25, 6.5), (10, 5.5), (5, 4.5), (0, 3.5)]
+
+
+def capacity(prov_id, mid, name=""):
+    """Nota de capacidad (0-10) sin las valoraciones y de dónde sale: {q, src, rule}."""
+    aa = aa_score(prov_id, mid, name)
+    if aa:
+        return {"q": aa["q"], "src": "aa", "rule": f"Artificial Analysis: «{aa['name']}», índice {aa['ii']}", "aa": aa}
     s = f"{mid} {name}".lower().replace(" ", "-")
-    for rx, q in QUALITY:
+    for rx, q, label in QUALITY:
         if re.search(rx, s):
-            return q
+            return {"q": q, "src": "tabla", "rule": label}
     if prov_id == "or" and mid == "openrouter/free":
-        return 6.0
+        return {"q": 6.0, "src": "tabla", "rule": "Automático de OpenRouter (modelo desconocido)"}
     sz = providers.param_size(mid) or {}
     tot = sz.get("total") or (sz.get("active") or 0) * 2
     if not tot:
-        return 6.0
-    return 9.0 if tot >= 200 else 8.0 if tot >= 70 else 7.0 if tot >= 25 else 6.0 if tot >= 10 else 5.0 if tot >= 5 else 3.5
+        return {"q": 6.0, "src": "defecto", "rule": "Sin datos: nota neutra"}
+    q = next(v for lim, v in SIZE_RULES if tot >= lim)
+    return {"q": q, "src": "tamaño", "rule": f"Por tamaño ({tot:g}B)"}
+
+
+def quality_of(prov_id, mid, name=""):
+    return capacity(prov_id, mid, name)["q"]
+
+
+# ------------------------------------------------------------ Artificial Analysis (capacidad)
+# Su «Intelligence Index» da la nota de capacidad de los modelos que tiene puntuados. Se descarga como mucho una
+# vez al día (API gratuita, 100 consultas/día; hoy son 2 páginas) y se guarda en data/aa_models.json.
+# Atribución obligatoria: se cita en la página «Detalles de los modelos».
+AA = {"key_file": None, "cache": None, "data": None, "lock": threading.Lock(), "busy": False, "error": None}
+AA_URL = "https://artificialanalysis.ai/api/v2/language/models/free"
+AA_TTL = 86400
+AA_STOP = {"it", "instruct", "chat", "preview", "latest", "free", "fp8", "fast", "hf", "reasoning", "thinking", "max",
+           "high", "low", "xhigh", "medium", "minimal", "non", "nonreasoning", "adaptive", "exp", "experimental", "nvidia"}
+AA_MIN_II = 10  # por debajo, el índice (versión 5, muy exigente) no distingue bien: se usa la tabla
+
+
+def aa_tokens(s):
+    s = re.sub(r"\([^)]*\)", " ", s.lower())          # «(High)», «(Reasoning)»: variante de esfuerzo
+    s = s.split("/")[-1].replace("@cf", "")
+    s = re.sub(r"[^a-z0-9]+", "-", s.replace(".", "-"))
+    toks = [t for t in s.split("-") if t and t not in AA_STOP and not re.fullmatch(r"a\d+b|v\d+|\d+gb|\d{4}", t)]
+    return set(toks)
+
+
+def aa_load(data_dir, key_file):
+    AA["key_file"], AA["cache"] = key_file, data_dir / "aa_models.json"
+    try:
+        AA["data"] = json.loads(AA["cache"].read_text())
+    except (OSError, ValueError):
+        AA["data"] = None
+
+
+def aa_fetch():
+    """Descarga el catálogo (todas las páginas). Nunca registra la clave."""
+    try:
+        key = AA["key_file"].read_text().strip() if AA["key_file"] and AA["key_file"].exists() else None
+        if not key:
+            return
+        import urllib.request
+        models, page = [], 1
+        while page <= 10:
+            req = urllib.request.Request(f"{AA_URL}?page={page}", headers={
+                "x-api-key": key, "User-Agent": "Miolo/1.0 (+https://github.com/mgestal/miolo)"})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                j = json.load(r)
+            for m in j.get("data") or []:
+                ev = m.get("evaluations") or {}
+                models.append({"name": m.get("name"), "slug": m.get("slug"), "creator": (m.get("model_creator") or {}).get("name"),
+                               "ii": ev.get("artificial_analysis_intelligence_index"),
+                               "coding": ev.get("artificial_analysis_coding_index"),
+                               "tps": (m.get("performance") or {}).get("median_output_tokens_per_second"),
+                               "ttft": (m.get("performance") or {}).get("median_time_to_first_token_seconds"),
+                               "released": m.get("release_date")})
+            if not (j.get("pagination") or {}).get("has_more"):
+                break
+            page += 1
+        if models:
+            AA["data"] = {"t": int(time.time() * 1000), "version": j.get("intelligence_index_version"), "models": models}
+            AA["cache"].write_text(json.dumps(AA["data"], ensure_ascii=False))
+            AA["error"] = None
+            aa_match.cache_clear()
+    except Exception as e:
+        AA["error"] = f"{type(e).__name__} {getattr(e, 'code', '')}".strip()
+        print("artificial analysis:", AA["error"])
+    finally:
+        AA["busy"] = False
+
+
+def aa_refresh():
+    """Descarga en segundo plano si los datos tienen más de un día (o no hay)."""
+    d = AA["data"]
+    if AA["busy"] or not AA["key_file"] or not AA["key_file"].exists():
+        return
+    if d and time.time() - d["t"] / 1000 < AA_TTL:
+        return
+    if AA.get("last_try") and time.time() - AA["last_try"] < 3600:  # si falló, no reintentar en cada pregunta
+        return
+    AA["busy"], AA["last_try"] = True, time.time()
+    threading.Thread(target=aa_fetch, daemon=True).start()
+
+
+import functools  # noqa: E402
+
+
+@functools.lru_cache(maxsize=2048)
+def aa_match(prov_id, mid, name):
+    """Modelo de Artificial Analysis que corresponde a uno nuestro (o None). Los nombres no coinciden exactamente:
+    se comparan los «tokens» del id (sin variantes de esfuerzo, sufijos como «instruct» ni parámetros activos).
+    Vale si son iguales o si al nuestro sólo le sobra el tamaño (p. ej. «…-120b-a12b» frente a «… Super VL»)."""
+    d = AA["data"]
+    if not d:
+        return None
+    ours = aa_tokens(mid)
+    best, best_rank = None, None
+    for m in d["models"]:
+        if m.get("ii") is None or m["ii"] < AA_MIN_II:
+            continue
+        for cand in {m.get("slug") or "", m.get("name") or ""}:
+            t = aa_tokens(cand)
+            if not t:
+                continue
+            if t == ours:
+                rank = (2, len(t), m["ii"])
+            elif t < ours and all(re.fullmatch(r"\d+(b|t|e)?|e\d+b", x) for x in ours - t):
+                rank = (1, len(t), m["ii"])
+            else:
+                continue
+            if best_rank is None or rank > best_rank:
+                best, best_rank = m, rank
+    return best
+
+
+def aa_to_q(ii):
+    """Índice de Artificial Analysis -> nota 0-10, en la misma escala que la tabla de Miolo."""
+    return round(max(3.0, min(10.0, AA_Q0 + AA_QK * ii)), 1)
+
+
+AA_Q0, AA_QK = 6.3, 0.053  # misma escala que la tabla: índice 61,5 -> 9,6; 46,6 -> 8,8; 27,7 -> 7,8; 11,8 -> 6,9
+
+
+def aa_score(prov_id, mid, name=""):
+    aa_refresh()
+    m = aa_match(prov_id, mid, name or "")
+    if not m:
+        return None
+    return {"q": aa_to_q(m["ii"]), "ii": round(m["ii"], 1), "name": m["name"], "slug": m.get("slug")}
+
+
+def aa_info():
+    d = AA["data"]
+    if not d:
+        return {"available": False, "error": AA["error"], "has_key": bool(AA["key_file"] and AA["key_file"].exists())}
+    iis = [m["ii"] for m in d["models"] if m.get("ii") is not None and m["ii"] >= AA_MIN_II]
+    return {"available": True, "updated": d["t"], "scored": len(iis), "total": len(d["models"]),
+            "min": round(min(iis)), "max": round(max(iis)), "qmin": aa_to_q(min(iis)), "qmax": aa_to_q(max(iis)),
+            "q0": AA_Q0, "qk": AA_QK, "min_ii": AA_MIN_II, "error": AA["error"]}
 
 
 def speed_prior(prov_id, mid):
