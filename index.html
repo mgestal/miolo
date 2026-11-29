@@ -175,6 +175,12 @@ main{flex:1;overflow-y:auto;padding:16px}
 .msg{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere}
 .msg.user{background:var(--user);border-color:transparent;margin-left:auto;width:fit-content;max-width:85%;min-width:min(200px,85%);border-radius:14px 14px 4px 14px}
 .msg.assistant{position:relative;border-radius:4px 14px 14px 14px}
+.msg.user{position:relative}
+.msg .mtime{position:absolute;right:-52px;bottom:8px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;cursor:default;white-space:nowrap}
+@media (max-width:1100px){.msg .mtime{position:static;display:block;text-align:right;margin:2px -4px -4px 0;font-size:11px}}
+@media print{.msg .mtime{position:static;display:block;text-align:right}}
+.daysep{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:16px 0 10px;text-transform:capitalize}
+.daysep::before,.daysep::after{content:"";flex:1;border-top:1px solid var(--line)}
 .msg.assistant::before{content:"";position:absolute;left:-40px;top:2px;width:28px;height:28px;border-radius:8px;background:url(icons/icon.svg) center/contain no-repeat}
 @media (max-width:1100px){.msg.assistant::before{display:none}.msg.assistant{border-radius:10px}}
 .msg.summary{background:var(--sum);border-color:var(--sum-line)}
@@ -1392,7 +1398,7 @@ $("exportMd").onclick = () => {
   let md = `# ${cur.title}\n\n- Modelo: ${st.model?.file || "?"}\n- Creada: ${new Date(cur.created).toLocaleString("es-ES")}\n- Actualizada: ${new Date(cur.updated).toLocaleString("es-ES")}\n` + (proj ? `- Carpeta: ${proj}\n` : "");
   if (cur.settings?.system) md += `\n> **Prompt de sistema:** ${cur.settings.system.replace(/\n/g,"\n> ")}\n`;
   for (const m of cur.messages){
-    if (m.role==="user") md += `\n## 🧑 Usuario\n\n${fullContent(m)}\n`;
+    if (m.role==="user"){ const t = msgTime(cur.messages, cur.messages.indexOf(m)); md += `\n## 🧑 Usuario${t ? " · " + new Date(t).toLocaleString("es-ES", {dateStyle: "short", timeStyle: "short"}) : ""}\n\n${fullContent(m)}\n`; }
     else if (m.role==="summary") md += `\n## 🗜 Resumen de la conversación anterior\n\n${m.content}\n`;
     else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats?.web?.sources?.length) md += `\nFuentes:\n` + m.stats.web.sources.map((x, i) => `${i + 1}. [${x.title}](${x.url})`).join("\n") + "\n"; if (m.stats?.consensus?.length) md += `\n<details><summary>Respuestas de cada modelo (consenso)</summary>\n\n` + m.stats.consensus.map(x => `### ${x.name} (${x.provider || ""})\n\n${x.text || "_No respondió: " + (x.error || "?") + "_"}`).join("\n\n") + `\n\n</details>\n`; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
   }
@@ -1522,12 +1528,40 @@ function msgHtml(m){
     (m.error ? `<div class="errbar"><button type="button" class="retry">${I("retry")}Reintentar</button><button type="button" class="ghost othermodel">${I("bot")}Probar con otro modelo</button></div>` : "");
 }
 const lastSummaryIdx = msgs => { for (let i = msgs.length-1; i >= 0; i--) if (msgs[i].role==="summary") return i; return -1; };
+/* hora de cada pregunta (y separadores de fecha). Las preguntas antiguas no la guardaban: se deduce de la respuesta */
+function msgTime(msgs, i){
+  const m = msgs[i]; if (!m) return null;
+  if (m.t) return m.t;
+  if (m.role === "user"){ const n = msgs[i + 1]; return n?.stats?.at ? n.stats.at - (n.stats.seconds || 0) * 1000 : null; }
+  return m.stats?.at || null;
+}
+const dayKey = t => new Date(t).toDateString();
+function dayLabel(t){
+  const d = new Date(t), now = new Date(), y = new Date(now.getTime() - 86400000);
+  if (d.toDateString() === now.toDateString()) return "Hoy";
+  if (d.toDateString() === y.toDateString()) return "Ayer";
+  return d.toLocaleDateString("es-ES", {weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : {year: "numeric"})});
+}
+function daySep(t){ const n = document.createElement("div"); n.className = "daysep"; n.textContent = dayLabel(t); return n; }
+const hhmm = t => new Date(t).toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"});
+function setTime(el, msgs, i){
+  const t = msgTime(msgs, i); el.querySelector(".mtime")?.remove(); if (!t || msgs[i].role !== "user") return;
+  const ans = msgs[i + 1], secs = ans?.stats?.seconds;
+  const s = document.createElement("span"); s.className = "mtime"; s.textContent = hhmm(t);
+  s.title = new Date(t).toLocaleString("es-ES", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit"}) +
+    (secs != null ? `\nRespuesta: ${hhmm(t + secs * 1000)} (tardó ${secs < 60 ? secs.toFixed(1).replace(".", ",") + " s" : Math.round(secs / 60) + " min"})` : "");
+  el.appendChild(s);
+}
+function lastDay(msgs, upto){ for (let i = upto - 1; i >= 0; i--){ const t = msgTime(msgs, i); if (t) return dayKey(t); } return null; }
 function renderChat(){
   const msgs = cur?.messages || [];
   $("chat").innerHTML = msgs.length ? "" : `<p class="empty"></p>`; renderChatHint();
   const ls = lastSummaryIdx(msgs);
+  let day = null;
   msgs.forEach((m, i) => {
-    const d = addMsg(m.role); d.dataset.idx = i; d.innerHTML = msgHtml(m);
+    const t = msgTime(msgs, i);
+    if (t && dayKey(t) !== day){ day = dayKey(t); $("chat").appendChild(daySep(t)); }
+    const d = addMsg(m.role); d.dataset.idx = i; d.innerHTML = msgHtml(m); setTime(d, msgs, i);
     if (i < ls) d.classList.add("old");
     if (i === ls && ls > 0){ const n = document.createElement("div"); n.className="oldnote"; n.textContent = "Los mensajes anteriores ya no se envían al modelo: los sustituye este resumen."; d.after(n); }
   });
@@ -1932,7 +1966,7 @@ $("form").onsubmit = async e => {
   const incoming = estTok(text) + attachments.reduce((a,f)=>a+estTok(f.text||""),0);
   if ($("autoCompact").checked && n && used + incoming > n*0.8) await compact(true);
 
-  const um = {role:"user", content:text};
+  const um = {role:"user", content:text, t: Date.now()};
   const txt = attachments.filter(f => f.kind !== "image"), imgs = attachments.filter(f => f.kind === "image");
   if (txt.length) um.files = txt.map(f => ({name:f.name, size:f.size, text:f.text, ...(f.pdf ? {pdf:true} : {})}));
   if (imgs.length) um.images = imgs.map(f => ({id:f.id, name:f.name, size:f.size}));
@@ -1942,8 +1976,9 @@ $("form").onsubmit = async e => {
 };
 // Envía una pregunta y guarda la respuesta (también lo usa «Reintentar» tras un error)
 async function runTurn(sess, um){
+  if (lastDay(sess.messages, sess.messages.length) !== dayKey(um.t || Date.now())){ $("chat").querySelector(".empty")?.remove(); $("chat").appendChild(daySep(um.t || Date.now())); }
   sess.messages.push(um);
-  const ud = addMsg("user"); ud.dataset.idx = sess.messages.length-1; ud.innerHTML = msgHtml(um);
+  const ud = addMsg("user"); ud.dataset.idx = sess.messages.length-1; ud.innerHTML = msgHtml(um); setTime(ud, sess.messages, sess.messages.length - 1);
   const box = addMsg("assistant");
   const set = currentSettings();
   const defaults = samplingDefaults(set.think);
@@ -1994,6 +2029,7 @@ async function runTurn(sess, um){
   box.dataset.idx = sess.messages.length;
   box.innerHTML = msgHtml(msg);
   sess.messages.push(msg);
+  setTime(ud, sess.messages, sess.messages.length - 2);  // añade al título la hora de la respuesta
   busy = false; updateSend(); scroll();
   notifyDone(sess, msg);
   await saveSession(sess);
@@ -2007,7 +2043,7 @@ $("chat").addEventListener("click", async e => {
   if (!e.target.closest(".errbar .retry") || busy || !cur) return;
   const sess = cur, msgs = sess.messages;
   if (!msgs.at(-1)?.error || msgs.at(-2)?.role !== "user" || !canSend()) return;
-  msgs.pop(); const um = msgs.pop();
+  msgs.pop(); const um = msgs.pop(); um.t = Date.now();
   renderChat();
   await runTurn(sess, um);
 });
@@ -2057,10 +2093,11 @@ $("imgBtn").onclick = async () => {
   if (!canSend()) return;
   if (!cur) await newSession(prompt.replace(/\s+/g, " ").slice(0, 60));
   else if (!cur.messages.length && cur.title === "Nueva sesión"){ cur.title = prompt.replace(/\s+/g, " ").slice(0, 60); $("stitle").value = cur.title; }
-  const sess = cur, um = {role: "user", content: prompt, gen: "image"};
+  const sess = cur, um = {role: "user", content: prompt, gen: "image", t: Date.now()};
   $("input").value = ""; $("input").style.height = "auto";
+  if (lastDay(sess.messages, sess.messages.length) !== dayKey(um.t)){ $("chat").querySelector(".empty")?.remove(); $("chat").appendChild(daySep(um.t)); }
   sess.messages.push(um);
-  const ud = addMsg("user"); ud.dataset.idx = sess.messages.length - 1; ud.innerHTML = msgHtml(um);
+  const ud = addMsg("user"); ud.dataset.idx = sess.messages.length - 1; ud.innerHTML = msgHtml(um); setTime(ud, sess.messages, sess.messages.length - 1);
   const box = addMsg("assistant"); box.innerHTML = '<span class="muted small">🖼️ Generando la imagen con FLUX (unos segundos)…</span>'; scroll();
   busy = true; updateSend(); $("imgBtn").classList.add("busy");
   let r; try { r = await api("image", "POST", {prompt}); } catch(e){ r = {error: e.message}; }
