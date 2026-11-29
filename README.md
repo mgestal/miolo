@@ -28,7 +28,7 @@
 ## Arquitectura
 
 ```
-Navegador ──► Apache (/llm/) ──► app.py (127.0.0.1:8090, servicio systemd de usuario llm-webui)
+Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio systemd de usuario llm-webui)
                                    ├─► llama-server (127.0.0.1:8081, servicio llama-qwen, bajo demanda)
                                    └─► APIs de los proveedores en la nube (las claves solo están en el servidor)
 ```
@@ -136,12 +136,12 @@ Después abre <http://localhost:8090/>.
 ```bash
 sudo apt install -y apache2
 sudo a2enmod proxy proxy_http headers
-sudo cp /var/www/llm/deploy/apache-llm.conf /etc/apache2/conf-available/llm.conf
-sudo a2enconf llm
+sudo cp /var/www/llm/deploy/apache-miolo.conf /etc/apache2/conf-available/miolo.conf
+sudo a2enconf miolo
 sudo systemctl reload apache2
 ```
 
-Antes de recargar, edita en `llm.conf` las redes que pueden acceder (bloque `RequireAny`). La web queda en `http(s)://TU-SERVIDOR/llm/`. Si la publicas en Internet, usa HTTPS: con `X-Forwarded-Proto=https` la cookie de sesión lleva la marca `Secure`.
+Antes de recargar, edita en `miolo.conf` las redes que pueden acceder (bloque `RequireAny`). La web queda en `http(s)://TU-SERVIDOR/miolo/`. Para servirla en otra ruta, cambia `/miolo` en las tres líneas que la nombran (la cookie de sesión toma la ruta de `X-Forwarded-Prefix`). Si la publicas en Internet, usa HTTPS: con `X-Forwarded-Proto=https` la cookie de sesión lleva la marca `Secure`.
 
 ### 7. Proveedores gratuitos en la nube (opcionales)
 

@@ -113,7 +113,7 @@ def load_config():
 
 def write_env(cfg):
     write_atomic(ENV_FILE, (
-        "# Generado por la interfaz web /llm/ (no editar a mano: usa Ajustes en la web)\n"
+        "# Generado por Miolo (no editar a mano: usa Ajustes en la web)\n"
         f"LLM_MODEL={MODELS_DIR / cfg['model']}\n"
         f"LLM_CTX={int(cfg['ctx'])}\n"
         f"LLM_THREADS={int(cfg['threads'])}\n"))
