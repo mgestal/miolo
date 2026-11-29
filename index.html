@@ -364,6 +364,17 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 #srcAuto input{margin:3px 0 0;width:auto;flex:none}
 #srcAuto b{display:block;font-size:14px}
 #srcAuto small{display:block;color:var(--muted);font-size:12px;line-height:1.35;margin-top:2px}
+#srcAuto .seeprev{margin-top:4px;padding:1px 0;border:0;background:none;color:var(--accent);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+#srcAuto .seeprev .ic{width:12px;height:12px}
+#autoPrev{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:6px;font-size:13px;background:var(--panel)}
+#autoPrev .aphead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+#autoPrev .aprow{display:grid;grid-template-columns:110px 1fr;gap:6px;padding:3px 0;border-top:1px solid var(--line);align-items:start}
+#autoPrev .apcat{color:var(--muted);padding-top:2px}
+#autoPrev .apchips{display:flex;flex-wrap:wrap;gap:4px}
+#autoPrev .apchip{border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:11.5px;white-space:nowrap;cursor:help}
+#autoPrev .apchip.first{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+#autoPrev .apchip.lr{opacity:.65;border-style:dashed}
+#autoPrev .apchip i{font-style:normal;color:var(--muted);font-weight:400}
 details.consensus{font-size:13px;margin:8px 0 2px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--panel)}
 details.consensus>summary{cursor:pointer;color:var(--muted);display:flex;align-items:center;gap:6px}
 details.consensus .ans{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
@@ -506,6 +517,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
         <label id="srcOrLbl" title="Eliges tú un modelo gratuito concreto de un proveedor en la nube"><input type="radio" name="cfgSrc" value="cloud"> <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg> Nube gratis</label>
       </div>
       <div id="srcAuto" hidden role="radiogroup" aria-label="Perfil automático"></div>
+      <div id="autoPrev" hidden></div>
       <div class="help" id="srcAutoHelp" hidden>Miolo elige en cada pregunta el modelo gratuito más adecuado según lo que preguntas (código, razonamiento, imágenes, longitud), lo que queda de cada cupo y la velocidad medida. Si el elegido falla, prueba con el siguiente. Debajo de cada respuesta verás qué modelo contestó y por qué.</div>
       <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
@@ -891,10 +903,35 @@ function fillAuto(act){
   $("srcAutoLbl").hidden = !ps.length;
   $("srcAuto").innerHTML = ps.map(p => {
     const off = p.id !== "private" && !cloud;
-    return `<label class="${off ? "off" : ""}" title="${off ? "Hace falta configurar al menos un proveedor en la nube" : esc(p.desc)}"><input type="radio" name="cfgAuto" value="${esc(p.key)}" ${p.key === act ? "checked" : ""} ${off ? "disabled" : ""}><span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></span></label>`;
+    return `<label class="${off ? "off" : ""}" title="${off ? "Hace falta configurar al menos un proveedor en la nube" : esc(p.desc)}"><input type="radio" name="cfgAuto" value="${esc(p.key)}" ${p.key === act ? "checked" : ""} ${off ? "disabled" : ""}><span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small><button type="button" class="seeprev" data-prof="${esc(p.id)}" title="Qué modelos elegiría ahora este perfil para cada tipo de pregunta">${I("list")}Ver modelos</button></span></label>`;
   }).join("");
   if (!document.querySelector("input[name=cfgAuto]:checked")) document.querySelector("input[name=cfgAuto]:not(:disabled)")?.click();
+  $("autoPrev").hidden = true; autoPrevFor = null;
 }
+/* «Ver modelos»: qué elegiría ahora cada perfil (cambia con los cupos, los fallos y la velocidad medida) */
+let autoPrevFor = null;
+$("srcAuto").addEventListener("click", async e => {
+  const b = e.target.closest(".seeprev"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = b.dataset.prof, box = $("autoPrev");
+  if (autoPrevFor === id && !box.hidden){ box.hidden = true; autoPrevFor = null; return; }
+  autoPrevFor = id; box.hidden = false;
+  const pname = (cfgData?.auto_profiles || []).find(p => p.id === id)?.name || id;
+  box.innerHTML = `<div class="aphead"><b>${esc(pname)}</b><span class="muted">${I("spin", "spin")} Consultando cupos y modelos…</span></div>`;
+  box.scrollIntoView({block: "nearest"});
+  let r; try { r = await api("auto-preview?profile=" + encodeURIComponent(id)); } catch(err){ r = {error: err.message}; }
+  if (autoPrevFor !== id) return;
+  if (r.error){ box.innerHTML = `<div class="aphead"><b>${esc(pname)}</b></div>⚠️ ${esc(r.error)}`; return; }
+  const pct = x => x == null ? "" : ` · le queda el ${Math.round(x * 100)} % del cupo diario`;
+  const chip = (m, i) => `<span class="apchip${i === 0 && !m.last_resort ? " first" : ""}${m.last_resort ? " lr" : ""}" title="${esc(
+      `${i + 1}. ${m.name} (${m.provider})${m.role ? " — " + m.role : ""}\n${m.reason}${m.reason.includes("cupo") ? "" : pct(m.left)}` +
+      (m.quality != null ? `\nCapacidad estimada ${m.quality}/10 · velocidad ${m.speed}/10${m.measured ? " (medida en esta web)" : " (estimada)"}` : "") +
+      (m.context ? `\nContexto ${fmtK(m.context)}${m.vision ? " · 👁 imágenes" : ""}${m.reasoning ? " · 🧠 razona" : ""}` : ""))}">${m.role === "redacta" ? "✍ " : ""}${esc(m.name)} <i>${esc(m.provider.replace(/^Google /, ""))}</i></span>`;
+  box.innerHTML = `<div class="aphead"><b>Qué elegiría ahora ${esc(pname)}</b><span class="muted small">${id === "consensus" ? "tres responden y ✍ redacta" : "los 4 primeros, en orden: si uno falla, el siguiente"}</span></div>` +
+    r.samples.map(s => `<div class="aprow"><span class="apcat">${esc(s.category[0].toUpperCase() + s.category.slice(1))}</span><span class="apchips">${
+      s.models.length ? s.models.map(chip).join("") : `<span class="muted">${id === "private" ? "El modelo local no puede (no admite imágenes o no le cabe)" : "Ningún modelo disponible ahora"}</span>`}</span></div>`).join("") +
+    `<div class="help" style="margin-top:4px">No es una lista fija: se recalcula en cada pregunta con los cupos que quedan, los fallos recientes y la velocidad medida. Pasa el ratón por un modelo para ver por qué.</div>`;
+});
 /* buscador de modelos: todos los proveedores a la vez; al pulsar un resultado se activa ese modelo */
 function findModels(q){
   const norm = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

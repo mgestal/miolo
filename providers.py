@@ -474,7 +474,7 @@ class Gemini(Provider):
                 kind = "rpd" if re.search(r"PerDay|per day", raw, re.I) else "rpm" if re.search(r"PerMinute|per minute", raw, re.I) else None
                 if kind and self.model_limits(mid).get("src_" + kind) != "admin":
                     self.set_limits(mid, **{kind: int(lim.group(1))}, src="auto")
-        if code == 429 and re.search(r"limit:\s*0\b", msg):
+        if (code == 429 and re.search(r"limit:\s*0\b", msg)) or code in (404, 410):  # fuera del plan gratuito o retirado
             self.blocked[mid] = time.time()
             if self.state_file:
                 try:

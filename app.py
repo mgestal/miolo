@@ -1422,6 +1422,11 @@ class Handler(BaseHTTPRequestHandler):
                             "ncpu": os.cpu_count(),
                             "providers": [dict(p.public(), models=p.models()) for p in providers.PROVIDERS.values()],
                             "auto_profiles": [router.public(x["id"]) for x in router.PROFILES]})
+        elif p == ["api", "auto-preview"]:
+            prof = self.query().get("profile", ["auto"])[0]
+            if prof not in router.BY_ID:
+                return self.err(400, "perfil desconocido")
+            self.send_json({"profile": router.public(prof), "samples": router.preview(prof), "now": now_ms()})
         elif p == ["api", "search"]:
             self.send_json(search_sessions(ctx["user"], self.query().get("q", [""])[0]))
         elif p == ["api", "tree"]:

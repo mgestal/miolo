@@ -397,3 +397,45 @@ def public(prof_id):
 
 # última elección de cada usuario (para mostrarla en la cabecera)
 last_choice = {}
+
+
+# ------------------------------------------------------------ vista previa (ventana Modelos)
+SAMPLES = [  # tipos de pregunta de ejemplo para enseñar qué elegiría cada perfil ahora mismo
+    ("pregunta sencilla", {"simple": True}),
+    ("general", {}),
+    ("programación", {"code": True}),
+    ("razonamiento", {"reasoning": True}),
+    ("imagen", {"vision": True}),
+    ("documento largo", {"long": True, "tokens": 40000}),
+]
+
+
+def _row(c, prof):
+    return {"name": c["name"], "provider": c["provider"], "key": c["key"], "reason": c.get("reason", ""),
+            "quality": round(c["quality"], 1) if "quality" in c else None,
+            "speed": round(c["speed"], 1) if "speed" in c else None,
+            "measured": c.get("measured", False), "left": c.get("left"), "context": c.get("context"),
+            "vision": c.get("vision"), "reasoning": c.get("reasoning"), "local": bool(c.get("local")),
+            "last_resort": c.get("reason", "").startswith("último recurso")}
+
+
+def preview(prof, n=4):
+    """Para cada tipo de pregunta, los candidatos que elegiría ahora este perfil (en orden)."""
+    out = []
+    for label, extra in SAMPLES:
+        a = {"tokens": 300, "vision": False, "code": False, "reasoning": prof == "think", "simple": False,
+             "long": False, "think": prof == "think"}
+        a.update(extra)
+        a["need_ctx"] = int(a["tokens"] * 1.15) + 2048
+        a["category"] = label
+        if prof == "consensus":
+            members, synth = consensus_members(a)
+            rows = [dict(_row(c, prof), role="responde") for c in members] + \
+                   ([dict(_row(synth[0], prof), role="redacta", reason="redacta la respuesta común")] if synth else [])
+        else:
+            rows = [_row(c, prof) for c in plan(prof, a, n=n)]
+            rows = [r for r in rows if not r["last_resort"]][:n] or rows[:1]
+            if prof == "private" and (a["vision"] or a["need_ctx"] > (Ctx.local().get("ctx") or 0)):
+                rows = []
+        out.append({"category": label, "models": rows})
+    return out
