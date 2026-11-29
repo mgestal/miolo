@@ -2,7 +2,7 @@
 
 # Miolo
 
-**Miolo** («cerebro» en gallego) es una interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
+**Miolo** («cerebro» en gallego; también **M**odelos **I**nteligentes **O**perando en **L**ocal y **O**nline) es una interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
 
 - un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
 - **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq y NVIDIA NIM. Cada proveedor es opcional y se activa poniendo su clave de API.
@@ -13,10 +13,11 @@
 
 - Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
 - Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
+- Buscador de modelos en todos los proveedores a la vez (por nombre, «razona», «imágenes» o «local»): pulsar un resultado lo activa.
 - Chat con streaming, razonamiento visible (🧠), imágenes en los modelos de visión (👁), PDF a texto, carpetas con documentos e instrucciones, plantillas, búsqueda y modo oscuro.
 - Página **Detalles de los modelos** (`/modelos`): un catálogo de todos los modelos por proveedor (contexto, parámetros, razonamiento, visión y límites), que se actualiza solo.
 - Límites de cada proveedor visibles en la web, una cola cuando se alcanza el límite por minuto y un modelo de reserva si el elegido está saturado.
-- Estadísticas de uso por usuario y modelo, y métricas de la Raspberry (RAM, temperatura, CPU).
+- Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas de la Raspberry (RAM, temperatura, CPU).
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
 

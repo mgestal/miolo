@@ -69,9 +69,26 @@ header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 1
 .titlebox{display:flex;align-items:center;gap:8px;flex:1 1 140px;min-width:140px;margin-right:auto}
 #mhealth{flex:none;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:help}
 @media (max-width:700px){#mhealth{display:none}}
-aside .brand{flex:1 1 100%;display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;padding:2px 0 4px}
+aside .brand{flex:1 1 100%;padding:2px 0 4px;min-width:0}
+aside .bname{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px}
 aside .brand img{flex:none;display:block}
+aside .btag{margin-top:5px;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.1px}
+aside .btag b{color:var(--accent);font-weight:700}
 .lbox .llogo{display:block;margin:0 0 10px}
+.msearch{margin:2px 0 10px}
+.msearch input{width:100%}
+#cfgFindRes{margin-top:6px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#cfgFindRes .fres{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--panel);padding:7px 10px;font-weight:400;cursor:pointer}
+#cfgFindRes .fres:last-child{border-bottom:0}
+#cfgFindRes .fres:hover,#cfgFindRes .fres:focus-visible{background:var(--accent-soft)}
+#cfgFindRes .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cfgFindRes .fprov{flex:none;font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
+#cfgFindRes .fmeta{flex:none;font-size:12px;color:var(--muted)}
+#cfgFindRes .fact{flex:none;font-size:12px;color:var(--accent);font-weight:600}
+#cfgFindRes .fcur .fact{color:var(--ok)}
+#cfgFindRes .fmore{padding:6px 10px;font-size:12.5px;color:var(--muted)}
+.lbox p.ltag{margin:-2px 0 8px;font-size:12.5px}
+.lbox p.ltag b{color:var(--accent)}
 header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #menu{display:none}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
@@ -297,7 +314,8 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
   <form id="loginForm" class="lbox" autocomplete="on">
     <img class="llogo" src="icons/icon.svg" alt="" width="48" height="48">
     <h2>Miolo</h2>
-    <p>Tu LLM en la Raspberry Pi. Inicia sesión para continuar.</p>
+    <p class="ltag"><b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline</p>
+    <p>Inicia sesión para continuar.</p>
     <label for="lUser">Usuario</label><input id="lUser" name="username" autocomplete="username" autocapitalize="none" required>
     <label for="lPass">Contraseña</label><input id="lPass" name="password" type="password" autocomplete="current-password" required>
     <div class="ferr" id="lErr"></div>
@@ -316,7 +334,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 </div>
 <aside id="side">
   <div class="top">
-    <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Miolo</span></div>
+    <div class="brand"><div class="bname"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Miolo</span></div><div class="btag"><span><b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline</span></div></div>
     <input id="search" type="search" name="llm-session-search" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="Buscar en todas las sesiones…">
     <button id="newSess" class="primary" title="Nueva sesión en la carpeta seleccionada">+ Sesión</button>
     <button id="newProj" title="Nueva carpeta / proyecto">+ Carpeta</button>
@@ -391,6 +409,8 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 id="cfgTitle" style="margin:0">Modelos</h2><a href="modelos" target="_blank" rel="noopener" id="cfgDetails" style="font-size:13.5px;color:var(--accent)">📋 Detalles de los modelos ↗</a></div>
     <div id="cfgAdmin">
     <div class="row"><label>Tu modelo (para todas tus sesiones)</label>
+      <div class="msearch"><input id="cfgFind" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Buscar en todos los proveedores: «qwen», «imágenes», «razona»…" aria-label="Buscar modelo">
+        <div id="cfgFindRes" hidden></div></div>
       <div class="seg">
         <label><input type="radio" name="cfgSrc" value="local"> 🏠 Local (Raspberry)</label>
         <label id="srcOrLbl"><input type="radio" name="cfgSrc" value="cloud"> ☁ Gratis en la nube</label>
@@ -750,9 +770,66 @@ async function openCfg(msg=""){
   $("cfgSave").hidden = false;
   $("cfgTitle").textContent = "Modelos";
   $("cfgMsg").textContent = msg;
+  $("cfgFind").value = ""; renderFind();
   updateCfgDel();
   if (!$("cfgDlg").open) $("cfgDlg").showModal();
 }
+/* buscador de modelos: todos los proveedores a la vez; al pulsar un resultado se activa ese modelo */
+function findModels(q){
+  const norm = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  let words = norm(q).split(/\s+/).filter(Boolean), wantR = false, wantV = false, wantL = false;
+  words = words.filter(w => {
+    if (/^(razon|piens|pensa|reason|think|🧠)/.test(w)){ wantR = true; return false; }
+    if (/^(imag|vision|visual|foto|👁)/.test(w)){ wantV = true; return false; }
+    if (/^(local|raspberry|pi$)/.test(w)){ wantL = true; return false; }
+    return true;
+  });
+  const out = [], c = cfgData || {};
+  if (c.config?.model) out.push({active: "local", name: modelName(c.config.model), prov: "🏠 Local", hay: norm("local raspberry " + c.config.model), local: true});
+  for (const p of (c.providers || []).filter(p => p.available))
+    for (const m of p.models || []){
+      const name = m.id === p.auto ? (p.id === "or" ? "Automático (cualquier gratuito)" : "Automático: " + (m.name.match(/\(([^,)]*)/)?.[1] || m.id)) : m.name;
+      out.push({active: p.prefix + m.id, name, prov: p.name, ctx: m.context, r: m.reasoning, v: m.vision, hay: norm([name, m.id, p.name, p.id].join(" "))});
+    }
+  return out.filter(x => (!wantL || x.local) && (!wantR || x.r) && (!wantV || x.v) && words.every(w => x.hay.includes(w)))
+            .map(x => ({...x, score: words.filter(w => new RegExp("(^|[^a-z0-9])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(x.hay)).length}))
+            .sort((a, b) => b.score - a.score);  // primero las coincidencias al inicio de palabra («20» → gpt-oss-20b antes que 120b)
+}
+function renderFind(){
+  const q = $("cfgFind").value.trim(), box = $("cfgFindRes");
+  if (!q){ box.hidden = true; box.innerHTML = ""; return; }
+  const res = findModels(q), mine = cfgData?.my_active || cfgData?.config?.active, MAX = 8;
+  box.hidden = false;
+  box.innerHTML = !res.length ? `<div class="fmore">Ningún modelo coincide con «${esc(q)}».</div>` :
+    res.slice(0, MAX).map((x, i) => `<button type="button" class="fres${x.active === mine ? " fcur" : ""}" data-i="${i}" title="${esc(x.active)}">` +
+      `<span class="fname">${esc(x.name)}${x.r ? " 🧠" : ""}${x.v ? " 👁" : ""}</span>${x.ctx ? `<span class="fmeta">${fmtK(x.ctx)}</span>` : ""}` +
+      `<span class="fprov">${esc(x.prov)}</span><span class="fact">${x.active === mine ? "✓ En uso" : "Activar"}</span></button>`).join("") +
+    (res.length > MAX ? `<div class="fmore">… y ${res.length - MAX} más: escribe algo más concreto.</div>` : "");
+  box.querySelectorAll(".fres").forEach(b => b.onclick = () => activateFound(res[+b.dataset.i]));
+}
+async function activateFound(x){
+  if (x.active === (cfgData?.my_active || cfgData?.config?.active)){ $("cfgMsg").textContent = `«${x.name}» ya es tu modelo.`; return; }
+  const r = await api("config", "PUT", {active: x.active});
+  if (r.error){ $("cfgMsg").textContent = "⚠️ " + r.error; return; }
+  cfgData.my_active = r.my_active || x.active;
+  // reflejar la elección en los desplegables de abajo
+  const p = provOf(x.active);
+  document.querySelector(`input[name=cfgSrc][value=${p ? "cloud" : "local"}]`).checked = true;
+  if (p){ $("cfgProv").value = p.prefix; fillRemote(); $("cfgRemote").value = x.active; }
+  showSrc(); showRemoteInfo(); renderFind();
+  $("cfgMsg").innerHTML = `✓ Activado: <b>${esc(x.name)}</b> (${esc(x.prov)}). Ya lo usan tus sesiones.` + (r.stopped_local ? " El modelo local se ha detenido porque ya nadie lo usa." : "");
+  refresh();
+}
+$("cfgFind").addEventListener("input", renderFind);
+$("cfgFind").addEventListener("keydown", e => {
+  if (e.key === "Enter"){ e.preventDefault(); $("cfgFindRes").querySelector(".fres")?.click(); }  // Enter = activar el primero (no enviar el formulario)
+  if (e.key === "ArrowDown"){ e.preventDefault(); $("cfgFindRes").querySelector(".fres")?.focus(); }
+});
+$("cfgFindRes").addEventListener("keydown", e => {
+  const b = e.target.closest(".fres"); if (!b) return;
+  if (e.key === "ArrowDown"){ e.preventDefault(); (b.nextElementSibling?.classList.contains("fres") ? b.nextElementSibling : b).focus(); }
+  if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling || $("cfgFind")).focus(); }
+});
 /* proveedor elegido en el desplegable y sus modelos */
 const cfgProvider = () => (cfgData?.providers||[]).find(p => p.prefix === $("cfgProv").value);
 const provOf = act => (cfgData?.providers||[]).find(p => (act||"").startsWith(p.prefix));
@@ -1763,6 +1840,14 @@ function renderUsageToday(models, color, f){
   };
 }
 addEventListener("resize", () => { if (uDay && usage && $("usageDlg").open) renderUsage(); });
+/* lema bajo el logo: siempre en una sola línea (reduce la letra si la fuente del equipo es más ancha) */
+function fitTagline(){
+  const t = document.querySelector("aside .btag"), sp = t?.firstElementChild; if (!sp || !t.clientWidth) return;
+  let px = 10.5; t.style.fontSize = px + "px";
+  while (sp.getBoundingClientRect().width > t.clientWidth + 0.5 && px > 8){ px -= 0.25; t.style.fontSize = px + "px"; }
+}
+addEventListener("resize", fitTagline);
+new ResizeObserver(fitTagline).observe($("side"));
 $("uToday").onclick = () => { const t = isoDay(new Date()); uDay = uDay === t ? null : t; $("uTip").hidden = true; renderUsage(); };
 $("uDayBack").onclick = () => { uDay = null; renderUsage(); };
 $("mUsage").onclick = async () => { $("profDd").classList.remove("open"); uDay = null; $("usageDlg").showModal(); await loadUsage(); };
