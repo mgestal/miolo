@@ -93,9 +93,10 @@ details.faq > :last-child{margin-bottom:12px}
     <li><a href="#contexto"><span class="n">8</span>Contexto y compactación</a></li>
     <li><a href="#exportar"><span class="n">9</span>Exportar e imprimir</a></li>
     <li><a href="#uso"><span class="n">10</span>Estadísticas de uso</a></li>
-    <li><a href="#preferencias"><span class="n">11</span>Apariencia y preferencias</a></li>
-    <li><a href="#admin"><span class="n">12</span>Administración</a></li>
-    <li><a href="#faq"><span class="n">13</span>Problemas frecuentes</a></li>
+    <li><a href="#automatizaciones"><span class="n">11</span>Automatizaciones</a></li>
+    <li><a href="#preferencias"><span class="n">12</span>Apariencia y preferencias</a></li>
+    <li><a href="#admin"><span class="n">13</span>Administración</a></li>
+    <li><a href="#faq"><span class="n">14</span>Problemas frecuentes</a></li>
   </ol>
 </nav>
 
@@ -407,8 +408,36 @@ details.faq > :last-child{margin-bottom:12px}
 </section>
 
 <!-- ============================================================ 11 -->
+<section id="automatizaciones">
+<h2><span class="n">11</span>Automatizaciones</h2>
+<p>Las automatizaciones son preguntas que Miolo hace <b>solo, cada cierto tiempo</b>, y cuyo resultado te envía por Telegram y guarda en una sesión. Sirven, por ejemplo, para un resumen diario de noticias, para enterarte cuando cambia una página web o para recibir los artículos científicos nuevos de tu tema. Se abren en <span class="ui">👤 tu nombre ▾ → ⏰ Automatizaciones…</span>.</p>
+<figure><img src="img/26-automatizaciones.png" alt="Ventana Automatizaciones con tres tareas" loading="lazy"><figcaption>⏰ Automatizaciones: cada tarea con su programación, la próxima ejecución y el resultado de la última.</figcaption></figure>
+<h3>Tres tipos de tarea</h3>
+<div class="tablewrap"><table>
+  <tr><th>Tipo</th><th>Qué hace</th><th>Cuándo avisa</th></tr>
+  <tr><td><b>Pregunta periódica</b></td><td>Hace siempre la misma pregunta, p. ej. <i>«Resumen de las 5 noticias de ciencia más importantes de hoy»</i>. Marca <i>Buscar en internet</i> (o elige Miolo Research) para que use información del día.</td><td>Siempre</td></tr>
+  <tr><td><b>Vigilar una página web</b></td><td>Descarga la página y la compara con la vez anterior. Si cambia, el modelo decide si el cambio es relevante (según lo que escribas en <i>¿Qué cambios te interesan?</i>) y lo resume. Vale cualquier dirección, también de la red de casa o de Tailscale.</td><td>Sólo si hay cambios relevantes. La primera vez, un resumen de lo que contiene.</td></tr>
+  <tr><td><b>Artículos científicos</b></td><td>Busca en <b>arXiv</b> (física, informática, matemáticas…) o <b>PubMed</b> (biomedicina) y resume en español cada artículo nuevo, con su enlace. No gasta búsquedas de internet.</td><td>Sólo si hay artículos nuevos. La primera vez, los 5 más recientes.</td></tr>
+</table></div>
+<figure class="mid"><img src="img/27-nueva-automatizacion.png" alt="Formulario de nueva automatización" loading="lazy"><figcaption>Nueva automatización: tipo, qué buscar, cuándo, con qué modelo y si te avisa por Telegram.</figcaption></figure>
+<h3>Crear una</h3>
+<ol>
+  <li>Pulsa <span class="ui">+ Nueva automatización</span>, ponle un nombre y elige el tipo.</li>
+  <li><b>Cuándo</b>: cada día a una hora, algunos días de la semana (p. ej. de lunes a viernes a las 8:00) o cada cierto número de horas.</li>
+  <li><b>Modelo</b>: un perfil de <a href="#auto">Miolo automático</a> (Miolo Fast por defecto, rápido y con mucho cupo) o <i>Mi modelo actual</i>. Miolo Consensus da una sola respuesta en las tareas, para no gastar cuatro consultas.</li>
+  <li>Abajo verás cuántas veces se ejecutará al mes y, si busca en internet, cuántas búsquedas gastará del cupo mensual que compartimos todos.</li>
+  <li><span class="ui">Guardar</span>. Con <span class="ui">▶ Ejecutar ahora</span> la pruebas al momento sin esperar a la hora.</li>
+</ol>
+<h3>Dónde llegan los resultados</h3>
+<ul>
+  <li><b>En Miolo</b>: cada resultado es una sesión nueva dentro de la carpeta <i>⏰ nombre de la tarea</i>, marcada con un punto azul hasta que la abres. Puedes seguir preguntando en ella como en cualquier otra sesión. Se conservan las últimas 30 ejecuciones de cada tarea (las que hayas continuado, siempre).</li>
+  <li><b>Por Telegram</b>: pulsa <span class="ui">Vincular Telegram</span>; se abre el chat con el bot de Miolo: pulsa <b>Iniciar</b> y en unos segundos queda vinculado (el bot te lo confirma). Cada resultado te llega con un enlace para abrirlo en Miolo.</li>
+</ul>
+<div class="box tip"><b class="t">A qué hora se ejecutan</b><p>Miolo revisa las tareas <b>cada 5 minutos</b>, y sólo si alguien tiene una sesión iniciada en Miolo (aunque no tenga la web abierta), así que una tarea de las 8:00 puede llegar hasta las 8:05. Si la Raspberry estuvo apagada, al volver se ejecuta una vez lo que se perdió. Si una tarea falla tres veces seguidas, se pausa y te avisa; la reanudas con <span class="ui">▶ Reanudar</span>.</p></div>
+</section>
+
 <section id="preferencias">
-<h2><span class="n">11</span>Apariencia y preferencias</h2>
+<h2><span class="n">12</span>Apariencia y preferencias</h2>
 <figure class="narrow"><img src="img/16-menu.png" alt="Menú de usuario" loading="lazy"><figcaption>Menú de usuario con el selector de tema.</figcaption></figure>
 <ul>
   <li><b>Tema</b>: <span class="ui">🖥 Auto</span> (igual que tu sistema), <span class="ui">☀️ Claro</span> u <span class="ui">🌙 Oscuro</span>. Se recuerda en cada navegador, así que puedes tener el móvil en oscuro y el ordenador en claro.</li>
@@ -428,7 +457,7 @@ details.faq > :last-child{margin-bottom:12px}
 
 <!-- ============================================================ 12 -->
 <section id="admin">
-<h2><span class="n">12</span>Administración <span class="badge">SÓLO ADMIN</span></h2>
+<h2><span class="n">13</span>Administración <span class="badge">SÓLO ADMIN</span></h2>
 <h3>Usuarios</h3>
 <figure><img src="img/18-usuarios.png" alt="Gestión de usuarios" loading="lazy"><figcaption>Menú de usuario → <span class="ui">👥 Usuarios…</span> (usuarios de ejemplo).</figcaption></figure>
 <ul>
@@ -460,7 +489,7 @@ details.faq > :last-child{margin-bottom:12px}
 
 <!-- ============================================================ 13 -->
 <section id="faq">
-<h2><span class="n">13</span>Problemas frecuentes</h2>
+<h2><span class="n">14</span>Problemas frecuentes</h2>
 <details class="faq"><summary>«Saturado» o «demasiadas peticiones» (error 429)</summary>
 <p>Los modelos gratuitos se comparten con mucha gente y a veces se saturan o agotan su cupo diario. La aplicación ya reintenta sola con otro modelo; si aun así falla, pulsa <span class="ui">Reintentar</span> pasado un minuto, o <span class="ui">Probar con otro modelo</span>.</p></details>
 <details class="faq"><summary>Mi pregunta pone «En cola»</summary>
