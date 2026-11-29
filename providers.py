@@ -377,7 +377,7 @@ class Gemini(Provider):
     # modelos que no son de chat de texto (imágenes, voz, embeddings, tiempo real…)
     SKIP = re.compile(r"embed|tts|image|imagen|veo|lyria|genie|omni|live|audio|transcribe|robotics|"
                       r"computer-use|decision|aqa|learnlm|nano-banana|translate", re.I)
-    BLOCK_TTL = 7 * 86400  # fuera del plan gratuito («limit: 0») o retirados: se vuelven a probar a la semana
+    BLOCK_TTL = 7 * 86400  # modelos retirados (404): se vuelven a probar a la semana
     limits_per_model = True  # cada modelo tiene su cupo gratuito (Google no lo informa por la API)
     limits_url = "https://aistudio.google.com/rate-limit"
 
@@ -426,7 +426,9 @@ class Gemini(Provider):
 
     def visible(self, models):
         now = time.time()
-        return [m for m in models if now - self.blocked.get(m["id"], 0) > self.BLOCK_TTL]
+        # «paid»: fuera del plan gratuito (Google respondió «limit: 0»): no se vuelve a ofrecer nunca
+        return [m for m in models if self.blocked.get(m["id"]) != "paid"
+                and now - float(self.blocked.get(m["id"], 0) or 0) > self.BLOCK_TTL]
 
     def health(self, mid):
         m = next((x for x in self.cache["models"] if x["id"] == mid), None)
@@ -474,8 +476,9 @@ class Gemini(Provider):
                 kind = "rpd" if re.search(r"PerDay|per day", raw, re.I) else "rpm" if re.search(r"PerMinute|per minute", raw, re.I) else None
                 if kind and self.model_limits(mid).get("src_" + kind) != "admin":
                     self.set_limits(mid, **{kind: int(lim.group(1))}, src="auto")
-        if (code == 429 and re.search(r"limit:\s*0\b", msg)) or code in (404, 410):  # fuera del plan gratuito o retirado
-            self.blocked[mid] = time.time()
+        if (code == 429 and re.search(r"limit:\s*0\b", msg)) or code in (404, 410):
+            # fuera del plan gratuito: para siempre; retirado (404): se vuelve a probar a la semana
+            self.blocked[mid] = "paid" if code == 429 else time.time()
             if self.state_file:
                 try:
                     Path(self.state_file).write_text(json.dumps(self.blocked))

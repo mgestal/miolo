@@ -51,9 +51,8 @@ def profile_of(active):
 # ------------------------------------------------------------ características de cada modelo
 # Capacidad estimada (0-10). Lo primero que coincide manda; si nada coincide, se deduce del tamaño.
 QUALITY = [  # (expresión sobre el nombre, nota, descripción legible para la página de detalles)
-    (r"gemini-4-neon|gemini-4-carbon", 9.5, "Gemini 4 Neon y Carbon"),
     (r"gemini-[\d.]+-pro|gemini-pro", 9.0, "Gemini Pro (2.5, 3.x)"),
-    (r"gemini-4-", 9.0, "Otros Gemini 4 (Hydrogen, Argon…)"),
+    (r"gemini-4-", 9.0, "Gemini 4"),
     (r"kimi-k3", 8.8, "Kimi K3"),
     (r"glm-5(?!\.\d-flash)|deepseek-(v4|r2)", 8.3, "GLM 5, DeepSeek V4/R2"),
     (r"ernie-5|minimax-m3|step-5|glm-5\.\d-flash", 8.0, "ERNIE 5, MiniMax M3, Step 5, GLM 5.x Flash"),
