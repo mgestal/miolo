@@ -310,7 +310,7 @@ def status(user=None):
           "config": cfg, "idle_left_s": None, "ready": False,
           "model": {"file": mp.name, "quant": quant_of(mp.name),
                     "file_size": mp.stat().st_size if mp.exists() else None}}
-    st["media"] = {"cloudflare": bool(cloudflare()), "limits": MEDIA_LIMITS}  # dictado, voz e imágenes
+    st["media"] = {"cloudflare": bool(cloudflare())}  # dictado, voz e imágenes
     if st["media"]["cloudflare"]:
         st["media"]["neurons"] = {"used": cf_neurons_today(), "limit": CF_DAILY_NEURONS}
     prov, rid = providers.of(cfg.get("active", "local"))
@@ -721,12 +721,11 @@ def delete_files(ids):
 
 
 # ------------------------------------------- Cloudflare Workers AI: dictado, voz e imágenes
-# Las 10.000 neuronas diarias del plan gratuito se comparten entre todos: topes por usuario y día para que
-# nadie las agote solo (configurables).
-# Gasto medido (2026-11-29): imagen FLUX 1024×1024 ≈ 173 neuronas; dictado ≈ 58 por minuto; voz Aura ≈ 2,7 por carácter.
-MEDIA_LIMITS = {"image": int(os.environ.get("CF_IMAGES_PER_DAY", "10")),      # imágenes por usuario y día
-                "tts": int(os.environ.get("CF_TTS_CHARS_PER_DAY", "1000")),   # caracteres de voz Aura por usuario y día
-                "stt": int(os.environ.get("CF_STT_SECONDS_PER_DAY", "900"))}  # segundos de dictado por usuario y día
+# Las 10.000 neuronas diarias del plan gratuito son compartidas por todos, como los cupos de los demás proveedores
+# (sin topes por persona). Gasto medido (2026-11-29): imagen FLUX 1024×1024 ≈ 173 neuronas; dictado ≈ 58 por minuto;
+# voz Aura ≈ 2,7 por carácter.
+TTS_MAX_CHARS = 4000   # por petición (una respuesta larga)
+STT_MAX_SECONDS = 180  # por grabación (lo limita también el navegador)
 CF_DAILY_NEURONS = 10000
 TTS_NEURONS_PER_CHAR = 2.73
 AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/x-m4a"}
@@ -735,27 +734,6 @@ AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"
 def cloudflare():
     p = providers.by_id("cf")
     return p if p and p.available() else None
-
-
-def media_used_today(user, kind):
-    """Lo gastado hoy (hora local) por el usuario en un tipo de medio, según el registro de uso."""
-    start = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
-    total = 0
-    try:
-        with usage_lock:
-            lines = USAGE_LOG.read_text().splitlines()
-    except OSError:
-        return 0
-    for ln in reversed(lines):
-        try:
-            r = json.loads(ln)
-        except ValueError:
-            continue
-        if r.get("t", 0) / 1000 < start:
-            break
-        if r.get("user") == user and r.get("kind") == kind and r.get("ok"):
-            total += r.get("amount", 1)
-    return total
 
 
 def log_media(ctx, kind, model, ok, amount=1, error=None, neurons=None):
@@ -1353,17 +1331,14 @@ class Handler(BaseHTTPRequestHandler):
         if not cf:
             return self.err(400, "Cloudflare no está configurado (falta la clave o el ID de cuenta).")
         b = self.body_json()
-        user, lim = ctx["user"], MEDIA_LIMITS[kind]
-        used = media_used_today(user, kind)
+        user = ctx["user"]
         t0 = time.time()
         try:
             if kind == "stt":
                 mime, raw = decode_data_url(b.get("data"), 12 * 1024 * 1024)
                 if mime.split(";")[0] not in AUDIO_TYPES:
                     return self.err(400, "Formato de audio no admitido.")
-                secs = max(1, int(float(b.get("seconds") or 0) or len(raw) / 4000))
-                if used + secs > lim:
-                    return self.err(429, f"Has llegado al tope de dictado de hoy ({lim // 60} min por persona). Se renueva mañana.")
+                secs = max(1, min(STT_MAX_SECONDS, int(float(b.get("seconds") or 0) or len(raw) / 4000)))
                 payload = {"audio": base64.b64encode(raw).decode(), "task": "transcribe", "vad_filter": False}  # el VAD recorta el comienzo
                 if b.get("lang"):
                     payload["language"] = str(b["lang"])[:5]
@@ -1372,12 +1347,9 @@ class Handler(BaseHTTPRequestHandler):
                 log_media(ctx, "stt", cf.STT_MODEL, True, secs, neurons=(j.get("usage") or {}).get("neurons"))
                 return self.send_json({"text": text, "seconds": round(time.time() - t0, 1)})
             if kind == "tts":
-                text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()[:lim]
+                text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()[:TTS_MAX_CHARS]
                 if not text:
                     return self.err(400, "No hay texto que leer.")
-                if used + len(text) > lim:
-                    return self.err(429, f"Has llegado al tope de voz de Cloudflare de hoy ({lim} caracteres por persona). "
-                                         "Usa la voz del navegador (en 🤖 Modelos) o espera a mañana.")
                 voice = b.get("voice") if b.get("voice") in cf.TTS_VOICES else cf.TTS_VOICES[0]
                 ctype, raw = cf.run(cf.TTS_MODEL, {"text": text, "speaker": voice, "encoding": "mp3"}, timeout=120)
                 if "json" in ctype:  # algunas versiones devuelven {"result": {"audio": base64}}
@@ -1393,8 +1365,6 @@ class Handler(BaseHTTPRequestHandler):
             prompt = str(b.get("prompt") or "").strip()[:2000]
             if not prompt:
                 return self.err(400, "Describe la imagen que quieres.")
-            if used + 1 > lim:
-                return self.err(429, f"Has llegado al tope de imágenes de hoy ({lim} por persona). Se renueva mañana.")
             j = cf.run_json(cf.IMAGE_MODEL, {"prompt": prompt, "steps": 4}, timeout=150)
             neurons = None if "_binary" in j else (j.get("usage") or {}).get("neurons")
             if "_binary" in j:
@@ -1407,8 +1377,7 @@ class Handler(BaseHTTPRequestHandler):
             fid = save_file(user, "flux-" + time.strftime("%Y%m%d-%H%M%S") + (".png" if mime == "image/png" else ".jpg"), mime, raw)
             log_media(ctx, "image", cf.IMAGE_MODEL, True, neurons=neurons)
             return self.send_json({"id": fid, "type": mime, "size": len(raw), "name": "Imagen FLUX",
-                                   "model": "FLUX.1 schnell", "seconds": round(time.time() - t0, 1),
-                                   "left": lim - used - 1}, 201)
+                                   "model": "FLUX.1 schnell", "seconds": round(time.time() - t0, 1)}, 201)
         except ValueError as e:
             return self.err(400, str(e))
         except providers.CloudflareError as e:

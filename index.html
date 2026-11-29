@@ -858,7 +858,7 @@ function fillTtsCfg(){
   if (mode === "cf"){
     $("cfgTtsVoice").innerHTML = Object.entries(CF_VOICES).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
     $("cfgTtsVoice").value = lsGet("ttsCfVoice") || "aquila";
-    $("cfgTtsHelp").textContent = `Voces en español de Deepgram Aura, en Cloudflare. Gastan bastante cupo: cada persona puede escuchar hasta ${fmtN(st.media?.limits?.tts || 3000)} caracteres al día (unas pocas respuestas), y comparte las neuronas diarias con el dictado y las imágenes.`;
+    $("cfgTtsHelp").textContent = "Voces en español de Deepgram Aura, en Cloudflare. Gastan mucho cupo: unas 3 neuronas por carácter (una respuesta de 1.000 caracteres ≈ 2.700 de las 10.000 diarias que compartimos todos para chat, dictado, voz e imágenes).";
   } else {
     const vs = (window.speechSynthesis?.getVoices() || []).filter(v => /^es/i.test(v.lang));
     const cur = browserVoice();

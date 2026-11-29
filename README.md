@@ -192,7 +192,6 @@ Se definen con líneas `Environment=` en `llm-webui.service`:
 | `IDLE_MINUTES` | `30` | Minutos sin uso antes de parar el modelo local (también se cambia en la web) |
 | `INITIAL_USERS` | `admin:admin` | Usuarios creados en el primer arranque (`nombre:rol,…`) |
 | `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE`, `CLOUDFLARE_KEY_FILE`, `CLOUDFLARE_ACCOUNT_FILE` | `~/.config/llm-web/<proveedor>.key` (y `cloudflare.account`) | Ubicación de cada clave |
-| `CF_IMAGES_PER_DAY`, `CF_STT_SECONDS_PER_DAY`, `CF_TTS_CHARS_PER_DAY` | `10`, `900`, `1000` | Topes diarios por persona de imágenes, segundos de dictado y caracteres de voz Aura (para repartir las neuronas de Cloudflare) |
 | `TELEGRAM_TOKEN_FILE`, `TELEGRAM_CHAT_FILE` | (sin definir) | Activan los avisos por Telegram |
 
 ## Actualizar
