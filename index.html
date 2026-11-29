@@ -128,9 +128,10 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 #orUsage b{font-weight:600}
 #orUsage.warn,#cfUsage.warn{color:#e8912d;font-weight:600}
 #orUsage.full,#cfUsage.full{color:#d33;font-weight:600}
-.sysbtn{padding:3px 10px;font-size:13px;border-radius:7px}
-.sysbtn:hover{border-color:var(--accent)}
-.sysbtn.on{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.sysbtn{padding:3px 10px;font-size:13px;border-radius:7px;border-style:dashed;color:var(--muted)}
+.sysbtn:hover{border-color:var(--accent);color:var(--text)}
+.sysbtn.on{border-style:solid;border-color:var(--accent);background:var(--accent);color:#fff;font-weight:600}
+.sysbtn.on:hover{filter:brightness(1.08);color:#fff}
 .ctx{display:flex;align-items:center;gap:6px;color:var(--muted)}
 .ctx .meter{width:40px;margin:0}
 .dd{position:relative}
@@ -390,7 +391,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <label title="Razonamiento paso a paso: mejores respuestas pero mucho más lento"><input type="checkbox" id="think"> Pensar</label>
     <label id="tempLbl" title="Temperatura (0 a 2). Vacío = valor recomendado para el modelo.&#10;&#10;• Baja (0–0,7): casi siempre elige las palabras más probables. Respuestas precisas y algo repetitivas.&#10;• Media (0,7–1,2): algo de variedad, sigue siendo coherente.&#10;• Alta (hasta 2): la probabilidad se reparte entre casi todo el vocabulario, que incluye chino, árabe, coreano, código… Basta con que elija una palabra rara para que la siguiente parta de un texto ya extraño, y en pocas palabras todo se desmorona: la respuesta empieza bien y degenera en texto sin sentido.">Temp. <input type="number" id="temp" min="0" max="2" step="0.1" placeholder="auto"></label>
     <label title="Máximo de tokens que el modelo puede generar en cada respuesta (vacío = sin límite). La respuesta se corta al llegar a él.">Máx. tokens por respuesta <input type="number" id="maxtok" min="1" step="64" placeholder="∞"></label>
-    <button id="sysBtn" class="sysbtn" title="Instrucciones que el modelo seguirá en todas las respuestas de esta sesión (prompt de sistema)">📝 Instrucciones Sesión</button>
+    <button id="sysBtn" class="sysbtn" title="Instrucciones que el modelo seguirá en todas las respuestas de esta sesión (prompt de sistema)">📝 Sin instrucciones</button>
     <span id="usageBox"><span id="orUsage" hidden></span><span id="cfUsage" hidden></span></span>
     <span class="dd" id="moreDd"><button id="moreBtn" class="ghost">Más ▾</button>
       <span class="menu">
@@ -483,7 +484,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
   <form method="dialog">
     <h2 id="docsTitle">Carpeta</h2>
     <h3 class="dsub">📝 Instrucciones de la carpeta</h3>
-    <p class="help" style="margin-top:0">Se aplican en <b>todas las sesiones</b> de esta carpeta, antes de las «Instrucciones Sesión» de cada una (que pueden matizarlas).</p>
+    <p class="help" style="margin-top:0">Se aplican en <b>todas las sesiones</b> de esta carpeta, antes de las instrucciones de cada sesión (que pueden matizarlas).</p>
     <div class="tplbar"><select id="fTplSel" title="Usar una plantilla de instrucciones"><option value="">📋 Plantillas…</option></select><span class="small muted" id="fInstrState"></span></div>
     <textarea id="fInstr" rows="4" placeholder="Ej.: Eres tutor de Física de 2º de Bachillerato. Explica paso a paso y en gallego."></textarea>
     <h3 class="dsub">📚 Documentos y notas</h3>
@@ -1179,7 +1180,7 @@ async function openSession(id){
   $("maxtok").value = set.max_tokens ?? "";
   updateSamplingHints();
   $("system").value = set.system || "";
-  $("sysBtn").classList.toggle("on", !!set.system); $("sysBtn").title = sysBtnTitle(!!set.system);
+  setSysBtn();
   renderChat(); if (!$("search").value.trim()) renderTree(); renderCtx(); renderDocsChip(); updateSend();
   $("side").classList.remove("open");
 }
@@ -1190,11 +1191,18 @@ function currentSettings(){
           temperature: tempSupported() ? clamp(num($("temp").value), 0, TEMP_MAX) : null,
           max_tokens: clamp(num($("maxtok").value), 1, ctxSize() || null)};
 }
-const sysBtnTitle = on => "Instrucciones que el modelo seguirá en todas las respuestas de esta sesión (prompt de sistema)" + (on ? " — ✓ esta sesión tiene instrucciones" : "");
+// El botón deja claro si la sesión tiene instrucciones: relleno con ✓ (y un extracto al pasar el ratón) o atenuado
+function setSysBtn(){
+  const t = $("system").value.trim(), b = $("sysBtn");
+  b.classList.toggle("on", !!t);
+  b.textContent = t ? "✓ Con instrucciones" : "📝 Sin instrucciones";
+  b.title = t ? `Esta sesión tiene instrucciones (prompt de sistema) que el modelo sigue en todas las respuestas:\n\n«${t.length > 240 ? t.slice(0, 240) + "…" : t}»\n\nPulsa para verlas o cambiarlas.`
+              : "Esta sesión no tiene instrucciones. Pulsa para escribir unas que el modelo seguirá en todas las respuestas (prompt de sistema), o elegir una plantilla.";
+}
 let saveT;
 function saveSettingsSoon(){
   clearTimeout(saveT);
-  $("sysBtn").classList.toggle("on", !!$("system").value); $("sysBtn").title = sysBtnTitle(!!$("system").value);
+  setSysBtn();
   if (!cur) return;
   saveT = setTimeout(() => { cur.settings = currentSettings(); api("sessions/"+cur.id,"PUT",{settings: cur.settings}); }, 500);
 }
