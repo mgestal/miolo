@@ -1,11 +1,13 @@
-# LLM local + modelos gratuitos en la nube, con interfaz web
+<p align="center"><img src="icons/icon-192.png" width="96" height="96" alt=""></p>
 
-Interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
+# Miolo
+
+**Miolo** («cerebro» en gallego) es una interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
 
 - un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
 - **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq y NVIDIA NIM. Cada proveedor es opcional y se activa poniendo su clave de API.
 
-> *English summary:* lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM). The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM). The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
 
 ## Funciones
 

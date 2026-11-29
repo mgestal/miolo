@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interfaz web ligera para LLM locales (llama.cpp) en la Raspberry Pi.
+"""Miolo: interfaz web ligera para LLM locales (llama.cpp) en la Raspberry Pi.
 
 Sólo usa la biblioteca estándar. Funciones:
   * Arranca/detiene el servicio systemd de usuario `llama-qwen.service`.
@@ -991,7 +991,7 @@ class Handler(BaseHTTPRequestHandler):
                 key = ip + "|" + name
                 if time.time() - tg_throttle.get(key, 0) > 900:  # un aviso por IP/usuario cada 15 min
                     tg_throttle[key] = time.time()
-                    notify(f"⚠️ LLM Pi: login bloqueado por demasiados intentos fallidos\nUsuario: {name or '-'}\n"
+                    notify(f"⚠️ Miolo: login bloqueado por demasiados intentos fallidos\nUsuario: {name or '-'}\n"
                            f"IP: {self.display_ip()}\nNavegador: {ua_summary(self.headers.get('User-Agent'))}")
                 return self.err(429, "Demasiados intentos fallidos. Espera 15 minutos.")
             u = load_users()
@@ -1007,7 +1007,7 @@ class Handler(BaseHTTPRequestHandler):
                 save_auth(a)
             touch_seen(name, login=True)
             if not name.startswith(TG_SKIP_PREFIX):
-                notify(f"🔐 LLM Pi: inicio de sesión\nUsuario: {name} ({u[name]['role']})\n"
+                notify(f"🔐 Miolo: inicio de sesión\nUsuario: {name} ({u[name]['role']})\n"
                        f"IP: {self.display_ip()}\nNavegador: {ua_summary(self.headers.get('User-Agent'))}\n"
                        f"{time.strftime('%d/%m/%Y %H:%M')}")
             ctx = {"real": name, "real_role": u[name]["role"], "user": name, "role": u[name]["role"],

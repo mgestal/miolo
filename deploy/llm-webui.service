@@ -1,5 +1,5 @@
 [Unit]
-Description=Interfaz web LLM (publicada por Apache en /llm/)
+Description=Miolo: interfaz web LLM (publicada por Apache en /llm/)
 
 [Service]
 # Cambia la ruta si clonaste el repositorio en otro sitio
