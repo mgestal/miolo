@@ -122,11 +122,12 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 .mbadge{font-size:12.5px;padding:3px 9px;border-radius:12px;background:var(--accent-soft);color:var(--text);white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 #sessbar input[type=number]{width:64px;padding:2px 5px}
 #temp{width:70px!important}
-#orUsage{margin-left:auto;color:var(--muted);white-space:nowrap;font-size:11.5px;line-height:1.2;display:flex;flex-direction:column;align-items:flex-end;cursor:help}
+#usageBox{margin-left:auto;display:flex;gap:14px;align-items:center}
+#orUsage,#cfUsage{color:var(--muted);white-space:nowrap;font-size:11.5px;line-height:1.2;display:flex;flex-direction:column;align-items:flex-end;cursor:help}
+#orUsage[hidden],#cfUsage[hidden]{display:none}
 #orUsage b{font-weight:600}
-#orUsage.warn{color:#e8912d;font-weight:600}
-#orUsage.full{color:#d33;font-weight:600}
-#orUsage[hidden]~#moreDd{margin-left:auto}
+#orUsage.warn,#cfUsage.warn{color:#e8912d;font-weight:600}
+#orUsage.full,#cfUsage.full{color:#d33;font-weight:600}
 .sysbtn{padding:3px 10px;font-size:13px;border-radius:7px}
 .sysbtn:hover{border-color:var(--accent)}
 .sysbtn.on{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
@@ -390,7 +391,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
     <label id="tempLbl" title="Temperatura (0 a 2). Vacío = valor recomendado para el modelo.&#10;&#10;• Baja (0–0,7): casi siempre elige las palabras más probables. Respuestas precisas y algo repetitivas.&#10;• Media (0,7–1,2): algo de variedad, sigue siendo coherente.&#10;• Alta (hasta 2): la probabilidad se reparte entre casi todo el vocabulario, que incluye chino, árabe, coreano, código… Basta con que elija una palabra rara para que la siguiente parta de un texto ya extraño, y en pocas palabras todo se desmorona: la respuesta empieza bien y degenera en texto sin sentido.">Temp. <input type="number" id="temp" min="0" max="2" step="0.1" placeholder="auto"></label>
     <label title="Máximo de tokens que el modelo puede generar en cada respuesta (vacío = sin límite). La respuesta se corta al llegar a él.">Máx. tokens por respuesta <input type="number" id="maxtok" min="1" step="64" placeholder="∞"></label>
     <button id="sysBtn" class="sysbtn" title="Instrucciones que el modelo seguirá en todas las respuestas de esta sesión (prompt de sistema)">📝 Instrucciones Sesión</button>
-    <span id="orUsage" hidden></span>
+    <span id="usageBox"><span id="orUsage" hidden></span><span id="cfUsage" hidden></span></span>
     <span class="dd" id="moreDd"><button id="moreBtn" class="ghost">Más ▾</button>
       <span class="menu">
         <label class="mitem" title="Al superar el 80 % del contexto, resume automáticamente la conversación antes de enviar"><input type="checkbox" id="autoCompact"> Auto-compactar (al 80 %)</label>
@@ -1399,6 +1400,7 @@ function renderModelBadge(){
   renderHealth();
   // El nombre del modelo ya está en la cabecera; aquí sólo el consumo del proveedor en la nube
   const u = isRemote() ? st.remote_usage : null, pn = provName();
+  renderCfUsage(u);
   $("orUsage").hidden = !u;
   if (!u) return;
   const m = st.remote_rpm || {used:0, limit:null, free_in:0};
@@ -1422,6 +1424,20 @@ function renderModelBadge(){
         `\n${pn} no informa del consumo ni de los límites: cada modelo tiene los suyos. ` +
         (u.limit || m.limit ? `Los límites ${u.src === "auto" || m.src === "auto" ? `los informó ${pn}` : "los puso el administrador"} (🤖 Modelos).` : `El administrador puede apuntarlos en 🤖 Modelos.`)) +
     (u.rolling || u.tokens || (u.local && !st.provider?.limits_per_model) ? "" : `\nEl cupo diario se renueva ${reset}.`);
+}
+// Cupo diario de Cloudflare: se ve aunque el modelo no sea de Cloudflare, porque el dictado,
+// la voz y las imágenes también lo gastan (si el modelo es de Cloudflare ya sale en #orUsage)
+function renderCfUsage(u){
+  const n = st.media?.neurons, el = $("cfUsage");
+  el.hidden = !n || !!u?.neurons;
+  if (el.hidden) return;
+  const pct = n.limit ? n.used / n.limit * 100 : 0, left = Math.max(0, n.limit - n.used);
+  el.className = pct >= 95 ? "full" : pct >= 80 ? "warn" : "";
+  el.innerHTML = `<span>☁ Cloudflare</span><span>${fmtN(Math.round(n.used))}/${fmtN(n.limit)} neuronas hoy (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)</span>`;
+  el.title = `Hoy: ${fmtN(Math.round(n.used))} de ${fmtN(n.limit)} neuronas gratuitas de Cloudflare — quedan ${fmtN(Math.round(left))}.\n` +
+    `Las comparten todas las personas y todo lo que usa Cloudflare: 🎤 dictado (muy poco), 🖼️ imágenes (unas 170 cada una), 🔊 voz de Aura (unas 2,7 por carácter) y los modelos de chat cf:.\n` +
+    `Al agotarse, esas funciones dejan de ir hasta que el cupo se renueva a las 00:00 UTC (01:00 en invierno, 02:00 en verano, hora peninsular).\n` +
+    `Lo cuenta esta web con lo que informa Cloudflare; no incluye usos de la clave desde fuera.`;
 }
 function renderChatHint(){
   const e = $("chat").querySelector(".empty"); if (!e) return;
