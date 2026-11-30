@@ -23,6 +23,7 @@
 - Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas de la Raspberry (RAM, temperatura, CPU).
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
+- Respuestas con formato: tablas, listas, código y fórmulas matemáticas en LaTeX (`$…$`, `$$…$$`), dibujadas con KaTeX.
 - Copiar la respuesta entera, «Reintentar» cuando un modelo falla y copia de seguridad diaria de los datos (local y con rclone).
 - 🌐 Búsqueda en internet para cualquier modelo (Tavily, 1.000 búsquedas gratis al mes): la respuesta cita las fuentes.
 - Instalable como aplicación (PWA) en móvil y ordenador, con «Compartir → Miolo» desde otras apps y aviso cuando termina una respuesta.
@@ -45,6 +46,7 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `modelos.html` | Página «Detalles de los modelos» |
 | `manual/` | Manual de usuario con capturas |
 | `icons/` | Icono de la aplicación (SVG, PNG, favicon) y manifiesto web |
+| `vendor/` | Librerías de terceros servidas por la propia web, sin CDN: [KaTeX](https://katex.org) 0.19.1 (licencia MIT, en `vendor/katex-0.19.1/LICENSE.txt`) para las fórmulas |
 | `deploy/` | Plantillas de los servicios systemd y de la configuración de Apache |
 | `data/` | Se crea al arrancar y guarda usuarios, sesiones y uso. **No se versiona.** |
 
@@ -246,4 +248,4 @@ En `providers.py`, crea una subclase de `Provider` con `id`, `prefix`, `name`, `
 
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](LICENSE). Incluye KaTeX (MIT, © Khan Academy y colaboradores) en `vendor/`.

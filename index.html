@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Miolo</title>
+<link rel="stylesheet" href="vendor/katex-0.19.1/katex.min.css">
+<script src="vendor/katex-0.19.1/katex.min.js"></script>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -233,7 +235,7 @@ h3.dsub{font-size:14px;margin:14px 0 4px}
 code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}
 pre code{padding:0;background:none}
 .empty{color:var(--muted);text-align:center;margin-top:12vh}
-.msg .mdtable{overflow-x:auto;margin:6px 0}.msg .mdtable table{border-collapse:collapse;font-size:.95em}.msg .mdtable th,.msg .mdtable td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;word-break:normal;overflow-wrap:normal}.msg .mdtable th{background:var(--code);text-align:left}.msg ul,.msg ol{margin:4px 0;padding-left:1.4em}.msg li{margin:2px 0}.stats .mcont{padding:1px 6px;font-size:inherit;color:inherit}.msg hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.msg .mdtable{overflow-x:auto;margin:6px 0}.msg .mdtable table{border-collapse:collapse;font-size:.95em}.msg .mdtable th,.msg .mdtable td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;word-break:normal;overflow-wrap:normal}.msg .mdtable th{background:var(--code);text-align:left}.msg ul,.msg ol{margin:4px 0;padding-left:1.4em}.msg li{margin:2px 0}.stats .mcont{padding:1px 6px;font-size:inherit;color:inherit}.msg .mathblk{overflow-x:auto;overflow-y:hidden;margin:0}.msg .mathblk .katex-display{margin:.2em 0}.msg .katex{font-size:1.08em}.msg hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 footer{padding:8px 14px 10px;background:var(--panel);border-top:1px solid var(--line)}
 #chips{max-width:860px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px}
 #chips:not(:empty){margin-bottom:6px}
@@ -762,7 +764,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;","
 const I = (n, cls) => `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 // Markdown sencillo fuera de los bloques de código: tablas, listas, títulos, negrita, cursiva y código en línea
 function mdInline(t){
-  return esc(t).replace(/\\\*/g,"&#42;").replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")
+  return esc(t).replace(/\\\*/g,"&#42;").replace(/\\\$/g,"$").replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")
     .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])/g,"$1<i>$2</i>");
 }
 const MD_ROW = /^\s*\|.*\|\s*$/, MD_SEP = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/, MD_LI = /^(\s*)([*+-]|\d+[.)])\s+(.*)$/;
@@ -801,10 +803,28 @@ function mdBlocks(text){
   out.forEach((b, k) => { h += b.html; const n = out[k+1]; if (n && !b.block && !n.block) h += "<br>"; });
   return h;
 }
+// Fórmulas LaTeX con KaTeX (servido desde Miolo): $$…$$ y \[…\] en bloque; $…$ y \(…\) en línea. Se apartan
+// antes del Markdown (para que «|», «*» o «_» de la fórmula no lo confundan) y se ponen al final.
+// $…$ sólo cuenta si no hay espacio tras el primer $ ni antes del último, y el último no va seguido de una cifra
+// (así «cuesta $5 y $10» sigue siendo texto).
+const MATH_RX = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)\$(?![\d$])/g;
+function mathOut(text){
+  if (!window.katex) return {text, put: h => h};
+  const found = [];
+  text = text.replace(MATH_RX, (all, d1, d2, i1, i2) => {
+    const display = d1 != null || d2 != null, tex = (d1 ?? d2 ?? i1 ?? i2).trim();
+    let html;
+    try { html = katex.renderToString(tex, {displayMode: display, throwOnError: false, strict: "ignore", output: "html"}); }
+    catch(e){ return all; }
+    found.push(display ? `<div class="mathblk">${html}</div>` : html);
+    return `\u0001${found.length - 1}\u0002`;
+  });
+  return {text, put: h => h.replace(/\u0001(\d+)\u0002/g, (_, k) => found[+k])};
+}
 function render(md){
   const parts = md.split(/```(\w*)\n?([\s\S]*?)(?:```|$)/g); let out="";
   for (let i=0;i<parts.length;i++){
-    if (i%3===0) out += mdBlocks(parts[i]);
+    if (i%3===0){ const m = mathOut(parts[i]); out += m.put(mdBlocks(m.text)); }
     else if (i%3===2) out += `<div class="codewrap"><div class="codebar"><span>${esc(parts[i-1] || "código")}</span><button type="button" class="ghost copy" title="Copiar el código">${I("copy")}<span>Copiar</span></button></div><pre><code>${esc(parts[i])}</code></pre></div>`;
   }
   return out;

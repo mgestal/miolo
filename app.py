@@ -1122,6 +1122,27 @@ class Handler(BaseHTTPRequestHandler):
     ICON_TYPES = {"png": "image/png", "svg": "image/svg+xml", "ico": "image/x-icon", "webmanifest": "application/manifest+json"}
     ICON_FILE = re.compile(r"^[\w.-]+\.(png|svg|ico|webmanifest)$")
 
+    VENDOR_DIR = BASE / "vendor"
+    VENDOR_TYPES = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "woff2": "font/woff2"}
+    VENDOR_PART = re.compile(r"^[\w.-]+$")
+
+    def serve_vendor(self, parts):
+        """Librerías de terceros servidas desde aquí (sin CDN): p. ej. KaTeX para las fórmulas. Llevan la versión
+        en la ruta, así que el navegador puede guardarlas en caché un año."""
+        ext = parts[-1].rsplit(".", 1)[-1] if parts and "." in parts[-1] else ""
+        if not (1 < len(parts) <= 3) or ext not in self.VENDOR_TYPES or not all(self.VENDOR_PART.match(x) and x not in (".", "..") for x in parts):
+            return self.send_error(404)
+        try:
+            body = self.VENDOR_DIR.joinpath(*parts).read_bytes()
+        except OSError:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header("Content-Type", self.VENDOR_TYPES[ext])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.end_headers()
+        self.wfile.write(body)
+
     def serve_icon(self, name):
         """Iconos de la aplicación y manifiesto: públicos (se ven también en la pantalla de acceso)."""
         if not self.ICON_FILE.match(name):
@@ -1351,6 +1372,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_index()
         if self.command == "GET" and p and p[0] == "manual":
             return self.serve_manual(p[1:])
+        if self.command == "GET" and p and p[0] == "vendor":
+            return self.serve_vendor(p[1:])
         if self.command == "GET" and len(p) == 2 and p[0] == "icons":
             return self.serve_icon(p[1])
         if self.command == "GET" and p == ["favicon.ico"]:
