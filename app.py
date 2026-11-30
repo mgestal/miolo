@@ -389,6 +389,7 @@ def background():
 # ------------------------------------------------- proveedores en la nube
 import providers  # noqa: E402  (OpenRouter, Google Gemini… ver providers.py)
 import router  # noqa: E402  (Miolo automático: elige el modelo para cada pregunta)
+import memory  # noqa: E402  (memoria personal de cada usuario)
 providers.init(DATA_DIR)
 
 
@@ -420,6 +421,7 @@ router.init(usage_records, lambda pid, mid, tz: local_daily_count(pid, mid, tz),
             lambda: max(0, CF_DAILY_NEURONS - cf_neurons_today()) if cloudflare() else None, local_state)
 router.load_cooldown(DATA_DIR / "auto_cooldown.json")
 router.load_feedback(DATA_DIR / "feedback.json")
+memory.init(DATA_DIR)
 router.aa_load(DATA_DIR, Path(os.environ.get("AA_KEY_FILE", providers.KEY_DIR / "artificialanalysis.key")))
 
 
@@ -977,7 +979,7 @@ def search_sessions(owner, q, limit=60):
     return out
 
 
-DEFAULT_SETTINGS = {"system": "", "think": False, "temperature": None, "max_tokens": None}
+DEFAULT_SETTINGS = {"system": "", "think": False, "temperature": None, "max_tokens": None, "memory": False}
 
 
 def set_sock_timeout(resp, t):
@@ -1330,6 +1332,7 @@ class Handler(BaseHTTPRequestHandler):
                     u.pop(name, None)
                     save_users(u)
                 forget_seen(name)
+                memory.delete_user(name)
                 set_user_model(name, None)
                 with auth_lock:  # cerrar sus sesiones de login y suplantaciones
                     a = load_auth()
@@ -1455,6 +1458,8 @@ class Handler(BaseHTTPRequestHandler):
             if prof not in router.BY_ID:
                 return self.err(400, "perfil desconocido")
             self.send_json({"profile": router.public(prof), "samples": router.preview(prof), "now": now_ms()})
+        elif p == ["api", "memory"]:
+            self.send_json(memory.public(memory.load(ctx["user"])))
         elif p == ["api", "search"]:
             self.send_json(search_sessions(ctx["user"], self.query().get("q", [""])[0]))
         elif p == ["api", "tree"]:
@@ -1632,6 +1637,18 @@ class Handler(BaseHTTPRequestHandler):
                 d["projects"][proj["id"]] = proj
                 save_store(d)
             self.send_json(proj, 201)
+        elif p == ["api", "memory"]:
+            b = self.body_json()
+            try:
+                it = memory.add(ctx["user"], b.get("text"), b.get("pin"), b.get("local"), str(b.get("src") or "manual"))
+            except ValueError as e:
+                return self.err(400, str(e))
+            self.send_json(it, 201)
+        elif p == ["api", "memory", "dismiss"]:
+            memory.dismiss(ctx["user"], self.body_json().get("text"))
+            self.send_json({"ok": True})
+        elif p == ["api", "memory", "suggest"]:
+            self.send_json({"notes": self.memory_suggest(ctx, str(self.body_json().get("question") or ""))})
         elif p == ["api", "feedback"]:  # 👍/👎 de una respuesta: ajusta la nota de capacidad de ese modelo
             b = self.body_json()
             key, sid = str(b.get("key") or ""), str(b.get("session") or "")
@@ -1705,6 +1722,14 @@ class Handler(BaseHTTPRequestHandler):
                            tokens=round(len(text) / 3.5), updated=now_ms())
                 save_store(d)
             return self.send_json({k: v for k, v in doc.items() if k != "text"})
+        if p == ["api", "memory"]:  # preferencias (sugerencias automáticas)
+            return self.send_json(memory.public(memory.set_prefs(ctx["user"], self.body_json())))
+        if len(p) == 3 and p[1] == "memory":
+            try:
+                it = memory.update(ctx["user"], p[2], self.body_json())
+            except ValueError as e:
+                return self.err(400, str(e))
+            return self.send_json(it) if it else self.err(404, "no existe")
         if len(p) == 3 and p[1] == "templates":  # renombrar (mismos permisos que borrar)
             name = str(self.body_json().get("name") or "").strip()[:80]
             if not name:
@@ -1802,6 +1827,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(out)
 
     def app_DELETE(self, p, ctx):
+        if len(p) == 3 and p[1] == "memory":
+            return self.send_json({"ok": True}) if memory.remove(ctx["user"], p[2]) else self.err(404, "no existe")
         if len(p) == 3 and p[1] == "models":
             return self.delete_model(urllib.parse.unquote(p[2]))
         if len(p) == 5 and p[1] == "projects" and p[3] == "docs":
@@ -2052,6 +2079,7 @@ class Handler(BaseHTTPRequestHandler):
         prov, rid = providers.of(active)
         remote = prov is not None
         web = payload.pop("web", None)
+        mem = payload.pop("memory", None)
         try:
             has_images = self.prepare_messages(payload, ctx)
         except ValueError as e:
@@ -2061,6 +2089,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.add_web_results(web, payload, ctx)
             except (BrokenPipeError, ConnectionResetError):
                 return
+        mem_info = self.add_memory(payload, ctx, not remote)[2] if mem else None
         rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote" if remote else "local",
                "cloud": prov.id if remote else None,
                "selected": rid if remote else load_config()["model"],
@@ -2107,6 +2136,12 @@ class Handler(BaseHTTPRequestHandler):
             if first_error and first_error is not error:
                 error = (first_error[0], first_error[1] + f" Tampoco respondió el modelo alternativo ({prov.auto_name()}); prueba de nuevo en un rato.")
             return self.chat_error(*error)
+        if mem_info:
+            try:
+                self.sse_send({"llm_memory": mem_info})
+            except (BrokenPipeError, ConnectionResetError):
+                upstream.close()
+                return
         self.relay(upstream, prov if remote else None, body, rec)
 
     @staticmethod
@@ -2202,10 +2237,54 @@ class Handler(BaseHTTPRequestHandler):
         else:
             msgs.insert(0, {"role": "system", "content": text})
 
+    def add_memory(self, payload, ctx, local_ok):
+        """🧠 Memoria personal: añade al prompt de sistema las notas fijas y las relacionadas con la pregunta.
+        Devuelve (bloque para la nube, bloque con las notas 🔒 para modelos locales, info, info local)."""
+        users = [m for m in payload["messages"] if m.get("role") == "user"]
+        q = " ".join(router.text_of(m) for m in users[-2:])
+        blk, info = memory.select(ctx.get("user"), q, local_ok)
+        blk_l, info_l = blk, info
+        if not local_ok and info["hidden_local"]:
+            blk_l, info_l = memory.select(ctx.get("user"), q, True, count=False)
+        if blk:
+            self.add_system(payload, blk)
+        return blk, blk_l, info, info_l
+
+    @staticmethod
+    def local_memory(payload, blk, blk_l):
+        """Para un modelo local en Miolo automático: las notas 🔒 sí pueden ir (no salen de la Raspberry)."""
+        if not blk_l or blk_l == blk:
+            return payload
+        msgs = [dict(m) for m in payload["messages"]]
+        sysm = msgs[0] if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str) else None
+        if sysm and blk and blk in sysm["content"]:
+            sysm["content"] = sysm["content"].replace(blk, blk_l)
+        elif sysm:
+            sysm["content"] += "\n\n" + blk_l
+        else:
+            msgs.insert(0, {"role": "system", "content": blk_l})
+        return dict(payload, messages=msgs)
+
+    def memory_suggest(self, ctx, question):
+        """Propone notas para la memoria a partir de una pregunta ya enviada a la nube (con un modelo rápido)."""
+        user = ctx.get("user")
+        if not memory.load(user)["suggest"] or not memory.worth_suggesting(question):
+            return []
+        msgs = memory.suggest_prompt(user, question)
+        payload = {"messages": msgs, "max_tokens": 400, "temperature": 0.2,
+                   "chat_template_kwargs": {"enable_thinking": False}}
+        cands = [c for c in router.plan("fast", router.analyze(msgs, False, False, 400)) if not c.get("local")]
+        for c in cands[:2]:
+            r = self.collect(c, payload, ctx, tag="memoria")
+            if r.get("text"):
+                return memory.parse_suggestions(user, r["text"])
+        return []
+
     def auto_chat(self, prof, payload, ctx):
         """Miolo automático: elige el modelo para esta pregunta según el perfil y, si falla antes de responder,
         prueba el siguiente candidato. Avisa al navegador del modelo elegido y por qué (llm_auto)."""
         web = payload.pop("web", None)
+        mem = payload.pop("memory", None)
         payload.pop("model", None)
         try:
             has_images = self.prepare_messages(payload, ctx)
@@ -2223,6 +2302,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.add_system(payload, self.RESEARCH_PROMPT)
             if isinstance(web, dict):
                 self.add_web_results(web, payload, ctx)
+            mem_blk, mem_blk_l, mem_info, mem_info_l = self.add_memory(payload, ctx, False) if mem else ("", "", None, None)
             a = router.analyze(payload["messages"], think, has_images, payload.get("max_tokens"))
             if prof == "consensus":
                 cands = self.consensus_step(a, payload, ctx)
@@ -2251,7 +2331,7 @@ class Handler(BaseHTTPRequestHandler):
                         error = (503, "El modelo local está detenido: arráncalo con «Arrancar modelo».")
                     else:
                         rec["_t0"] = time.time()
-                        upstream, error = self.open_local(payload)
+                        upstream, error = self.open_local(self.local_memory(payload, mem_blk, mem_blk_l))
                 else:
                     body, _m, error = self.build_remote(c["prov"], c["id"], payload)
                     if not error:
@@ -2292,6 +2372,8 @@ class Handler(BaseHTTPRequestHandler):
                 "reason": chosen.get("reason", ""), "category": a["category"], "skipped": tried}
         router.last_choice[ctx.get("user")] = dict(info, t=now_ms())
         try:
+            if mem_info:
+                self.sse_send({"llm_memory": mem_info_l if chosen.get("local") else mem_info})
             self.sse_send({"llm_auto": info})
         except (BrokenPipeError, ConnectionResetError):
             upstream.close()
@@ -2342,7 +2424,7 @@ class Handler(BaseHTTPRequestHandler):
             c["reason"] = f"redacta la respuesta común a partir de {len(good)} respuestas"
         return [c for c in synth if c["context"] >= a2["need_ctx"]] or synth
 
-    def collect(self, c, payload, ctx):
+    def collect(self, c, payload, ctx, tag="consensus"):
         """Respuesta completa (sin streaming hacia el navegador) de un modelo, para el modo consenso."""
         prov, out = c["prov"], {"name": c["name"], "provider": c["provider"], "key": c["key"]}
         body, _m, error = self.build_remote(prov, c["id"], payload)
@@ -2355,7 +2437,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             return dict(out, error="límite por minuto ocupado")
         rec = {"t": now_ms(), "user": ctx.get("user"), "source": "remote", "cloud": prov.id, "selected": c["id"],
-               "model": None, "provider": None, "prompt": None, "completion": None, "ok": False, "auto": "consensus",
+               "model": None, "provider": None, "prompt": None, "completion": None, "ok": False, "auto": tag,
                "_t0": time.time()}
         text, err = [], None
         try:

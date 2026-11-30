@@ -89,7 +89,7 @@ details.faq > :last-child{margin-bottom:12px}
     <li><a href="#conversar"><span class="n">4</span>Conversar</a></li>
     <li><a href="#adjuntos"><span class="n">5</span>Adjuntar archivos</a></li>
     <li><a href="#sesiones"><span class="n">6</span>Sesiones y carpetas</a></li>
-    <li><a href="#instrucciones"><span class="n">7</span>Instrucciones y documentos</a></li>
+    <li><a href="#instrucciones"><span class="n">7</span>Instrucciones, documentos y memoria</a></li>
     <li><a href="#contexto"><span class="n">8</span>Contexto y compactación</a></li>
     <li><a href="#exportar"><span class="n">9</span>Exportar e imprimir</a></li>
     <li><a href="#uso"><span class="n">10</span>Estadísticas de uso</a></li>
@@ -345,13 +345,14 @@ details.faq > :last-child{margin-bottom:12px}
 
 <!-- ============================================================ 7 -->
 <section id="instrucciones">
-<h2><span class="n">7</span>Instrucciones y documentos</h2>
-<p>Hay tres formas de darle al modelo indicaciones o información permanente, sin repetirlas en cada pregunta:</p>
+<h2><span class="n">7</span>Instrucciones, documentos y memoria</h2>
+<p>Hay cuatro formas de darle al modelo indicaciones o información permanente, sin repetirlas en cada pregunta:</p>
 <div class="tablewrap"><table>
   <tr><th>Qué</th><th>Para qué</th><th>Se aplica a</th></tr>
   <tr><td><b>📝 Instrucciones de sesión</b></td><td>Cómo debe responder en esta conversación («responde en gallego», «sé breve»)</td><td>Una sesión</td></tr>
   <tr><td><b>📝 Instrucciones de carpeta</b></td><td>Un papel o estilo común («eres profesor de Ciencias de 2º de ESO»)</td><td>Todas las sesiones de la carpeta</td></tr>
   <tr><td><b>📚 Documentos y notas de carpeta</b></td><td>Material de consulta: apuntes, normativa, datos</td><td>Todas las sesiones de la carpeta</td></tr>
+  <tr><td><b>🧠 Mi memoria</b></td><td>Datos sobre ti: nombre, familia, gustos, cómo prefieres las respuestas</td><td>Las sesiones en las que actives la memoria</td></tr>
 </table></div>
 <p>El modelo recibe, por este orden: instrucciones de la carpeta, instrucciones de la sesión (que pueden matizarlas) y documentos.</p>
 
@@ -371,6 +372,19 @@ details.faq > :last-child{margin-bottom:12px}
   <li><span class="ui">📄 ＋ Archivos</span>: añade documentos de texto o PDF.</li>
   <li>Abajo se indica cuántos tokens ocupan en total y si son demasiados para el modelo activo.</li>
 </ul>
+<h3 id="memoria">🧠 Mi memoria</h3>
+<p>Notas cortas sobre ti que Miolo puede añadir como contexto en cualquier sesión, para no tener que repetir quién eres o cómo te gustan las respuestas. Se gestionan en <span class="ui">Perfil ▾ → Mi memoria…</span>.</p>
+<figure class="mid"><img src="img/26-memoria.png" alt="Diálogo Mi memoria con varias notas" loading="lazy"><figcaption>Cada nota se puede activar o desactivar (casilla), fijar (📌), reservar a los modelos locales (🔒), editar (clic en el texto) o borrar. «×6» indica cuántas veces se ha enviado.</figcaption></figure>
+<ul>
+  <li><b>Se activa por sesión</b> con el botón <span class="ui">🧠</span> junto a <span class="ui">Enviar</span>. Las sesiones nuevas empiezan <b>sin memoria</b>; puedes activarla o desactivarla en cualquier momento, también entre una pregunta y la siguiente.</li>
+  <li><b>No se envía todo</b>: con cada pregunta van las notas <b>📌 fijas</b> y las que tienen que ver con ella (Miolo compara las palabras y temas de la pregunta con los de cada nota: «estatura» encuentra «Mido 1,82 m», «merienda» encuentra «Soy alérgico a…»). Como mucho unos 800 tokens.</li>
+  <li><b>🔒 Sólo modelos locales</b>: para datos que no quieres que salgan de casa (dirección, teléfono, documentos…). Nunca se envían a la nube; tampoco cuando Miolo automático elige un modelo en la nube.</li>
+  <li>En la línea de estadísticas de la respuesta, <span class="ui">🧠 2</span> indica cuántas notas se enviaron; al pasar el ratón se ven cuáles (y si se quedó fuera alguna 🔒).</li>
+  <li><span class="ui">🧠 Recordar</span>, bajo cada respuesta, abre la memoria con el texto que tengas seleccionado (o, si no, tu pregunta) para guardarlo como nota.</li>
+</ul>
+<figure><img src="img/27-memoria-sugerencia.png" alt="Sugerencia de guardar un dato en la memoria bajo una respuesta" loading="lazy"><figcaption>Sugerencia automática: al contar algo de ti en una pregunta, Miolo propone guardarlo. <span class="ui">Guardar</span>, <span class="ui">Editar…</span> antes de guardar, o <span class="ui">No</span> (y no lo vuelve a proponer).</figcaption></figure>
+<p><b>Sugerencias automáticas.</b> Si en una pregunta cuentas algo de ti («tengo dos hijas», «trabajo de enfermero»), tras la respuesta un modelo rápido en la nube extrae esos datos y te propone guardarlos. Nunca se guarda nada sin tu confirmación. Sólo ocurre cuando la pregunta ya se ha enviado a un modelo en la nube (con el modelo local no, para que no salga nada de casa) y se puede desactivar en el propio diálogo.</p>
+<p>Cada usuario ve sólo su memoria. Se guarda en la Raspberry y no se incluye al exportar una sesión.</p>
 <div class="box tip"><b class="t">Consejo</b><p>Los documentos se envían en <b>cada</b> pregunta de la carpeta: incluye sólo lo necesario. Para un documento puntual es mejor adjuntarlo a una pregunta (<a href="#adjuntos">📎</a>).</p></div>
 </section>
 

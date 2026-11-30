@@ -13,6 +13,7 @@
 
 - Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
 - ✨ **Miolo automático**: modelos «virtuales» que eligen en cada pregunta el modelo gratuito más adecuado según la pregunta (código, razonamiento, imágenes, longitud), la capacidad de cada modelo, los cupos que quedan y la velocidad medida, con seis perfiles: Auto (equilibrio), Fast (latencia), Think (razonamiento), Code (programación), Research (busca y contrasta fuentes) y Consensus (tres modelos a la vez y un cuarto redacta la respuesta común). Si el elegido falla, prueba el siguiente.
+- 🧠 **Memoria personal** por usuario: notas cortas (nombre, familia, preferencias…) que se activan por sesión; con cada pregunta se envían las fijas y las relacionadas con ella (por palabras y temas, hasta ~800 tokens). Las marcadas 🔒 sólo van a modelos locales. Miolo propone notas cuando cuentas algo de ti, siempre con confirmación.
 - Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
 - Con Cloudflare: 🎤 dictado por voz (Whisper), 🖼️ generación de imágenes (FLUX.1 schnell) y 🔊 lectura en voz alta de las respuestas (voz del navegador, gratis, o Deepgram Aura en español).
 - Buscador de modelos en todos los proveedores a la vez (por nombre, «razona», «imágenes» o «local»): pulsar un resultado lo activa.
@@ -39,6 +40,7 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `app.py` | Servidor HTTP: login, API, proxy de streaming, control de llama-server y estadísticas |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
+| `memory.py` | Memoria personal: notas de cada usuario (`data/memory/<usuario>.json`), selección por relevancia y sugerencias |
 | `index.html` | La aplicación web completa (HTML, CSS y JS en un solo fichero) |
 | `modelos.html` | Página «Detalles de los modelos» |
 | `manual/` | Manual de usuario con capturas |
