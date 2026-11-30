@@ -1136,6 +1136,103 @@ class Cloudflare(Provider):
 
 
 
+# ------------------------------------------------------------------- Kilo
+class Kilo(Provider):
+    """Kilo AI Gateway: pasarela compatible con OpenAI que da acceso ANÓNIMO (sin clave ni cuenta) a unos
+    pocos modelos gratuitos (Nemotron de NVIDIA, ERNIE…). Límite: 200 consultas por hora y por IP, es decir,
+    para toda esta web. Sirve de reserva en Miolo automático (cupo aparte del de NVIDIA). Sólo se usan los
+    modelos marcados como gratuitos: sin clave, los de pago no se pueden usar (ni cobrar)."""
+    id, prefix, name = "kl", "kl:", "Kilo"
+    base = "https://api.kilo.ai/api/gateway"
+    limits_url = "https://kilo.ai/docs/gateway/usage-and-billing"
+    HOURLY = 200
+    SKIP_IDS = {"kilo-auto/free", "openrouter/free"}  # enrutadores a ciegas (y lentos)
+
+    def __init__(self):
+        super().__init__()
+        self.hour = deque()  # instantes de las peticiones de la última hora
+        self.hour_lock = threading.Lock()
+        self.blocked_until = 0  # si Kilo responde 429, no se usa hasta esta hora
+
+    def available(self):
+        return True  # no hace falta clave
+
+    def fetch_models(self):
+        with urllib.request.urlopen(urllib.request.Request(self.base + "/models", headers=UA), timeout=15) as r:
+            data = json.load(r).get("data", [])
+        out = []
+        for m in data:
+            arch = m.get("architecture") or {}
+            if not m.get("isFree") or m["id"] in self.SKIP_IDS or arch.get("output_modalities", ["text"]) != ["text"]:
+                continue
+            sp = m.get("supported_parameters") or []
+            out.append({
+                "id": m["id"],
+                "name": re.sub(r"\s*\((free|Free)\)", "", (m.get("name") or m["id"]).split(": ", 1)[-1]),
+                "context": m.get("context_length"),
+                "max_completion": (m.get("top_provider") or {}).get("max_completion_tokens"),
+                "reasoning": "reasoning" in sp,
+                "temperature": "temperature" in sp,
+                "default_temperature": None,
+                "vision": "image" in (arch.get("input_modalities") or []),
+            })
+        out.sort(key=lambda x: x["name"].lower())
+        return out
+
+    def _hour_used(self, now):
+        while self.hour and now - self.hour[0] > 3600:
+            self.hour.popleft()
+        return len(self.hour)
+
+    def try_acquire(self, mid=None):
+        # sin cola: esperar hasta una hora no tiene sentido. Miolo automático ya lo evita al ver el cupo agotado
+        # (usage); si alguien lo elige a mano, Kilo responde 429 y se explica.
+        with self.hour_lock:
+            self._hour_used(time.time())
+            self.hour.append(time.time())
+        return 0
+
+    def usage(self, force=False, mid=None):
+        now = time.time()
+        with self.hour_lock:
+            used = self._hour_used(now)
+        if now < self.blocked_until:
+            used = self.HOURLY
+        return {"used": used, "limit": self.HOURLY, "remaining": max(0, self.HOURLY - used), "hourly": True, "rolling": True}
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        if model.get("reasoning"):
+            body["reasoning"] = {"enabled": bool(think)}
+        return body
+
+    def request(self, body):
+        return urllib.request.Request(self.base + "/chat/completions", data=json.dumps(body).encode(),
+                                      headers={"Content-Type": "application/json", **UA})
+
+    def retry_body(self, body, code, raw):
+        if code in (400, 422):
+            for k in ("reasoning", "stream_options"):
+                if k in body:
+                    return {kk: v for kk, v in body.items() if kk != k}
+
+    def on_error(self, mid, code, raw):
+        if code == 429 and re.search(r"per hour|rate limit", raw, re.I) and not re.search(r"upstream|provider", raw, re.I):
+            self.blocked_until = time.time() + 600  # cupo de la hora agotado: 10 min de descanso
+
+    def error_message(self, raw, code):
+        msg = parse_error(raw)[0] or raw[:300]
+        if code == 429:
+            return "Kilo: se ha alcanzado el límite gratuito (200 consultas por hora para toda esta web) o el modelo está saturado. Espera un poco."
+        if code in (401, 402, 403):
+            return "Kilo: ese modelo ya no es gratuito (sin clave sólo se pueden usar los gratuitos)."
+        if code == 404:
+            return "Kilo ya no ofrece ese modelo."
+        if self.CTX_ERR.search(msg or ""):
+            return Provider.error_message(self, raw, code)
+        return f"Kilo: {msg}"
+
+
 def init(data_dir):
     catalog_load(Path(data_dir) / "model_catalog.json")
     register(OpenRouter())
@@ -1144,6 +1241,7 @@ def init(data_dir):
     register(Groq(limits_file=Path(data_dir) / "groq_limits.json"))
     register(Nvidia(state_file=Path(data_dir) / "nvidia_blocked.json"))
     register(Cloudflare(state_file=Path(data_dir) / "cloudflare_blocked.json"))
+    register(Kilo())
 
 
 def of(active):

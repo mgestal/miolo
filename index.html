@@ -1663,7 +1663,7 @@ function renderModelBadge(){
   $("orUsage").className = pct >= 95 || mfull ? "full" : pct >= 80 || mwarn ? "warn" : "";
   const perMin = mfull ? `⏳ ${m.used}/${m.limit} · ${m.free_in} s` : m.limit ? `${I("cloud")} ${m.used}/${m.limit} por min` : `${I("cloud")} ${m.used} en el último min`;
   const pctTxt = `${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %`;
-  const today = u.neurons ? `${fmtN(u.used)}/${fmtN(u.limit)} neuronas hoy (${pctTxt})` : u.tokens ? `${fmtK(u.used)}/${fmtK(u.limit)} tokens/mes (${pctTxt})` : u.limit ? `${fmtN(u.used)}/${fmtN(u.limit)} ${u.rolling ? "24 h" : "hoy"} (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)` : `${fmtN(u.used)} hoy`;
+  const today = u.neurons ? `${fmtN(u.used)}/${fmtN(u.limit)} neuronas hoy (${pctTxt})` : u.tokens ? `${fmtK(u.used)}/${fmtK(u.limit)} tokens/mes (${pctTxt})` : u.limit ? `${fmtN(u.used)}/${fmtN(u.limit)} ${u.hourly ? "última hora" : u.rolling ? "24 h" : "hoy"} (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)` : `${fmtN(u.used)} hoy`;
   $("orUsage").innerHTML = `<span>${perMin}</span><span>${today}</span>`;
   const reset = u.tz === "America/Los_Angeles" ? "a medianoche del Pacífico (9:00 hora peninsular)" : "a las 00:00 UTC (01:00 en invierno, 02:00 en verano, hora peninsular)";
   $("orUsage").title = (m.limit ? `Por minuto: ${m.used} de ${m.limit} peticiones a ${pn} en los últimos 60 s (toda la web, todos los usuarios).` : `Último minuto: ${m.used} peticiones a ${pn} desde esta web (todos los usuarios).`) +
@@ -1671,6 +1671,7 @@ function renderModelBadge(){
     `\nLo cuenta esta web (${pn} no lo informa): no incluye usos de la clave desde otros sitios.` +
     (u.neurons ? `\n\nHoy: ${fmtN(u.used)} de ${fmtN(u.limit)} neuronas gratuitas de Cloudflare (todas las personas; también el dictado, la voz y las imágenes) — quedan ${fmtN(u.remaining)}. Una consulta de chat gasta de 2 a 100 según el modelo y su longitud; una imagen, unas 170.\nLo informa Cloudflare en cada respuesta; no incluye usos de la clave desde fuera de esta web.`
     : u.tokens ? `\n\nEste mes: ${fmtN(u.used)} de ${fmtN(u.limit)} tokens gratuitos (toda la cuenta de ${pn}, todos los modelos) — quedan ${fmtN(u.remaining)}.\nLo informa ${pn} en cada respuesta.`
+    : u.hourly ? `\n\nÚltima hora: ${fmtN(u.used)} de ${fmtN(u.limit)} consultas gratuitas a ${pn} desde esta web (todos los usuarios y modelos; el límite es por IP) — quedan ${fmtN(u.remaining)}.\nLo cuenta esta web; el cupo se va liberando a medida que pasan los 60 minutos.`
     : u.account ? `\n\nÚltimas 24 h: ${fmtN(u.used)} de ${fmtN(u.limit)} consultas a este modelo (toda la cuenta de ${pn}, también desde fuera de esta web) — quedan ${fmtN(u.remaining)}.\nLo informa ${pn} en cada respuesta; el cupo se va recuperando poco a poco.`
     : !u.local ? `\n\nHoy: ${fmtN(u.used)} de ${fmtN(u.limit)} consultas a modelos gratuitos (toda la cuenta) — quedan ${fmtN(u.remaining)}.\nConsultarlo no gasta peticiones; se actualiza tras cada consulta.`
       : !st.provider?.limits_per_model ? `\n\nHoy: ${fmtN(u.used)} consultas a este modelo desde esta web.\n${pn} no informa del consumo ni tiene cupo diario conocido; su límite es de unas ${m.limit || "?"} consultas por minuto para toda la cuenta.`

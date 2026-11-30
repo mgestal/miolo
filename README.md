@@ -5,9 +5,9 @@
 **Miolo** («cerebro» en gallego; también **M**odelos **I**nteligentes **O**perando en **L**ocal y **O**nline) es una interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
 
 - un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
-- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM y Cloudflare Workers AI. Cada proveedor es opcional y se activa poniendo su clave de API.
+- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI y Kilo. Cada proveedor es opcional y se activa poniendo su clave de API (Kilo no necesita clave: está siempre activo).
 
-> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
 
 ## Funciones
 
@@ -169,6 +169,7 @@ read -r -p "Account ID: " A && printf '%s' "$A" > ~/.config/llm-web/cloudflare.a
 | Groq | `groq.key` | <https://console.groq.com/keys> | Plan gratuito con límites de peticiones y tokens por modelo, que la web lee de las cabeceras. |
 | NVIDIA NIM | `nvidia.key` | <https://build.nvidia.com/settings/api-keys> | Gratis para prototipos, unas 40 peticiones por minuto en toda la cuenta. |
 | Cloudflare Workers AI | `cloudflare.key` **y** `cloudflare.account` | Token: <https://dash.cloudflare.com/profile/api-tokens> → *Create Token* → plantilla **Workers AI**. ID de cuenta (32 caracteres hexadecimales): panel de Cloudflare → menú de la cuenta → *Copy account ID* | Plan Free sin tarjeta: 10.000 «neuronas» al día para todo (chat, dictado, voz e imágenes), que se renuevan a las 00:00 UTC; al agotarse falla y nunca cobra. Activa también 🎤, 🖼️ y la voz Aura. Los modelos marcados `require_workers_paid` se ocultan. |
+| Kilo AI Gateway | — (sin clave) | No hace falta | Acceso anónimo a los modelos marcados como gratuitos (sobre todo Nemotron de NVIDIA): 200 consultas por hora por IP. En Miolo automático hace de reserva. Sin clave no se puede usar ningún modelo de pago. |
 
 **Búsqueda en internet (opcional, recomendada):** crea una cuenta gratuita en <https://app.tavily.com> (1.000 búsquedas al mes, sin tarjeta; al agotarse deja de buscar hasta el día 1, nunca cobra) y guarda la clave como `tavily.key` con el comando de arriba. Sin clave, Miolo usa el acceso sin clave de Tavily, cuyo cupo diario es muy pequeño. Solo se envía al buscador la pregunta de quien activa 🌐.
 

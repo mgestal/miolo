@@ -73,8 +73,8 @@ CODE_GOOD = re.compile(r"qwen3|gpt-oss|kimi|glm|minimax|mistral-large|step-|deep
 # palabras completas: «mini» no debe encajar dentro de «gemini»
 FAST_NAME = re.compile(r"(?<![a-z])(lite|lightning|bolt|flash|fast|mini|nano|micro|scout)(?![a-z])|(?<![\d.])(20|4|8|9)b\b|e4b", re.I)
 SLOW_NAME = re.compile(r"(?<![a-z])(pro|ultra|large|thinking|reasoning)(?![a-z])|1t-|550b|kimi|step-5", re.I)
-PROV_SPEED = {"gq": 9.0, "gm": 7.0, "cf": 6.5, "nv": 5.0, "or": 4.0}
-PROV_BIAS = {"gq": 0.2, "gm": 0.3}  # desempate: proveedores estables y con buen cupo
+PROV_SPEED = {"gq": 9.0, "gm": 7.0, "cf": 6.5, "nv": 5.0, "kl": 5.0, "or": 4.0}
+PROV_BIAS = {"gq": 0.2, "gm": 0.3, "kl": -0.6}  # desempate: proveedores estables y con buen cupo; Kilo, de reserva
 
 
 SIZE_RULES = [(200, 8.5), (70, 7.5), (25, 6.5), (10, 5.5), (5, 4.5), (0, 3.5)]
@@ -388,7 +388,8 @@ def quota(prov, mid):
             else:
                 unit = "consultas"
             rem = max(0, u.get("remaining", u["limit"] - u.get("used", 0)))
-            return {"frac": rem / u["limit"], "rem": rem, "lim": u["limit"], "unit": unit, "rolling": bool(u.get("rolling"))}
+            return {"frac": rem / u["limit"], "rem": rem, "lim": u["limit"], "unit": unit, "rolling": bool(u.get("rolling")),
+                    "hourly": bool(u.get("hourly"))}
         lim = prov.model_limits(mid).get("rpd")
         if lim:
             rem = max(0, lim - Ctx.daily_count(prov.id, mid, prov.daily_reset_tz))
@@ -407,7 +408,8 @@ def quota_text(q):
     n = lambda x: f"{x:,}".replace(",", ".")
     if q["unit"] == "neuronas":
         return f"quedan {n(round(q['rem']))} de {n(q['lim'])} neuronas del cupo diario de Cloudflare (para todos)"
-    return f"le quedan {n(q['rem'])} de {n(q['lim'])} {q['unit']} de su cupo {'de 24 h' if q.get('rolling') else 'diario'}"
+    per = 'de la última hora' if q.get('hourly') else 'de 24 h' if q.get('rolling') else 'diario'
+    return f"le quedan {n(q['rem'])} de {n(q['lim'])} {q['unit']} de su cupo {per}"
 
 
 def candidates(a):
