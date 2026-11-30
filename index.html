@@ -238,6 +238,7 @@ footer{padding:8px 14px 10px;background:var(--panel);border-top:1px solid var(--
 #chips:not(:empty){margin-bottom:6px}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 10px}
 footer form{max-width:48em;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+footer .tools{display:flex;gap:8px;align-items:flex-end}
 #input{flex:1;resize:none;padding:8px 10px;border-radius:8px;min-height:42px;max-height:200px}
 footer.dragging{outline:2px dashed var(--accent);outline-offset:-4px}
 footer .media,#attachBtn{font-size:18px;padding:6px 8px;display:inline-flex;align-items:center;gap:4px}
@@ -423,6 +424,10 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
   aside.open{transform:none}
   #menu{display:inline-block}
   .msg.user{margin-left:6%}
+  footer{padding:6px 8px 8px}
+  footer form{flex-wrap:wrap;gap:6px}
+  #input{order:-1;flex:1 1 100%;min-height:48px}
+  footer .tools{flex:1;gap:2px}
 }
 @media print{
   .msg.assistant::before{display:none}
@@ -530,14 +535,16 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
   <footer id="footer">
     <div id="chips"></div>
     <form id="form">
+      <div class="tools">
       <button type="button" id="attachBtn" class="ghost" title="Adjuntar archivos de texto (también puedes arrastrarlos aquí)" ><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg></button>
       <button type="button" id="webBtn" class="ghost media" aria-pressed="false" hidden><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></button>
       <button type="button" id="memBtn" class="ghost media" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg></button>
       <button type="button" id="micBtn" class="ghost media" title="Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
-      <button type="button" id="imgBtn" class="ghost media" title="Generar una imagen (FLUX en Cloudflare) con lo que escribas en el cuadro" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></button>
+      </div>
       <input type="file" id="fileInput" multiple hidden>
       <input type="file" id="docInput" multiple hidden>
       <textarea id="input" rows="1" placeholder="Escribe tu pregunta…" title="Enter envía · Mayús+Enter: nueva línea"></textarea>
+      <button type="button" id="imgBtn" class="ghost media" title="Generar una imagen (FLUX en Cloudflare) con lo que escribas en el cuadro" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></button>
       <button type="submit" id="send" class="primary">Enviar</button>
     </form>
   </footer>
