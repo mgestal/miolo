@@ -233,7 +233,7 @@ h3.dsub{font-size:14px;margin:14px 0 4px}
 code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}
 pre code{padding:0;background:none}
 .empty{color:var(--muted);text-align:center;margin-top:12vh}
-.msg .mdtable{overflow-x:auto;margin:6px 0}.msg .mdtable table{border-collapse:collapse;font-size:.95em}.msg .mdtable th,.msg .mdtable td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;word-break:normal;overflow-wrap:normal}.msg .mdtable th{background:var(--code);text-align:left}.msg ul,.msg ol{margin:4px 0;padding-left:1.4em}.msg li{margin:2px 0}.msg hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.msg .mdtable{overflow-x:auto;margin:6px 0}.msg .mdtable table{border-collapse:collapse;font-size:.95em}.msg .mdtable th,.msg .mdtable td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;word-break:normal;overflow-wrap:normal}.msg .mdtable th{background:var(--code);text-align:left}.msg ul,.msg ol{margin:4px 0;padding-left:1.4em}.msg li{margin:2px 0}.stats .mcont{padding:1px 6px;font-size:inherit;color:inherit}.msg hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 footer{padding:8px 14px 10px;background:var(--panel);border-top:1px solid var(--line)}
 #chips{max-width:860px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px}
 #chips:not(:empty){margin-bottom:6px}
@@ -1607,7 +1607,7 @@ function statsHtml(s, speakable, rating){
   if (s.prompt_tps) p.push(`<span title="Velocidad de lectura del prompt">lect. ${s.prompt_tps.toFixed(0)} tok/s</span>`);
   if (s.ttft!=null) p.push(`<span title="Tiempo hasta el primer token">1er ${s.ttft.toFixed(1)} s</span>`);
   if (s.seconds!=null) p.push(`${s.seconds.toFixed(1)} s`);
-  if (s.finish==="length") p.push("⚠️ cortado por límite de tokens");
+  if (s.finish==="length") p.push(`<button type="button" class="ghost mcont" title="La respuesta llegó al máximo de tokens (el tuyo o el que impone el proveedor gratuito). Pulsa para pedir que siga donde lo dejó">⚠️ Cortada · Continuar</button>`);
   if (s.trimmed) p.push(`<span title="La conversación no cabe entera en el contexto de este modelo: se enviaron sólo los mensajes más recientes. Compacta la sesión (Más ▾ → Compactar) o elige un modelo con más contexto para que tenga en cuenta todo.">✂ ${s.trimmed} mensaje${s.trimmed === 1 ? "" : "s"} antiguo${s.trimmed === 1 ? "" : "s"} sin enviar (no caben)</span>`);
   if (s.stopped) p.push("⏹ detenido");
   if (sp) p[0] = sp + (p[0] || "");
@@ -2270,6 +2270,15 @@ $("chat").addEventListener("click", async e => {
     return;
   }
   if (e.target.closest(".stats .memchip")) return openMem();
+  const mc = e.target.closest(".stats .mcont");
+  if (mc){
+    const i = +mc.closest(".msg")?.dataset.idx;
+    if (busy) return;
+    if (i !== (cur?.messages?.length || 0) - 1) return uiAlert("Sólo se puede continuar la última respuesta de la conversación.");
+    $("input").value = "Continúa exactamente donde lo dejaste, sin repetir nada de lo anterior.";
+    $("form").requestSubmit();
+    return;
+  }
   const mr = e.target.closest(".stats .mremember");
   if (mr){
     const i = +mr.closest(".msg")?.dataset.idx, q = cur?.messages?.slice(0, i).reverse().find(m => m.role === "user")?.content || "";

@@ -1071,6 +1071,11 @@ class Cloudflare(Provider):
 
     def build_body(self, model, payload, think):
         body = super().build_body(model, payload, think)
+        if "max_tokens" not in body:
+            # sin máximo, Workers AI corta en 256 tokens (probado 2026-12-01): pedir lo que quepa en el contexto
+            ctx = model.get("context") or 32768
+            used = int(sum(len(json.dumps(m.get("content"), ensure_ascii=False)) for m in body.get("messages", [])) / 3) + 256
+            body["max_tokens"] = max(1024, min(model.get("max_completion") or 16384, 16384, ctx - used))
         if model.get("reasoning"):  # probado 2026-11-29
             if "gpt-oss" in model["id"]:  # gpt-oss siempre razona: «Pensar» elige cuánto
                 body["reasoning_effort"] = "high" if think else "low"
