@@ -334,6 +334,9 @@ REASON_RX = re.compile(
     r"teorema|f[ií]sica|matem|estad[ií]stic|diseña|arquitectura|prueba que|cu[aá]ntos?\b.*\bsi\b", re.I)
 
 
+CODE_FENCE = re.compile(r"```(?!text|txt|plain|plaintext|markdown|md|ascii|diagram|mermaid)[a-z][\w+#-]*", re.I)
+
+
 def text_of(m):
     c = m.get("content")
     if isinstance(c, str):
@@ -348,8 +351,13 @@ def analyze(messages, think=False, has_images=False, max_tokens=None):
     tokens = int(chars / 3.2) + 600 * sum(1 for m in messages if isinstance(m.get("content"), list)
                                          for x in m["content"] if x.get("type") == "image_url")
     words = len(last.split())
-    recent = "\n".join(text_of(m) for m in messages[-3:] if m.get("role") != "system")
-    code = bool(CODE_RX.search(last)) or "```" in recent
+    # el hilo sigue siendo de programación si hay código en los últimos mensajes: en los del usuario vale cualquier
+    # bloque ```; en las respuestas, sólo los marcados con un lenguaje (```python…), porque los modelos usan ``` o
+    # ```text también para esquemas y dibujos
+    recent = messages[-3:-1]
+    code = bool(CODE_RX.search(last)) or "```" in last or any(
+        ("```" in text_of(m)) if m.get("role") == "user" else bool(CODE_FENCE.search(text_of(m)))
+        for m in recent if m.get("role") in ("user", "assistant"))
     reasoning = bool(think or REASON_RX.search(last) or words > 150)
     simple = words <= 14 and not code and not reasoning and tokens < 3000
     a = {"tokens": tokens, "need_ctx": int(tokens * 1.15) + (max_tokens or 2048), "vision": has_images,
@@ -409,7 +417,8 @@ def quota_text(q):
     if q["unit"] == "neuronas":
         return f"quedan {n(round(q['rem']))} de {n(q['lim'])} neuronas del cupo diario de Cloudflare (para todos)"
     per = 'de la última hora' if q.get('hourly') else 'de 24 h' if q.get('rolling') else 'diario'
-    return f"le quedan {n(q['rem'])} de {n(q['lim'])} {q['unit']} de su cupo {per}"
+    return f"le quedan {n(q['rem'])} de {n(q['lim'])} {q['unit']} de su cupo {per}" + (
+        f" (al elegirlo; recupera una cada ~{round(86400 / q['lim'])} s)" if q.get('rolling') and not q.get('hourly') and q['lim'] else "")
 
 
 def candidates(a):
