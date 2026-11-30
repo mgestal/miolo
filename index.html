@@ -1288,7 +1288,7 @@ $("tree").addEventListener("click", async e => {
   }
   if (frow){
     const fid = frow.dataset.fid || null;
-    if (act==="psess"){ selProject = fid; return newSession(); }
+    if (act==="psess"){ selProject = fid; return newSession(null, true); }
     if (act==="pdocs") return openDocs(fid);
     if (act==="pren"){ const p = tree.projects.find(x=>x.id===fid); const n = await uiPrompt("Nuevo nombre de la carpeta:", p.name); if (n?.trim()){ await api("projects/"+fid,"PUT",{name:n.trim()}); loadTree(); } return; }
     if (act==="pdel"){ if (!await uiConfirm("¿Borrar la carpeta? Sus sesiones se conservan, sin carpeta.", "Borrar", true)) return; await api("projects/"+fid,"DELETE"); return loadTree(); }
@@ -1313,13 +1313,13 @@ $("newProj").onclick = async () => {
   if (p.error) return await uiAlert("No se pudo crear la carpeta: " + p.error);
   selProject = p.id; closed.delete(p.id); clearSearch(); await loadTree();
 };
-$("newSess").onclick = () => newSession();
+$("newSess").onclick = () => newSession(null, true);
 $("menu").onclick = () => $("side").classList.toggle("open");
 
 /* ---------- sesiones ---------- */
-async function newSession(title){
+async function newSession(title, fresh){
   clearSearch();
-  const s = await api("sessions","POST",{project_id: selProject, title: title || "Nueva sesión", settings: currentSettings()});
+  const s = await api("sessions","POST",{project_id: selProject, title: title || "Nueva sesión", settings: fresh ? {...currentSettings(), system: ""} : currentSettings()});  // nueva sesión: sin instrucciones propias, solo rigen las de la carpeta
   await loadTree(); await openSession(s.id); $("input").focus(); return s;
 }
 async function openSession(id){
