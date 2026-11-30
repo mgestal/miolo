@@ -942,8 +942,11 @@ function lastStats(){ return cur?.messages?.slice().reverse().find(m => m.stats?
 function renderCtx(){
   const n = ctxSize();
   const used = lastStats()?.total || 0;
-  $("ctxText").textContent = n ? `${fmtN(used)} / ${fmtK(n)}` : (used ? fmtN(used) : "–");
-  $("ctxText").parentElement.title = `Contexto: ${fmtN(used)} de ${n ? fmtN(n) : "?"} tokens ocupados en la ventana de contexto del modelo`;
+  // mismas unidades a ambos lados (8,7k / 131k) y el porcentaje ocupado
+  const k1 = x => x < 1000 ? String(x) : x < 100000 ? (x/1000).toFixed(1).replace(/\.0$/, "").replace(".", ",") + "k" : fmtK(x);
+  const pc = n ? used/n*100 : 0, pcTxt = (pc > 0 && pc < 10 ? pc.toFixed(1).replace(".", ",") : Math.round(pc)) + " %";
+  $("ctxText").textContent = n ? `${k1(used)} / ${fmtK(n)} · ${pcTxt}` : (used ? k1(used) : "–");
+  $("ctxText").parentElement.title = `Contexto: ${fmtN(used)} de ${n ? fmtN(n) : "?"} tokens ocupados en la ventana de contexto del modelo` + (n ? ` (${pcTxt})` : "");
   const f = n ? used/n : 0;
   $("ctxMeter").className = "meter " + (f>=.9?"crit":f>=.75?"hot":"");
   $("ctxMeter").firstElementChild.style.width = (Math.min(1,f)*100).toFixed(1)+"%";
