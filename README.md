@@ -23,7 +23,7 @@
 - Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas de la Raspberry (RAM, temperatura, CPU).
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
-- Respuestas con formato: tablas, listas, código y fórmulas matemáticas en LaTeX (`$…$`, `$$…$$`), dibujadas con KaTeX.
+- Respuestas con formato: tablas, listas, enlaces, código y fórmulas matemáticas en LaTeX (`$…$`, `$$…$$`), dibujadas con KaTeX.
 - Copiar la respuesta entera, «Reintentar» cuando un modelo falla y copia de seguridad diaria de los datos (local y con rclone).
 - 🌐 Búsqueda en internet para cualquier modelo (Tavily, 1.000 búsquedas gratis al mes): la respuesta cita las fuentes.
 - 🔗 Lectura de enlaces (se activa o desactiva por sesión con el botón 🔗): las direcciones que se pegan en la pregunta se descargan (HTML, PDF o texto) y el modelo responde sobre su contenido; en páginas largas se le pasan los artículos o apartados que se nombran y los fragmentos más relevantes. Solo páginas públicas: nunca direcciones de la red local.
