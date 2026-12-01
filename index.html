@@ -164,7 +164,7 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 .dd .menu .themesel{display:flex;gap:2px;margin:4px 6px;padding:2px;border-radius:8px;background:var(--line)}
 .dd .menu .themesel button{flex:1;width:auto;text-align:center;padding:4px 8px;font-size:12.5px;border-radius:6px;white-space:nowrap;color:var(--muted)}
 .dd .menu .themesel button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px #0002}
-.dd .menu button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none}
+.dd .menu button,#sessbar .dd .menu button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none}
 .ic{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 button .ic+span,button .ic~span{vertical-align:middle}
 .ic.spin{animation:icspin 1s linear infinite}@keyframes icspin{to{transform:rotate(360deg)}}
@@ -192,6 +192,10 @@ main{flex:1;overflow-y:auto;padding:16px}
 .msg.summary{background:var(--sum);border-color:var(--sum-line)}
 .msg.summary .lbl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
 .msg.old{opacity:.55}
+.msg.summary.clear{padding:6px 12px;text-align:center}
+.msg.summary.clear .lbl{margin:0}
+.msg.summary.clear .small{color:var(--muted)}
+.msg.summary.clear button{margin-left:6px;font-size:12px;padding:2px 8px}
 .msg.flash{outline:3px solid var(--accent);transition:outline .3s}
 .oldnote{text-align:center;font-size:12px;color:var(--muted);margin:-4px 0 14px}
 .stats{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-size:11px;color:var(--muted);margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
@@ -527,6 +531,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       <span class="menu">
         <label class="mitem" title="Al superar el 80 % del contexto, resume automáticamente la conversación antes de enviar"><input type="checkbox" id="autoCompact"> Auto-compactar (al 80 %)</label>
         <button id="compactBtn" title="Resume la conversación y libera contexto"><svg class="ic" aria-hidden="true"><use href="#i-shrink"/></svg>Compactar ahora</button>
+        <button id="clearCtxBtn" title="El modelo deja de ver los mensajes anteriores y empieza de cero, sin resumen. Los mensajes siguen en la sesión y se puede deshacer."><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Borrar contexto</button>
         <button id="exportMd"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Exportar a Markdown</button>
         <button id="exportPdf"><svg class="ic" aria-hidden="true"><use href="#i-printer"/></svg>Imprimir / PDF</button>
       </span>
@@ -958,7 +963,10 @@ async function renderCharts(){
     card("RAM del modelo", fmtB(last.proc_mem), spark(h.map(x=>x.proc_mem), total, ok), "0", fmtB(Math.max(...h.map(x=>x.proc_mem)))) +
     card("Carga CPU (1 min)", last.load.toFixed(2), spark(loads, Math.max(4, ...loads), acc), "0", Math.max(4, ...loads).toFixed(1));
 }
-function lastStats(){ return cur?.messages?.slice().reverse().find(m => m.stats?.total)?.stats; }
+function lastStats(){
+  for (const m of (cur?.messages || []).slice().reverse()){ if (m.clear) return null; if (m.stats?.total) return m.stats; }
+  return null;
+}
 function renderCtx(){
   const n = ctxSize();
   const used = lastStats()?.total || 0;
@@ -975,6 +983,8 @@ function updateSend(){
   $("send").textContent = busy ? "Parar" : "Enviar";
   $("send").disabled = !busy && !canSend();
   $("compactBtn").disabled = busy || !canSend() || !cur?.messages?.some(m => m.role==="assistant");
+  const msgs = cur?.messages || [];
+  $("clearCtxBtn").disabled = busy || !msgs.slice(lastSummaryIdx(msgs) + 1).some(m => m.role==="user" || m.role==="assistant");
 }
 $("power").onclick = async () => {
   const on = st.service==="active"||st.service==="activating";
@@ -1487,7 +1497,12 @@ $("stitle").addEventListener("change", async () => {
 const saveSession = sess => api("sessions/"+sess.id, "PUT", {messages: sess.messages, title: sess.title, settings: currentSettings()});
 
 /* menú "Más" */
-$("moreBtn").onclick = e => { e.stopPropagation(); $("moreDd").classList.toggle("open"); };
+$("moreBtn").onclick = e => {
+  e.stopPropagation();
+  const dd = $("moreDd"), menu = dd.querySelector(".menu");
+  menu.style.left = menu.style.right = "";
+  if (dd.classList.toggle("open") && menu.getBoundingClientRect().left < 4){ menu.style.left = "0"; menu.style.right = "auto"; }  // «Más» en la izquierda (móvil): que no se salga de la pantalla
+};
 document.addEventListener("click", () => $("moreDd").classList.remove("open"));
 
 /* ---------- exportar ---------- */
@@ -1515,6 +1530,7 @@ $("exportMd").onclick = () => {
   if (cur.settings?.system) md += `\n> **Prompt de sistema:** ${cur.settings.system.replace(/\n/g,"\n> ")}\n`;
   for (const m of cur.messages){
     if (m.role==="user"){ const t = msgTime(cur.messages, cur.messages.indexOf(m)); md += `\n## 🧑 Usuario${t ? " · " + new Date(t).toLocaleString("es-ES", {dateStyle: "short", timeStyle: "short"}) : ""}\n\n${fullContent(m)}\n`; }
+    else if (m.clear) md += `\n---\n\n*✂ Contexto borrado: lo que sigue se habló sin los mensajes anteriores.*\n`;
     else if (m.role==="summary") md += `\n## 🗜 Resumen de la conversación anterior\n\n${m.content}\n`;
     else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats?.web?.sources?.length) md += `\nFuentes:\n` + m.stats.web.sources.map((x, i) => `${i + 1}. [${x.title}](${x.url})`).join("\n") + "\n"; if (m.stats?.consensus?.length) md += `\n<details><summary>Respuestas de cada modelo (consenso)</summary>\n\n` + m.stats.consensus.map(x => `### ${x.name} (${x.provider || ""})\n\n${x.text || "_No respondió: " + (x.error || "?") + "_"}`).join("\n\n") + `\n\n</details>\n`; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
   }
@@ -1640,6 +1656,7 @@ function filesHtml(m){
 function msgHtml(m){
   if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : "") + render(m.content) + filesHtml(m);
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
+  if (m.clear) return `<div class="lbl">✂ Contexto borrado</div><div class="small">El modelo ya no ve los mensajes anteriores: empieza de cero desde aquí.</div>`;
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
   return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + linkCites(render((m.content||"").replace(/^\s+/, "")), m.stats?.web) + sourcesHtml(m.stats?.web) + consensusHtml(m.stats?.consensus) + statsHtml(m.stats, !!(m.content||"").trim(), m.rating) +
     (m.error ? `<div class="errbar"><button type="button" class="retry">${I("retry")}Reintentar</button><button type="button" class="ghost othermodel">${I("bot")}Probar con otro modelo</button></div>` : "");
@@ -1680,7 +1697,14 @@ function renderChat(){
     if (t && dayKey(t) !== day){ day = dayKey(t); $("chat").appendChild(daySep(t)); }
     const d = addMsg(m.role); d.dataset.idx = i; d.innerHTML = msgHtml(m); setTime(d, msgs, i);
     if (i < ls) d.classList.add("old");
-    if (i === ls && ls > 0){ const n = document.createElement("div"); n.className="oldnote"; n.textContent = "Los mensajes anteriores ya no se envían al modelo: los sustituye este resumen."; d.after(n); }
+    if (m.clear){
+      d.classList.add("clear");
+      if (i === msgs.length - 1){  // aún no se ha preguntado nada después: se puede deshacer
+        const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.textContent = "Deshacer";
+        b.onclick = () => undoClear(i); d.querySelector(".small").appendChild(b);
+      }
+    }
+    else if (i === ls && ls > 0){ const n = document.createElement("div"); n.className="oldnote"; n.textContent = "Los mensajes anteriores ya no se envían al modelo: los sustituye este resumen."; d.after(n); }
   });
   scroll();
 }
@@ -1960,7 +1984,7 @@ function fitContext(h, ctx, maxTok){
 function buildHistory(msgs, set){
   const h = []; const ls = lastSummaryIdx(msgs);
   let sys = (set.system||"").trim();
-  if (ls >= 0) sys += (sys ? "\n\n" : "") + "Resumen de la conversación anterior (los mensajes antiguos ya no están disponibles):\n" + msgs[ls].content;
+  if (ls >= 0 && msgs[ls].content) sys += (sys ? "\n\n" : "") + "Resumen de la conversación anterior (los mensajes antiguos ya no están disponibles):\n" + msgs[ls].content;
   if (sys) h.push({role:"system", content: sys});
   for (const m of msgs.slice(ls+1)) if (m.role==="user" || m.role==="assistant"){
     if (m.gen==="image"){  // imágenes de FLUX: al modelo de chat sólo le llega una descripción
@@ -2040,7 +2064,7 @@ async function compact(auto=false){
   const sess = cur, msgs = sess.messages, ls = lastSummaryIdx(msgs);
   const recent = msgs.slice(ls+1).filter(m => m.role==="user" || m.role==="assistant");
   if (!recent.length) return false;
-  let transcript = ls >= 0 ? `[Resumen previo]\n${msgs[ls].content}\n\n` : "";
+  let transcript = ls >= 0 && msgs[ls].content ? `[Resumen previo]\n${msgs[ls].content}\n\n` : "";
   for (const m of recent) transcript += (m.role==="user" ? "Usuario: " : "Asistente: ") + fullContent(m) + "\n\n";
   const n = ctxSize(), outTok = n ? Math.min(800, Math.round(n * 0.2)) : 800;
   if (n){  // que quepa en el contexto del modelo: se conserva lo más reciente
@@ -2067,12 +2091,30 @@ async function compact(auto=false){
 }
 $("compactBtn").onclick = () => { $("moreDd").classList.remove("open"); compact(false); };
 
+/* borrar contexto: una marca en la sesión; lo anterior se queda a la vista pero no se envía (igual que tras compactar, sin resumen) */
+async function clearContext(){
+  if (!cur || busy) return;
+  const sess = cur;
+  sess.messages.push({role: "summary", content: "", clear: true, t: Date.now()});
+  renderChat(); renderCtx(); updateSend();
+  await saveSession(sess); loadTree();
+}
+async function undoClear(i){
+  const sess = cur;
+  if (!sess || busy || i !== sess.messages.length - 1 || !sess.messages[i]?.clear) return;
+  sess.messages.pop();
+  renderChat(); renderCtx(); updateSend();
+  await saveSession(sess); loadTree();
+}
+$("clearCtxBtn").onclick = () => { $("moreDd").classList.remove("open"); clearContext(); };
+
 $("input").addEventListener("keydown", e => { if (e.key==="Enter" && !e.shiftKey){ e.preventDefault(); $("form").requestSubmit(); }});
 $("input").addEventListener("input", e => { e.target.style.height="auto"; e.target.style.height=e.target.scrollHeight+"px"; });
 
 $("form").onsubmit = async e => {
   e.preventDefault();
   if (busy){ controller?.abort(); return; }
+  $("chat").querySelector(".msg.clear button")?.remove();  // tras una nueva pregunta ya no se puede deshacer
   const text = $("input").value.trim();
   if ((!text && !attachments.length) || !canSend()) return;
   const titleFrom = (text || attachments[0]?.name || "Sesión").replace(/\s+/g," ").slice(0,60);

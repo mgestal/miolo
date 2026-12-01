@@ -400,6 +400,7 @@ details.faq > :last-child{margin-bottom:12px}
 <ul>
   <li><span class="ui">Más ▾ → 🗜 Compactar ahora</span>: el modelo resume la conversación y el resumen sustituye a los mensajes antiguos (que siguen visibles, pero ya no se envían).</li>
   <li><span class="ui">Más ▾ → Auto-compactar (al 80 %)</span>: lo hace automáticamente cuando el contexto llega al 80 %.</li>
+  <li><span class="ui">Más ▾ → ✕ Borrar contexto</span>: el modelo empieza de cero, sin resumen, como en una sesión nueva pero sin salir de esta. Útil cuando cambias de tema. Los mensajes anteriores siguen visibles (atenuados) y se pueden exportar; mientras no preguntes nada más, <span class="ui">Deshacer</span> lo revierte. Las instrucciones de la sesión y de la carpeta y tu memoria personal se siguen aplicando.</li>
   <li>O empieza una sesión nueva para un tema nuevo.</li>
 </ul>
 <div class="box tip"><b class="t">Modelos con poco contexto</b><p>Algunos modelos gratuitos tienen un contexto pequeño (p. ej. ALLaM 7B en Groq: 4.096 tokens). Si la conversación ya no cabe, se envían sólo los mensajes más recientes que caben y la respuesta lo indica: <i>✂ 2 mensajes antiguos sin enviar (no caben)</i>. Para que el modelo tenga en cuenta todo, compacta la sesión o elige un modelo con más contexto: la conversación no se pierde y, al volver a un modelo grande, se envía entera otra vez.</p></div>
