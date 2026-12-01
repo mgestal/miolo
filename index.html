@@ -2159,7 +2159,7 @@ async function runTurn(sess, um){
   busy = true; updateSend();
   const res = await streamChat(body, (o, secs) => {
     const waiting = !o.content && !o.reasoning;
-    const note = waiting && o.web?.searching ? `${I("globe")} Buscando en internet: «${esc(o.web.query)}»…`
+    const note = waiting && o.web?.searching ? (o.web.query ? `${I("globe")} Buscando en internet: «${esc(o.web.query)}»…` : `${I("globe")} Preparando la búsqueda…`)
       : waiting && o.web?.sources?.length && !o.retry && !o.queue ? `${I("globe")} ${o.web.sources.length} resultados encontrados; el modelo los está leyendo… ${secs.toFixed(0)} s`
       : waiting && o.consensus ? `${I("spark")} Han respondido ${o.consensus.filter(x => x.text).length} modelos; redactando la respuesta común… ${secs.toFixed(0)} s`
       : waiting && o.consensusWait ? `${I("spark")} Preguntando a la vez a ${o.consensusWait.models.map(m => esc(m.name)).join(", ")}… (${o.consensusWait.done}/${o.consensusWait.models.length} han respondido) ${secs.toFixed(0)} s`

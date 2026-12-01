@@ -2055,14 +2055,47 @@ class Handler(BaseHTTPRequestHandler):
         payload["messages"] = msgs
         return has_images
 
-    def add_web_results(self, web, payload, ctx):
-        """🌐: busca en internet la pregunta y añade los resultados a las instrucciones del modelo.
-        Avisa al navegador (llm_notice «web») y le manda las fuentes (llm_web) para mostrarlas bajo la respuesta."""
+    WEBQ_PROMPT = ("Escribes la consulta que se enviará a un buscador web para responder al ÚLTIMO mensaje del usuario. "
+                   "El último mensaje puede depender de la conversación («¿y el artículo 8?», «¿y en Francia?»): añade del "
+                   "contexto el tema, nombres propios, normas, productos, lugares o fechas que hagan falta para que la búsqueda "
+                   "encuentre lo que se pregunta. Si el usuario corrige o afirma algo, busca lo necesario para comprobarlo. "
+                   "Máximo 15 palabras, en el idioma de la conversación, sin comillas ni operadores. Responde SÓLO con la consulta.")
+
+    def web_query(self, web, payload, ctx, cloud_ok):
+        """Consulta para el buscador. Con conversación previa, un modelo rápido de la nube la reescribe con el contexto
+        («El artículo 8 es…» → «Real Decreto 517/2024 drones artículo 8 seguro obligatorio»). Si no se puede (modelo
+        local elegido: la conversación no sale de casa), se antepone la pregunta anterior si la actual no es larga."""
         q = re.sub(r"\s+", " ", str(web.get("query") or "")).strip()
         prev = re.sub(r"\s+", " ", str(web.get("prev") or "")).strip()
-        if len(q.split()) < 6 and prev:  # «¿y mañana?»: sin la pregunta anterior no se sabe qué buscar
+        conv = [m for m in payload.get("messages") or [] if m.get("role") in ("user", "assistant")]
+        if cloud_ok and q and len(conv) > 1:
+            parts, total = [], 0
+            for m in reversed(conv[-7:]):
+                t = re.sub(r"\s+", " ", router.text_of(m)).strip()
+                t = t[:500] if m["role"] == "user" else t[:700] + ("…" if len(t) > 700 else "")
+                if total + len(t) > 3500 and parts:
+                    break
+                parts.append(("Usuario: " if m["role"] == "user" else "Asistente: ") + t)
+                total += len(t)
+            msgs = [{"role": "system", "content": self.WEBQ_PROMPT + " Hoy es " + time.strftime("%d/%m/%Y") + "."},
+                    {"role": "user", "content": "Conversación (lo más reciente al final):\n\n" + "\n\n".join(reversed(parts)) +
+                     "\n\nEscribe la consulta para el buscador."}]
+            body = {"messages": msgs, "max_tokens": 60, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}}
+            cands = [c for c in router.plan("fast", router.analyze(msgs, False, False, 60)) if not c.get("local")]
+            for c in cands[:2]:
+                r = self.collect(c, body, ctx, tag="búsqueda", max_wait=0, timeout=10)
+                t = re.sub(r"\s+", " ", (r.get("text") or "").splitlines()[0] if r.get("text") else "").strip().strip("«»\"'`").strip()
+                if 2 <= len(t.split()) <= 30:
+                    return t[:380]
+        if len(q.split()) < 15 and prev:  # «¿y mañana?»: sin la pregunta anterior no se sabe qué buscar
             q = prev[:200] + " — " + q
-        q = q[:380]
+        return q[:380]
+
+    def add_web_results(self, web, payload, ctx, cloud_ok=True):
+        """🌐: busca en internet la pregunta y añade los resultados a las instrucciones del modelo.
+        Avisa al navegador (llm_notice «web») y le manda las fuentes (llm_web) para mostrarlas bajo la respuesta."""
+        self.sse_send({"llm_notice": {"type": "web", "query": ""}})
+        q = self.web_query(web, payload, ctx, cloud_ok)
         if not q:
             return
         self.sse_send({"llm_notice": {"type": "web", "query": q}})
@@ -2109,7 +2142,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.err(400, str(e))
         if isinstance(web, dict) and (remote or not has_images):
             try:
-                self.add_web_results(web, payload, ctx)
+                self.add_web_results(web, payload, ctx, cloud_ok=remote)
             except (BrokenPipeError, ConnectionResetError):
                 return
         mem_info = self.add_memory(payload, ctx, not remote)[2] if mem else None
@@ -2447,13 +2480,13 @@ class Handler(BaseHTTPRequestHandler):
             c["reason"] = f"redacta la respuesta común a partir de {len(good)} respuestas"
         return [c for c in synth if c["context"] >= a2["need_ctx"]] or synth
 
-    def collect(self, c, payload, ctx, tag="consensus"):
+    def collect(self, c, payload, ctx, tag="consensus", max_wait=20, timeout=120):
         """Respuesta completa (sin streaming hacia el navegador) de un modelo, para el modo consenso."""
         prov, out = c["prov"], {"name": c["name"], "provider": c["provider"], "key": c["key"]}
         body, _m, error = self.build_remote(prov, c["id"], payload)
         if error:
             return dict(out, error=error[1])
-        for _ in range(40):  # cola: como mucho ~20 s
+        for _ in range(max(1, int(max_wait * 2))):  # cola: como mucho max_wait s
             if not prov.try_acquire(c["id"]):
                 break
             time.sleep(0.5)
@@ -2464,7 +2497,7 @@ class Handler(BaseHTTPRequestHandler):
                "_t0": time.time()}
         text, err = [], None
         try:
-            resp = urllib.request.urlopen(prov.request(body), timeout=120)
+            resp = urllib.request.urlopen(prov.request(body), timeout=timeout)
             prov.on_response(body.get("model"), resp.headers)
             filt, buf = prov.stream_filter(body.get("model")), b""
             while True:
