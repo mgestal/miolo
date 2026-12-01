@@ -244,7 +244,7 @@ details.faq > :last-child{margin-bottom:12px}
   <li>Si no hay ninguna sesión abierta, al enviar se crea una nueva con el inicio de tu pregunta como título.</li>
   <li>Las respuestas se muestran con formato: negritas, listas, tablas, bloques de código y <b>fórmulas matemáticas</b> (cuando el modelo las escribe en LaTeX, como <code>$E=mc^2$</code>).</li>
   <li>Mientras responde, el botón pasa a <span class="ui">Parar</span> para cortar la respuesta.</li>
-  <li>A la <b>izquierda</b> de la caja están las opciones que preparan la pregunta (📎 adjuntar, 🌐 web, 🧠 memoria, 🎤 dictar); a la <b>derecha</b>, las dos formas de enviarla: 🖼️ como petición de imagen a FLUX o <span class="ui">Enviar</span> al modelo de chat.</li>
+  <li>A la <b>izquierda</b> de la caja están las opciones que preparan la pregunta (📎 adjuntar, 🌐 web, 🔗 leer enlaces, 🧠 memoria, 🎤 dictar); a la <b>derecha</b>, las dos formas de enviarla: 🖼️ como petición de imagen a FLUX o <span class="ui">Enviar</span> al modelo de chat.</li>
   <li>En el móvil la caja ocupa todo el ancho y los botones quedan en una fila debajo, para tener más sitio al escribir.</li>
 </ul>
 
@@ -291,7 +291,7 @@ details.faq > :last-child{margin-bottom:12px}
 </ul>
 
 <h3 id="enlaces">Leer enlaces</h3>
-<p>Si pegas una dirección web en tu pregunta (por ejemplo, una norma del BOE, una noticia o un PDF), Miolo <b>descarga esa página y se la pasa al modelo</b>, que así responde sobre el texto real y no sobre lo que recuerda. No hace falta activar nada.</p>
+<p>Si pegas una dirección web en tu pregunta (por ejemplo, una norma del BOE, una noticia o un PDF), Miolo <b>descarga esa página y se la pasa al modelo</b>, que así responde sobre el texto real y no sobre lo que recuerda. Lo controla el botón del eslabón 🔗 de la caja de escribir: viene <b>activado</b> (resaltado en azul); púlsalo para desactivarlo en esa sesión, y entonces las direcciones se envían como simple texto.</p>
 <ul>
   <li>Mientras la descarga verás <span class="ui">📄 Leyendo boe.es/…</span>. Bajo la respuesta aparece <span class="ui">📄 Página leída</span> con el enlace, o el motivo si no se pudo leer (no existe, pide iniciar sesión, la web no lo permite…). Si no se pudo leer, el modelo lo sabe y no debe suponer lo que contiene.</li>
   <li>Las páginas largas no caben enteras. Miolo le pasa el principio (título e índice), los artículos, capítulos o anexos que nombres («¿qué dice el artículo 8?») y los trozos con más palabras de tu pregunta. Bajo la respuesta pone qué parte del texto recibió (p. ej. «recortada: 4 % del texto»). Si buscas algo concreto, nómbralo.</li>

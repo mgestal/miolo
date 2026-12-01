@@ -2181,6 +2181,7 @@ class Handler(BaseHTTPRequestHandler):
         remote = prov is not None
         web = payload.pop("web", None)
         mem = payload.pop("memory", None)
+        read_links = payload.pop("links", True) is not False
         try:
             has_images = self.prepare_messages(payload, ctx)
         except ValueError as e:
@@ -2188,8 +2189,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if remote:
                 m = prov.find(rid) or {}
-                self.add_link_pages(payload, ctx, self.links_budget(payload, m.get("context") or 32768, 60000))
-            elif not has_images:
+                if read_links:
+                    self.add_link_pages(payload, ctx, self.links_budget(payload, m.get("context") or 32768, 60000))
+            elif not has_images and read_links:
                 self.add_link_pages(payload, ctx, self.links_budget(payload, load_config().get("ctx") or 8192, 16000))
             if isinstance(web, dict) and (remote or not has_images):
                 self.add_web_results(web, payload, ctx, cloud_ok=remote)
@@ -2391,6 +2393,7 @@ class Handler(BaseHTTPRequestHandler):
         prueba el siguiente candidato. Avisa al navegador del modelo elegido y por qué (llm_auto)."""
         web = payload.pop("web", None)
         mem = payload.pop("memory", None)
+        read_links = payload.pop("links", True) is not False
         payload.pop("model", None)
         try:
             has_images = self.prepare_messages(payload, ctx)
@@ -2401,7 +2404,8 @@ class Handler(BaseHTTPRequestHandler):
         payload["chat_template_kwargs"] = {"enable_thinking": think}
         users = [m for m in payload["messages"] if m.get("role") == "user"]
         try:
-            self.add_link_pages(payload, ctx, 40000)
+            if read_links:
+                self.add_link_pages(payload, ctx, 40000)
             if prof == "research":
                 if not isinstance(web, dict):
                     web = {"query": router.text_of(users[-1]) if users else "",
