@@ -1532,7 +1532,7 @@ $("exportMd").onclick = () => {
     if (m.role==="user"){ const t = msgTime(cur.messages, cur.messages.indexOf(m)); md += `\n## 🧑 Usuario${t ? " · " + new Date(t).toLocaleString("es-ES", {dateStyle: "short", timeStyle: "short"}) : ""}\n\n${fullContent(m)}\n`; }
     else if (m.clear) md += `\n---\n\n*✂ Contexto borrado: lo que sigue se habló sin los mensajes anteriores.*\n`;
     else if (m.role==="summary") md += `\n## 🗜 Resumen de la conversación anterior\n\n${m.content}\n`;
-    else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats?.web?.sources?.length) md += `\nFuentes:\n` + m.stats.web.sources.map((x, i) => `${i + 1}. [${x.title}](${x.url})`).join("\n") + "\n"; if (m.stats?.consensus?.length) md += `\n<details><summary>Respuestas de cada modelo (consenso)</summary>\n\n` + m.stats.consensus.map(x => `### ${x.name} (${x.provider || ""})\n\n${x.text || "_No respondió: " + (x.error || "?") + "_"}`).join("\n\n") + `\n\n</details>\n`; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
+    else { md += `\n## 🤖 Modelo\n\n`; if (m.reasoning) md += `<details><summary>Razonamiento</summary>\n\n${m.reasoning}\n\n</details>\n\n`; md += `${m.content}\n`; if (m.stats?.links?.length) md += `\nPáginas leídas:\n` + m.stats.links.map(x => `- [${x.title || x.url}](${x.url})` + (x.error ? ` (no se pudo leer: ${x.error})` : x.cut ? " (recortada)" : "")).join("\n") + "\n"; if (m.stats?.web?.sources?.length) md += `\nFuentes:\n` + m.stats.web.sources.map((x, i) => `${i + 1}. [${x.title}](${x.url})`).join("\n") + "\n"; if (m.stats?.consensus?.length) md += `\n<details><summary>Respuestas de cada modelo (consenso)</summary>\n\n` + m.stats.consensus.map(x => `### ${x.name} (${x.provider || ""})\n\n${x.text || "_No respondió: " + (x.error || "?") + "_"}`).join("\n\n") + `\n\n</details>\n`; if (m.stats) md += `\n*${statsText(m.stats)}*\n`; }
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], {type:"text/markdown;charset=utf-8"}));
@@ -1658,7 +1658,7 @@ function msgHtml(m){
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.clear) return `<div class="lbl">✂ Contexto borrado</div><div class="small">El modelo ya no ve los mensajes anteriores: empieza de cero desde aquí.</div>`;
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
-  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + linkCites(render((m.content||"").replace(/^\s+/, "")), m.stats?.web) + sourcesHtml(m.stats?.web) + consensusHtml(m.stats?.consensus) + statsHtml(m.stats, !!(m.content||"").trim(), m.rating) +
+  return (m.reasoning ? `<details class="think"><summary>Razonamiento</summary>${esc(m.reasoning)}</details>` : "") + linkCites(render((m.content||"").replace(/^\s+/, "")), m.stats?.web) + linksHtml(m.stats?.links) + sourcesHtml(m.stats?.web) + consensusHtml(m.stats?.consensus) + statsHtml(m.stats, !!(m.content||"").trim(), m.rating) +
     (m.error ? `<div class="errbar"><button type="button" class="retry">${I("retry")}Reintentar</button><button type="button" class="ghost othermodel">${I("bot")}Probar con otro modelo</button></div>` : "");
 }
 const lastSummaryIdx = msgs => { for (let i = msgs.length-1; i >= 0; i--) if (msgs[i].role==="summary") return i; return -1; };
@@ -1856,6 +1856,16 @@ function consensusHtml(list){
   return `<details class="consensus"><summary>${I("spark")}Consenso a partir de ${ok.length} respuesta${ok.length === 1 ? "" : "s"}: ${list.map(x => esc(x.name)).join(" · ")}</summary>` +
     list.map(x => `<div class="ans${x.text ? "" : " err"}"><h4>${esc(x.name)} <span class="muted small">(${esc(x.provider || "")}${x.ms ? ` · ${(x.ms / 1000).toFixed(1)} s` : ""})</span></h4>${x.text ? render(x.text) : `<span class="muted">No respondió: ${esc(x.error || "?")}</span>`}</div>`).join("") + `</details>`;
 }
+// 📄 páginas enlazadas en la pregunta que Miolo descargó y le pasó al modelo
+const shortUrl = u => { try { const x = new URL(u); const p = (x.pathname + x.search).replace(/\/$/, ""); return x.hostname.replace(/^www\./, "") + (p.length > 40 ? p.slice(0, 39) + "…" : p); } catch(e){ return u; } };
+function linksHtml(pages){
+  if (!pages?.length) return "";
+  const n = x => fmtN(x);
+  return pages.map(x => x.error
+    ? `<div class="sources err">${I("doc")}<span>No se pudo leer <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(shortUrl(x.url))}</a>: ${esc(x.error)}. El modelo no ha visto esa página.</span></div>`
+    : `<div class="sources">${I("doc")}<span class="sl">Página leída</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.title || "")}\n${esc(x.url)}">${esc(shortUrl(x.url))}</a>` +
+      (x.cut ? `<span title="La página tiene ${n(x.chars)} caracteres y no cabe entera: el modelo recibió el principio, los artículos o apartados que nombras y los fragmentos con más palabras de tu pregunta (${n(x.used)} caracteres).">recortada: ${Math.max(1, Math.round(x.used / x.chars * 100))} % del texto</span>` : `<span>entera</span>`) + `</div>`).join("");
+}
 function sourcesHtml(w){
   if (!w) return "";
   if (w.error) return `<div class="sources err">${I("globe")}<span>No se pudo buscar en internet (${esc(w.error)}). La respuesta sale sólo de la memoria del modelo.</span></div>`;
@@ -2032,6 +2042,8 @@ async function streamChat(body, onUpdate){
         if (j.llm_notice?.type === "consensus"){ out.consensusWait = j.llm_notice; continue; }
         if (j.llm_notice?.type === "auto_try"){ out.trying = {...j.llm_notice, t: performance.now()}; continue; }
         if (j.llm_notice?.type === "auto_retry"){ out.retry = {from: j.llm_notice.from, code: j.llm_notice.code, auto: true}; continue; }
+        if (j.llm_notice?.type === "link"){ out.reading = j.llm_notice.url; continue; }
+        if (j.llm_links){ out.links = j.llm_links.pages; out.reading = null; continue; }
         if (j.llm_notice?.type === "web"){ out.web = {searching: true, query: j.llm_notice.query}; continue; }
         if (j.llm_notice){ const n = j.llm_notice; if (n.type === "queue") out.queue = n.seconds; else if (n.type === "retry") out.retry = n; else if (n.type === "fallback"){ out.fallback = n; out.retry = null; } continue; }
         if (j.model) out.model = j.model;
@@ -2170,7 +2182,8 @@ async function runTurn(sess, um){
   busy = true; updateSend();
   const res = await streamChat(body, (o, secs) => {
     const waiting = !o.content && !o.reasoning;
-    const note = waiting && o.web?.searching ? (o.web.query ? `${I("globe")} Buscando en internet: «${esc(o.web.query)}»…` : `${I("globe")} Preparando la búsqueda…`)
+    const note = waiting && o.reading ? `${I("doc")} Leyendo ${esc(shortUrl(o.reading))}…`
+      : waiting && o.web?.searching ? (o.web.query ? `${I("globe")} Buscando en internet: «${esc(o.web.query)}»…` : `${I("globe")} Preparando la búsqueda…`)
       : waiting && o.web?.sources?.length && !o.retry && !o.queue ? `${I("globe")} ${o.web.sources.length} resultados encontrados; el modelo los está leyendo… ${secs.toFixed(0)} s`
       : waiting && o.consensus ? `${I("spark")} Han respondido ${o.consensus.filter(x => x.text).length} modelos; redactando la respuesta común… ${secs.toFixed(0)} s`
       : waiting && o.consensusWait ? `${I("spark")} Preguntando a la vez a ${o.consensusWait.models.map(m => esc(m.name)).join(", ")}… (${o.consensusWait.done}/${o.consensusWait.models.length} han respondido) ${secs.toFixed(0)} s`
@@ -2182,7 +2195,7 @@ async function runTurn(sess, um){
       : waiting && o.retry ? `⚠️ ${esc(orName(o.retry.from))} no responde (${o.retry.code === 429 ? "saturado" : "error " + o.retry.code}); probando con otro modelo gratuito…`
       : waiting && o.queue ? `⏳ En cola: ${esc(provName())} admite ${st.remote_rpm?.limit || 20} consultas por minuto. Se enviará en ~${o.queue} s…`
       : `Generando… ${secs.toFixed(0)} s`;
-    box.innerHTML = msgHtml({role:"assistant", content:o.content, reasoning:o.reasoning, stats: o.web?.sources || o.consensus ? {web: o.web?.sources ? o.web : undefined, consensus: o.consensus} : undefined}).replace(/<div class="stats">[\s\S]*$/, "") + `<div class="stats live">${note}</div>`;
+    box.innerHTML = msgHtml({role:"assistant", content:o.content, reasoning:o.reasoning, stats: o.web?.sources || o.consensus || o.links ? {web: o.web?.sources ? o.web : undefined, consensus: o.consensus, links: o.links} : undefined}).replace(/<div class="stats">[\s\S]*$/, "") + `<div class="stats live">${note}</div>`;
     scroll();
   });
   res.stats.model = remote ? (res.model || remoteInfo()?.id) : modelName(st.model?.file); res.stats.remote = remote;
@@ -2197,6 +2210,7 @@ async function runTurn(sess, um){
   if (res.memory) res.stats.memory = res.memory;
   if (fit.dropped) res.stats.trimmed = fit.dropped;
   if (res.web && !res.web.searching) res.stats.web = res.web;
+  if (res.links) res.stats.links = res.links;
   const msg = {role:"assistant", content: res.error ? (res.content.trim() ? res.content + "\n\n" : "") + `⚠️ ${res.error}` : res.content, stats: res.stats};
   if (res.error) msg.error = true;
   if (res.reasoning) msg.reasoning = res.reasoning;

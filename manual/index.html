@@ -290,6 +290,17 @@ details.faq > :last-child{margin-bottom:12px}
   <li>Lo que preguntas con 🌐 activado se envía al buscador; sin él, no. Con un modelo de la nube o Miolo automático, los últimos mensajes también se envían a un modelo rápido de la nube para escribir la búsqueda.</li>
 </ul>
 
+<h3 id="enlaces">Leer enlaces</h3>
+<p>Si pegas una dirección web en tu pregunta (por ejemplo, una norma del BOE, una noticia o un PDF), Miolo <b>descarga esa página y se la pasa al modelo</b>, que así responde sobre el texto real y no sobre lo que recuerda. No hace falta activar nada.</p>
+<ul>
+  <li>Mientras la descarga verás <span class="ui">📄 Leyendo boe.es/…</span>. Bajo la respuesta aparece <span class="ui">📄 Página leída</span> con el enlace, o el motivo si no se pudo leer (no existe, pide iniciar sesión, la web no lo permite…). Si no se pudo leer, el modelo lo sabe y no debe suponer lo que contiene.</li>
+  <li>Las páginas largas no caben enteras. Miolo le pasa el principio (título e índice), los artículos, capítulos o anexos que nombres («¿qué dice el artículo 8?») y los trozos con más palabras de tu pregunta. Bajo la respuesta pone qué parte del texto recibió (p. ej. «recortada: 4 % del texto»). Si buscas algo concreto, nómbralo.</li>
+  <li><b>Sirve para toda la conversación:</b> las preguntas siguientes vuelven a usar los enlaces que pegaste antes (los 3 más recientes), sin descargarlos otra vez durante una hora. Tras <span class="ui">Borrar contexto</span> o compactar, hay que volver a pegarlos.</li>
+  <li>Lee páginas web normales, PDF y texto. No lee imágenes (adjúntalas con 📎), páginas que necesitan iniciar sesión, ni las que sólo muestran contenido con JavaScript.</li>
+  <li>Por seguridad sólo se leen páginas públicas de internet: nunca direcciones de la red de casa ni de la propia Raspberry.</li>
+  <li>La página la descarga la Raspberry, así que esa web ve una visita desde tu conexión de casa. Su texto se le pasa al modelo que responde (en la nube, salvo con el modelo local).</li>
+</ul>
+
 <h3 id="voz">Dictar, escuchar y crear imágenes</h3>
 <p>Si el administrador ha configurado Cloudflare, junto al 📎 aparecen dos botones más, y cada respuesta lleva un botón para escucharla:</p>
 <ul>

@@ -26,6 +26,7 @@
 - Respuestas con formato: tablas, listas, código y fórmulas matemáticas en LaTeX (`$…$`, `$$…$$`), dibujadas con KaTeX.
 - Copiar la respuesta entera, «Reintentar» cuando un modelo falla y copia de seguridad diaria de los datos (local y con rclone).
 - 🌐 Búsqueda en internet para cualquier modelo (Tavily, 1.000 búsquedas gratis al mes): la respuesta cita las fuentes.
+- 📄 Lectura de enlaces: las direcciones que se pegan en la pregunta se descargan (HTML, PDF o texto) y el modelo responde sobre su contenido; en páginas largas se le pasan los artículos o apartados que se nombran y los fragmentos más relevantes. Solo páginas públicas: nunca direcciones de la red local.
 - Instalable como aplicación (PWA) en móvil y ordenador, con «Compartir → Miolo» desde otras apps y aviso cuando termina una respuesta.
 
 ## Arquitectura
@@ -41,6 +42,7 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `app.py` | Servidor HTTP: login, API, proxy de streaming, control de llama-server y estadísticas |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
+| `links.py` | Lectura de enlaces: descarga segura (solo IP públicas, también tras redirecciones), texto de HTML/PDF y recorte por relevancia |
 | `memory.py` | Memoria personal: notas de cada usuario (`data/memory/<usuario>.json`), selección por relevancia y sugerencias |
 | `index.html` | La aplicación web completa (HTML, CSS y JS en un solo fichero) |
 | `modelos.html` | Página «Detalles de los modelos» |
