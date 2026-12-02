@@ -37,17 +37,33 @@ def user_dir():
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "miolo"
 
 
-def free_port(preferred=8090):
+def write_private(path, text):
+    """Fichero que sólo puede leer este usuario (lleva el token de la ventana)."""
+    path = Path(path)
+    tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    if os.name != "nt":
+        os.chmod(path, 0o600)
+
+
+def free_port(preferred=8090, exclude=()):
     for p in [preferred] + list(range(8091, 8190)):
+        if p in exclude:
+            continue
         with socket.socket() as s:
             try:
                 s.bind(("127.0.0.1", p))
                 return p
             except OSError:
                 continue
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            if s.getsockname()[1] not in exclude:
+                return s.getsockname()[1]
 
 
 def ping(port, timeout=1.0):
@@ -320,7 +336,7 @@ def main():
 
     # ¿ya está abierto? Se abre otra ventana del mismo Miolo en lugar de arrancar otro servidor
     try:
-        inst = json.loads(lock.read_text())
+        inst = json.loads(lock.read_text(encoding="utf-8"))
         if "--selftest" not in args and ping(inst["port"]):
             url = f"http://127.0.0.1:{inst['port']}/desktop-auth?k={inst['token']}"
             if "--browser" in args:
@@ -336,7 +352,7 @@ def main():
         "MIOLO_DESKTOP": "1", "MIOLO_DESKTOP_TOKEN": token, "WEBUI_HOST": "127.0.0.1", "WEBUI_PORT": str(port),
         "DATA_DIR": str(base / "data"), "MODELS_DIR": str(base / "models"), "MIOLO_KEY_DIR": str(base / "keys"),
         "MIOLO_ENGINE": "process", "MIOLO_LLAMA_DIR": str(LLAMA_DIR), "MIOLO_VERSION": app_version(),
-        "LLM_URL": f"http://127.0.0.1:{free_port(port + 1 if port < 8189 else 8091)}",
+        "LLM_URL": f"http://127.0.0.1:{free_port(port + 1 if port < 8189 else 8091, exclude={port})}",
     })
     sys.path.insert(0, str(APP_DIR))
     import app  # noqa: E402  (lee la configuración de las variables de entorno de arriba)
@@ -352,7 +368,7 @@ def main():
         rc = selftest(app, port, token, out)
         app.shutdown(srv)
         return rc
-    lock.write_text(json.dumps({"port": port, "token": token, "pid": os.getpid()}))
+    write_private(lock, json.dumps({"port": port, "token": token, "pid": os.getpid()}))
     base_url = f"http://127.0.0.1:{port}/"
     url = f"{base_url}desktop-auth?k={token}"
     try:

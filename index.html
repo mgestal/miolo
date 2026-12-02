@@ -1387,7 +1387,7 @@ $("cfgDlg").addEventListener("close", async () => {
   lsSet("showStats", $("cfgStats").checked ? "1" : "0");
   lsSet("notifyDone", $("cfgNotify").checked ? "1" : "0");
   const admin = me?.role==="admin";
-  const choice = cfgSrc()==="local" ? {active:"local", ...(admin ? {model: $("cfgModel").value} : {})}
+  const choice = cfgSrc()==="local" ? {active:"local", ...(admin && $("cfgModel").value ? {model: $("cfgModel").value} : {})}
     : cfgSrc()==="auto" ? {active: document.querySelector("input[name=cfgAuto]:checked")?.value || "auto:auto"} : {active: $("cfgRemote").value};
   const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked,
                          ...($("cfgBackendRow").hidden ? {} : {backend: $("cfgBackend").value})} : {};
@@ -2888,10 +2888,13 @@ $("xGo").onclick = async () => {
 let dlTimer = null;
 $("cfgDl").onclick = () => openDownloads();
 async function openDownloads(){
+  if (!$("dlDlg").open) $("dlDlg").showModal();  // abierto antes de pintar: así sigue el progreso de las descargas en curso
   await renderDownloads();
-  if (!$("dlDlg").open) $("dlDlg").showModal();
 }
 async function renderDownloads(){
+  const f = document.activeElement, fsel = f && $("dlList").contains(f)  // para devolver el foco tras repintar
+    ? (f.dataset.dl ? `[data-dl="${f.dataset.dl}"],[data-cancel="${f.dataset.dl}"]` : f.dataset.cancel ? `[data-cancel="${f.dataset.cancel}"],[data-dl="${f.dataset.cancel}"]`
+       : f.matches("a[href]") ? `a[href="${CSS.escape(f.getAttribute("href"))}"]` : null) : null;
   const d = await api("downloads");
   if (!d.models) return uiAlert(d.error || "No se pudo leer el catálogo.");
   const h = d.host || {}, g = (h.gpus || []).filter(x => x.kind !== "integrated" || !(h.gpus || []).some(y => y.kind === "dedicated"));
@@ -2914,6 +2917,7 @@ async function renderDownloads(){
         <div class="dd2">${esc(m.params)} parámetros · ${esc(m.desc)}</div><div class="dd2">${esc(m.why)} <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Ficha ↗</a></div></div>
       <div>${btn}</div>${prog}</div>`;
   }).join("");
+  if (fsel) $("dlList").querySelector(fsel)?.focus();
   clearTimeout(dlTimer);
   if (active && $("dlDlg").open) dlTimer = setTimeout(renderDownloads, 1000);
   return d;
@@ -2925,7 +2929,16 @@ $("dlList").addEventListener("click", async e => {
   if (r.error) await uiAlert(r.error);
   renderDownloads();
 });
-$("dlDlg").addEventListener("close", () => { clearTimeout(dlTimer); if ($("cfgDlg").open) openCfg(); });
+$("dlDlg").addEventListener("close", () => { clearTimeout(dlTimer); if ($("cfgDlg").open) refreshCfgModels(); });
+async function refreshCfgModels(){  // sólo la lista de modelos locales: lo demás que se haya cambiado y no guardado, se queda
+  const c = await api("config");
+  if (!c.models || !cfgData) return;
+  const prev = $("cfgModel").value;
+  cfgData.models = c.models;
+  $("cfgModel").innerHTML = c.models.map(m => `<option value="${esc(m.file)}">${esc(m.file)} (${fmtB(m.size)})</option>`).join("");
+  $("cfgModel").value = c.models.some(m => m.file === prev) ? prev : (c.models.some(m => m.file === c.config.model) ? c.config.model : c.models[0]?.file || "");
+  updateCfgDel();
+}
 $("mInstall").onclick = async () => { $("profDd").classList.remove("open"); if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("mInstall").hidden = true; };
 $("profBtn").onclick = e => { e.stopPropagation(); $("profDd").classList.toggle("open"); };
 document.addEventListener("click", () => $("profDd").classList.remove("open"));

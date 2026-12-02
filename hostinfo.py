@@ -24,7 +24,7 @@ _NO_WINDOW = 0x08000000 if WINDOWS else 0  # CREATE_NO_WINDOW: que no parpadee u
 
 def _read(path, default=None):
     try:
-        return Path(path).read_text(errors="replace").strip().strip("\x00")
+        return Path(path).read_text(encoding="utf-8", errors="replace").strip().strip("\x00")
     except OSError:
         return default
 

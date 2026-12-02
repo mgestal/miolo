@@ -127,7 +127,7 @@ def aa_tokens(s):
 def aa_load(data_dir, key_file):
     AA["key_file"], AA["cache"] = key_file, data_dir / "aa_models.json"
     try:
-        AA["data"] = json.loads(AA["cache"].read_text())
+        AA["data"] = json.loads(AA["cache"].read_text(encoding="utf-8"))
     except (OSError, ValueError):
         AA["data"] = None
 
@@ -158,7 +158,7 @@ def aa_fetch():
             page += 1
         if models:
             AA["data"] = {"t": int(time.time() * 1000), "version": j.get("intelligence_index_version"), "models": models}
-            AA["cache"].write_text(json.dumps(AA["data"], ensure_ascii=False))
+            AA["cache"].write_text(json.dumps(AA["data"], ensure_ascii=False), encoding="utf-8")
             AA["error"] = None
             aa_match.cache_clear()
     except Exception as e:
@@ -295,7 +295,7 @@ def load_cooldown(path):
     global COOLDOWN_FILE
     COOLDOWN_FILE = path
     try:
-        for k, until in json.loads(path.read_text()).items():
+        for k, until in json.loads(path.read_text(encoding="utf-8")).items():
             if until > time.time():
                 pid, mid = k.split("|", 1)
                 cooldown[(pid, mid)] = until
@@ -312,7 +312,7 @@ def penalize(prov_id, mid, code):
             del cooldown[k]
         if COOLDOWN_FILE:
             try:
-                COOLDOWN_FILE.write_text(json.dumps({f"{p}|{m}": v for (p, m), v in cooldown.items()}))
+                COOLDOWN_FILE.write_text(json.dumps({f"{p}|{m}": v for (p, m), v in cooldown.items()}), encoding="utf-8")
             except OSError as e:
                 print("router cooldown:", e)
 
@@ -633,7 +633,7 @@ feedback_lock = threading.Lock()
 def load_feedback(path):
     FEEDBACK["path"] = path
     try:
-        FEEDBACK["votes"] = json.loads(path.read_text()).get("votes", {})
+        FEEDBACK["votes"] = json.loads(path.read_text(encoding="utf-8")).get("votes", {})
     except (OSError, ValueError):
         FEEDBACK["votes"] = {}
 
@@ -648,7 +648,7 @@ def vote(user, sid, idx, key, rating, category=None):
         FEEDBACK["agg"] = None
         if FEEDBACK["path"]:
             tmp = FEEDBACK["path"].with_suffix(".tmp")
-            tmp.write_text(json.dumps({"votes": FEEDBACK["votes"]}, ensure_ascii=False, indent=1))
+            tmp.write_text(json.dumps({"votes": FEEDBACK["votes"]}, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(FEEDBACK["path"])
     return votes_of(key)
 

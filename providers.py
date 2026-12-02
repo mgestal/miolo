@@ -55,7 +55,7 @@ class Provider:
         self.limits = {}  # modelo -> {"rpm": n, "rpd": n, "src": "admin" | "auto"}
         if limits_file:
             try:
-                self.limits = json.loads(Path(limits_file).read_text())
+                self.limits = json.loads(Path(limits_file).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
 
@@ -80,7 +80,7 @@ class Provider:
             self.limits.pop(mid, None)
         if self.limits_file:
             try:
-                Path(self.limits_file).write_text(json.dumps(self.limits, indent=1))
+                Path(self.limits_file).write_text(json.dumps(self.limits, indent=1), encoding="utf-8")
             except OSError as ex:
                 print(f"{self.id} limits:", ex)
 
@@ -386,7 +386,7 @@ class Gemini(Provider):
         self.blocked = {}
         if state_file:
             try:
-                self.blocked = json.loads(Path(state_file).read_text())
+                self.blocked = json.loads(Path(state_file).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
 
@@ -480,7 +480,7 @@ class Gemini(Provider):
             self.blocked[mid] = "paid" if code == 429 else time.time()
             if self.state_file:
                 try:
-                    Path(self.state_file).write_text(json.dumps(self.blocked))
+                    Path(self.state_file).write_text(json.dumps(self.blocked), encoding="utf-8")
                 except OSError:
                     pass
 
@@ -511,7 +511,7 @@ CATALOG_FIELDS = ("name", "context", "max_completion", "reasoning", "vision", "t
 def catalog_load(path):
     CATALOG["path"] = Path(path)
     try:
-        CATALOG["data"] = json.loads(CATALOG["path"].read_text())
+        CATALOG["data"] = json.loads(CATALOG["path"].read_text(encoding="utf-8"))
     except (OSError, ValueError):
         CATALOG["data"] = {}
 
@@ -532,7 +532,7 @@ def catalog_record(prov, models):
         if CATALOG["path"]:
             try:
                 tmp = CATALOG["path"].with_suffix(".tmp")
-                tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
+                tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
                 tmp.replace(CATALOG["path"])
             except OSError as ex:
                 print("catalog:", ex)
@@ -758,7 +758,7 @@ class Nvidia(Provider):
         self.blocked = {}
         if state_file:
             try:
-                self.blocked = json.loads(Path(state_file).read_text())
+                self.blocked = json.loads(Path(state_file).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
 
@@ -824,7 +824,7 @@ class Nvidia(Provider):
             self.blocked[mid] = time.time()
             if self.state_file:
                 try:
-                    Path(self.state_file).write_text(json.dumps(self.blocked))
+                    Path(self.state_file).write_text(json.dumps(self.blocked), encoding="utf-8")
                 except OSError:
                     pass
 
@@ -977,7 +977,7 @@ class Cloudflare(Provider):
         self.blocked = {}
         if state_file:
             try:
-                self.blocked = json.loads(Path(state_file).read_text())
+                self.blocked = json.loads(Path(state_file).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
 
@@ -1089,7 +1089,7 @@ class Cloudflare(Provider):
             self.blocked[mid] = time.time()
             if self.state_file:
                 try:
-                    Path(self.state_file).write_text(json.dumps(self.blocked))
+                    Path(self.state_file).write_text(json.dumps(self.blocked), encoding="utf-8")
                 except OSError:
                     pass
 

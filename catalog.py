@@ -180,6 +180,8 @@ def _download(m, models_dir, j):
                             dt = time.time() - t0
                             if dt > 1:
                                 j["speed"] = round((have - n0) / dt)
+            except InterruptedError:
+                raise  # cancelada: no es un fallo de conexión (InterruptedError hereda de OSError)
             except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
                 if isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 404):
                     raise ValueError(f"Hugging Face respondió {e.code}: el archivo ya no está disponible.")

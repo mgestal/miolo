@@ -12,6 +12,7 @@ import atexit
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -136,6 +137,9 @@ class ProcessEngine:
         self.failed = None   # último error al arrancar (texto)
         self.lock = threading.Lock()
         self._backends = None
+        # clave aleatoria en cada arranque: sin ella llama-server no responde (ni a otras páginas web ni a otros
+        # programas del equipo). Va por variable de entorno para que no aparezca en la lista de procesos.
+        self.api_key = secrets.token_urlsafe(24)
         atexit.register(self.stop)
 
     # ---- versiones de llama.cpp incluidas
@@ -156,18 +160,19 @@ class ProcessEngine:
             if exe:
                 found[b] = {"exe": str(exe), "mtime": int(exe.stat().st_mtime)}
         try:
-            cache = json.loads(self.state_path.read_text())
+            cache = json.loads(self.state_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cache = {}
         for b, v in found.items():
             c = cache.get(b) or {}
-            if c.get("exe") == v["exe"] and c.get("mtime") == v["mtime"] and "devices" in c:
+            # una detección sin gráficas no se reutiliza: puede que después se instale el controlador
+            if c.get("exe") == v["exe"] and c.get("mtime") == v["mtime"] and c.get("devices"):
                 v["devices"] = c["devices"]
             else:
                 v["devices"] = self._list_devices(v["exe"]) if b != "cpu" else []
         try:
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
-            self.state_path.write_text(json.dumps(found, indent=1))
+            self.state_path.write_text(json.dumps(found, indent=1), encoding="utf-8")
         except OSError:
             pass
         self._backends = found
@@ -220,7 +225,8 @@ class ProcessEngine:
             return 1, "No se encuentra llama.cpp (llama-server) junto a Miolo."
         exe = self.backends()[backend]["exe"]
         args = [exe, "-m", str(model_path), "-c", str(int(cfg["ctx"])), "-t", str(int(cfg["threads"])),
-                "--host", "127.0.0.1", "--port", str(self.port), "-np", "1", "--jinja", "--no-ui", "--metrics"]
+                "--host", "127.0.0.1", "--port", str(self.port), "-np", "1", "--jinja", "--no-ui", "--metrics",
+                "--cors-origins", f"http://127.0.0.1:{self.port}"]  # ninguna página web puede leer sus respuestas
         if backend == "cpu":
             args += ["-ngl", "0"]
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +235,8 @@ class ProcessEngine:
         log.flush()
         try:
             self.proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                         cwd=str(Path(exe).parent), creationflags=_NO_WINDOW)
+                                         cwd=str(Path(exe).parent), creationflags=_NO_WINDOW,
+                                         env=dict(os.environ, LLAMA_API_KEY=self.api_key))
         except OSError as e:
             self.failed = str(e)
             return 1, f"No se pudo arrancar llama.cpp: {e}"
@@ -242,25 +249,29 @@ class ProcessEngine:
 
     def stop(self):
         with self.lock:
-            p, self.proc = self.proc, None
-            if p and p.poll() is None:
-                p.terminate()
-                try:
-                    p.wait(10)
-                except subprocess.TimeoutExpired:
-                    p.kill()
-                    p.wait(5)
-            self.started = None
+            return self._stop()
+
+    def _stop(self):
+        """Parar llama-server (con self.lock ya tomado)."""
+        p, self.proc = self.proc, None
+        if p and p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(5)
+        self.started = None
         return 0, "detenido"
 
     def restart(self, cfg, model_path):
-        self.stop()
-        with self.lock:
+        with self.lock:  # parar y arrancar sin soltar el cerrojo: otra petición no puede colarse en medio
+            self._stop()
             return self._spawn(cfg, model_path)
 
     def last_log(self, n=15):
         try:
-            return "\n".join(self.log_path.read_text(errors="replace").splitlines()[-n:])
+            return "\n".join(self.log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
         except OSError:
             return ""
 

@@ -73,14 +73,23 @@ history = deque(maxlen=720)  # 1 muestra cada 5 s -> 1 hora
 
 
 # ---------------------------------------------------------------- utilidades
+def llm_request(path, data=None, headers=None):
+    """Petición a llama-server con su clave (escritorio: la genera el motor en cada arranque)."""
+    h = dict(headers or {})
+    key = getattr(LOCAL, "api_key", None) or os.environ.get("LLM_API_KEY")
+    if key:
+        h["Authorization"] = "Bearer " + key
+    return urllib.request.Request(LLM_URL + path, data=data, headers=h)
+
+
 def http_json(path, timeout=2):
-    with urllib.request.urlopen(LLM_URL + path, timeout=timeout) as r:
+    with urllib.request.urlopen(llm_request(path), timeout=timeout) as r:
         return json.load(r)
 
 
 def read_file(path, default=None):
     try:
-        return Path(path).read_text().strip()
+        return Path(path).read_text(encoding="utf-8").strip()
     except OSError:
         return default
 
@@ -232,7 +241,7 @@ def model_info(pid):
 def llm_counters():
     """Contadores acumulados desde que arrancó el servidor (endpoint /metrics)."""
     try:
-        with urllib.request.urlopen(LLM_URL + "/metrics", timeout=2) as r:
+        with urllib.request.urlopen(llm_request("/metrics"), timeout=2) as r:
             text = r.read().decode()
     except Exception:
         return None
@@ -260,7 +269,7 @@ user_models_lock = threading.Lock()
 
 def load_user_models():
     try:
-        return json.loads(USER_MODELS.read_text())
+        return json.loads(USER_MODELS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -393,7 +402,7 @@ providers.EXTERNAL = lambda pid, since_s: len(foreign_recs(pid, since_s * 1000))
 def usage_records(last=20000):
     try:
         with usage_lock:
-            lines = USAGE_LOG.read_text().splitlines()[-last:]
+            lines = USAGE_LOG.read_text(encoding="utf-8").splitlines()[-last:]
     except OSError:
         return []
     out = []
@@ -437,7 +446,7 @@ def models_catalog(user=None):
     uses = {}
     try:
         with usage_lock:
-            lines = USAGE_LOG.read_text().splitlines()
+            lines = USAGE_LOG.read_text(encoding="utf-8").splitlines()
     except OSError:
         lines = []
     for ln in lines:
@@ -580,7 +589,7 @@ def usage_report(user, days):
     agg = {}
     try:
         with usage_lock:
-            lines = USAGE_LOG.read_text().splitlines()
+            lines = USAGE_LOG.read_text(encoding="utf-8").splitlines()
     except OSError:
         lines = []
     for ln in lines:
@@ -643,12 +652,12 @@ def load_seen():
     global seen_cache
     if seen_cache is None:
         try:
-            seen_cache = json.loads(SEEN.read_text())
+            seen_cache = json.loads(SEEN.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             seen_cache = {}
             # primera vez: reconstruir el último login a partir de las sesiones de login guardadas
             try:
-                for v in json.loads(AUTH.read_text()).values():
+                for v in json.loads(AUTH.read_text(encoding="utf-8")).values():
                     e = seen_cache.setdefault(v["user"], {})
                     e["login"] = max(e.get("login", 0), v.get("created", 0))
                     e["seen"] = e["login"]
@@ -701,7 +710,7 @@ def check_pw(user, password):
 
 def load_users():
     try:
-        return json.loads(USERS.read_text())
+        return json.loads(USERS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -741,7 +750,7 @@ def desktop_adopt(user):
         save_store(d)
     for f in FILES_DIR.glob("*.json") if FILES_DIR.exists() else []:
         try:
-            meta = json.loads(f.read_text())
+            meta = json.loads(f.read_text(encoding="utf-8"))
             if meta.get("owner") == DESKTOP_USER:
                 write_atomic(f, json.dumps(dict(meta, owner=user)))
         except (OSError, ValueError):
@@ -782,7 +791,7 @@ def ensure_initial_data():
 
 def load_auth():
     try:
-        a = json.loads(AUTH.read_text())
+        a = json.loads(AUTH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     limit = now_ms() - TOKEN_DAYS * 86400_000
@@ -817,7 +826,7 @@ SYNC_FIELDS = {"t": int, "source": str, "cloud": str, "kind": str, "selected": s
 
 def load_devices():
     try:
-        return json.loads(DEVICES.read_text())
+        return json.loads(DEVICES.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -902,7 +911,7 @@ def tg_call(method, params=None, token=None):
 
 def tg_chat():
     try:
-        return json.loads(Path(TG_CHAT_FILE).read_text())["chat_id"]
+        return json.loads(Path(TG_CHAT_FILE).read_text(encoding="utf-8"))["chat_id"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -943,7 +952,7 @@ def load_file(fid, owner):
     if not FILE_ID.match(fid or ""):
         return None, None
     try:
-        meta = json.loads((FILES_DIR / (fid + ".json")).read_text())
+        meta = json.loads((FILES_DIR / (fid + ".json")).read_text(encoding="utf-8"))
         if meta.get("owner") != owner:
             return None, None
         return meta, (FILES_DIR / (fid + ".bin")).read_bytes()
@@ -1079,7 +1088,7 @@ DOCS_TOTAL_MAX = 4_000_000
 # --------------------------------------------------- proyectos y sesiones
 def load_store():
     try:
-        return json.loads(STORE.read_text())
+        return json.loads(STORE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"projects": {}, "sessions": {}}
 
@@ -2931,8 +2940,7 @@ class Handler(BaseHTTPRequestHandler):
         clamp_sampling(p, (model_cache.get("info") or {}).get("n_ctx") or load_config()["ctx"])
         p["stream"] = True
         p["stream_options"] = {"include_usage": True}
-        req = urllib.request.Request(LLM_URL + "/v1/chat/completions", data=json.dumps(p).encode(),
-                                     headers={"Content-Type": "application/json"})
+        req = llm_request("/v1/chat/completions", json.dumps(p).encode(), {"Content-Type": "application/json"})
         return self.open_upstream(req, False)
 
     def relay(self, upstream, prov, body, rec, first=b""):

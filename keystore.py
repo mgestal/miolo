@@ -9,6 +9,7 @@
 Las claves nunca se devuelven al navegador: la web sólo sabe si cada una está puesta o no.
 """
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -88,19 +89,25 @@ def write(path, value):
     value = (value or "").strip()
     if WINDOWS:
         target = path.with_name(path.name + ".dpapi")
-        tmp = target.with_name(target.name + ".tmp")
-        tmp.write_bytes(protect(value.encode("utf-8")))
-        os.replace(tmp, target)
+        tmp = target.with_name(f"{target.name}.{secrets.token_hex(4)}.tmp")  # uno por escritura
+        try:
+            tmp.write_bytes(protect(value.encode("utf-8")))
+            os.replace(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)
         try:
             path.unlink()  # por si había una copia en claro
         except OSError:
             pass
         return
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(value + "\n")
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")  # uno por escritura (guardados simultáneos)
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(value + "\n")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def delete(path):

@@ -47,7 +47,7 @@ def _path(user):
 
 def load(user):
     try:
-        d = json.loads(_path(user).read_text())
+        d = json.loads(_path(user).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         d = {}
     d.setdefault("items", [])
@@ -59,7 +59,7 @@ def load(user):
 def save(user, d):
     p = _path(user)
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.chmod(0o600)
     tmp.replace(p)
 

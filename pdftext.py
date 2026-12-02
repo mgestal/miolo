@@ -37,6 +37,27 @@ def _pdftotext(raw, timeout):
     return r.stdout.decode("utf-8", "replace")
 
 
+def _pypdf_limited(raw, timeout, tried_pdftotext=False):
+    """pypdf con el mismo límite de tiempo que pdftotext. Si se pasa, se responde con error y el hilo (que no se
+    puede interrumpir) termina por su cuenta en segundo plano."""
+    import threading
+    box = {}
+
+    def run():
+        try:
+            box["text"] = _pypdf(raw, tried_pdftotext)
+        except Exception as e:
+            box["error"] = e
+    t = threading.Thread(target=run, daemon=True, name="pypdf")
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise PdfError("El PDF tarda demasiado en procesarse.")
+    if "error" in box:
+        raise box["error"]
+    return box["text"]
+
+
 def _pypdf(raw, tried_pdftotext=False):
     try:
         import io
@@ -57,5 +78,5 @@ def _pypdf(raw, tried_pdftotext=False):
 def to_text(raw, timeout=90):
     text = _pdftotext(raw, timeout)
     if text is None:
-        text = _pypdf(raw, tried_pdftotext=bool(_pdftotext_exe()))
+        text = _pypdf_limited(raw, timeout, tried_pdftotext=bool(_pdftotext_exe()))
     return _clean(text)
