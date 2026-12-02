@@ -10,9 +10,10 @@
 Se puede usar de dos formas, con el mismo código:
 
 - **Servidor** (Raspberry Pi u otro Linux): varios usuarios entran desde el navegador. Es la instalación que se describe más abajo.
-- **Aplicación de escritorio para Windows** 10/11: un instalador (`Miolo-…-windows-x64-setup.exe`) o una versión portátil, en [Releases](https://github.com/mgestal/miolo/releases). Una sola persona, sin contraseña, con su propia ventana; lleva dentro llama.cpp (gráfica Vulkan o sólo procesador) y descarga los modelos desde la propia aplicación. Ver [Versión de escritorio](#versión-de-escritorio-windows).
+- **Aplicación de escritorio para Windows** 10/11: un instalador (`Miolo-…-windows-x64-setup.exe`) o una versión portátil, en [Releases](https://github.com/mgestal/miolo/releases). Una sola persona, sin contraseña, con su propia ventana; lleva dentro llama.cpp (gráfica Vulkan o sólo procesador) y descarga los modelos desde la propia aplicación. Ver [Versión de escritorio](#versión-de-escritorio-windows-y-mac).
+- **Aplicación de escritorio para Mac con chip Apple** (M1 o posterior, macOS 14+): `Miolo-…-macos-arm64.dmg` en Releases. Igual que la de Windows, con llama.cpp (Metal) y además modelos en formato **MLX**.
 
-> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 (or as a single-user Windows desktop app) plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 (or as a single-user Windows or Apple Silicon Mac desktop app, with MLX support on Mac) plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
 
 ## Funciones
 
@@ -66,6 +67,9 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `deploy/raspberry/` | Plantillas de los servicios systemd, la configuración de Apache y la copia de seguridad del servidor |
 | `desktop/` | Versión de escritorio: `launcher.py` (ventana y arranque), `requirements.txt` y `windows/` (PyInstaller, instalador Inno Setup, icono) |
 | `.github/workflows/windows.yml` | Compila, prueba y publica la versión de Windows en GitHub |
+| `.github/workflows/macos.yml` | Compila, prueba y publica la versión de Mac (DMG) en GitHub |
+| `mlxserve.py` | Mac: servidor de modelos MLX (mlx-lm) con clave, sin CORS y con el modelo fijo |
+| `models_mlx.json` | Mac: catálogo de modelos MLX (revisión fijada, tamaño y SHA-256 de cada archivo) |
 | `data/` | Se crea al arrancar y guarda usuarios, sesiones y uso. **No se versiona.** |
 
 ## Requisitos
@@ -219,7 +223,7 @@ crontab -e
 
 Variables: `MIOLO_DATA`, `BACKUP_DIR`, `RETENTION_DAYS`, `RCLONE_DEST`, `TELEGRAM_TOKEN_FILE` y `TELEGRAM_CHAT_FILE` (los valores por defecto están al principio del script). Para restaurar: detén `llm-webui`, descomprime `miolo_data_FECHA.tar.gz` dentro de `/var/www/llm` (recrea `data/`) y vuelve a arrancarlo.
 
-## Versión de escritorio (Windows)
+## Versión de escritorio (Windows y Mac)
 
 Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada de lo anterior: descarga de [Releases](https://github.com/mgestal/miolo/releases) el instalador `Miolo-…-windows-x64-setup.exe` (se instala para tu usuario, sin permisos de administrador) o la versión portátil `…-portable.zip`. Como no está firmado, Windows puede mostrar «Windows protegió su PC»: «Más información» → «Ejecutar de todas formas».
 
@@ -231,9 +235,21 @@ Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada d
 - **Versión nueva:** cada 6 horas como mucho se consulta GitHub Releases; si hay una más nueva aparece en el menú con un enlace a la descarga (no se actualiza sola). Las beta sólo avisan de versiones nuevas a quien ya usa una beta.
 - **Datos:** `%LOCALAPPDATA%\Miolo` (`data`, `keys`, `models`, `miolo.log`). El desinstalador los conserva.
 
+### Mac (chip Apple)
+
+Descarga `Miolo-…-macos-arm64.dmg` de [Releases](https://github.com/mgestal/miolo/releases), ábrelo y arrastra Miolo a Aplicaciones. No está firmado por Apple (la cuenta de desarrollador es de pago), así que la primera vez hay que abrirlo con clic derecho → Abrir → Abrir (o Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente»). Todo lo anterior vale igual, con estas diferencias:
+
+- **Dos motores locales:** llama.cpp con Metal (modelos `.gguf`, el mismo catálogo que en Windows) y **MLX** (formato de Apple, suele ir más rápido). En ⬇ Descargar… aparecen las dos listas; los modelos MLX se guardan en carpetas (`models/mlx/<nombre>`) y se eligen en 🤖 Modelos como cualquier otro. Cada archivo se comprueba con su SHA-256 y la revisión del repositorio de Hugging Face está fijada en `models_mlx.json`.
+- **Servidor MLX:** `mlxserve.py` arranca mlx-lm (el mismo ejecutable con `--mlx-server`) con una clave aleatoria en cada arranque (variable de entorno, no en la línea de órdenes), sin cabeceras CORS, sin cargar otro modelo que el elegido y con `/health`, `/props` y `/metrics` compatibles con llama-server. Si Miolo se cierra de golpe, se cierra solo.
+- **Claves:** ficheros con permisos 600 en `~/Library/Application Support/Miolo/keys`, como en el servidor.
+- **Avisos:** el icono del Dock da un salto y macOS muestra una notificación.
+- **Datos:** `~/Library/Application Support/Miolo`.
+
 ### Compilarla
 
-La compila [GitHub Actions](.github/workflows/windows.yml) en un equipo Windows: instala `desktop/requirements.txt`, descarga llama.cpp (versión fijada y comprobada con SHA-256), empaqueta con PyInstaller (`desktop/windows/miolo.spec`), ejecuta un autotest (`Miolo.exe --selftest`: servidor, token, PDF, claves cifradas, descarga del modelo más pequeño, llama.cpp y una respuesta) y crea el instalador con Inno Setup (`desktop/windows/miolo.iss`). Al subir una etiqueta `v*` publica el instalador y el zip en Releases (como pre-release si la etiqueta lleva «-», p. ej. `v2.0.0-beta.1`).
+La de Windows la compila [GitHub Actions](.github/workflows/windows.yml) en un equipo Windows: instala `desktop/requirements.txt`, descarga llama.cpp (versión fijada y comprobada con SHA-256), empaqueta con PyInstaller (`desktop/windows/miolo.spec`), ejecuta un autotest (`Miolo.exe --selftest`: servidor, token, PDF, claves cifradas, descarga del modelo más pequeño, llama.cpp y una respuesta) y crea el instalador con Inno Setup (`desktop/windows/miolo.iss`). Al subir una etiqueta `v*` publica el instalador y el zip en Releases (como pre-release si la etiqueta lleva «-», p. ej. `v2.0.0-beta.1`).
+
+La de Mac la compila [macos.yml](.github/workflows/macos.yml) en un Mac de GitHub con chip Apple: instala `desktop/requirements-mac.txt` (con mlx y mlx-lm en versiones fijas), descarga llama.cpp para macOS (comprobado con SHA-256), empaqueta `Miolo.app` con PyInstaller (`desktop/mac/miolo.spec`), la firma «ad hoc», ejecuta el autotest (también con el modelo MLX más pequeño) y crea el `.dmg`. Las dos compilaciones suben sus archivos a la misma release.
 
 Para probarla sin compilar en cualquier sistema (con pywebview instalado y llama.cpp en `desktop/llama/cpu/`):
 
