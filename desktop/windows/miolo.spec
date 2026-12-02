@@ -22,7 +22,7 @@ a = Analysis(
     [str(ROOT / "desktop" / "launcher.py")],
     pathex=[str(ROOT)],
     datas=datas,
-    hiddenimports=APP_MODULES + collect_submodules("tzdata") + ["pypdf", "webview.platforms.edgechromium",
+    hiddenimports=APP_MODULES + collect_submodules("tzdata") + collect_submodules("pypdf") + ["webview.platforms.edgechromium",
                                                                  "webview.platforms.winforms"],
     excludes=["unittest", "pydoc_data", "lib2to3", "test"],
     noarchive=False,

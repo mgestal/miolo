@@ -19,8 +19,12 @@ def _clean(text):
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _pdftotext_exe():
+    return os.environ.get("MIOLO_PDFTOTEXT") or shutil.which("pdftotext")
+
+
 def _pdftotext(raw, timeout):
-    exe = os.environ.get("MIOLO_PDFTOTEXT") or shutil.which("pdftotext")
+    exe = _pdftotext_exe()
     if not exe:
         return None
     try:
@@ -29,27 +33,29 @@ def _pdftotext(raw, timeout):
     except subprocess.TimeoutExpired:
         raise PdfError("El PDF tarda demasiado en procesarse.")
     if r.returncode != 0:
-        raise PdfError("No se pudo leer el PDF (¿protegido o dañado?).")
+        return None  # otro pdftotext (p. ej. el de Git para Windows) que no lee de la entrada: probamos pypdf
     return r.stdout.decode("utf-8", "replace")
 
 
-def _pypdf(raw):
+def _pypdf(raw, tried_pdftotext=False):
     try:
         import io
         import pypdf
     except ImportError:
+        if tried_pdftotext:
+            raise PdfError("No se pudo leer el PDF (¿protegido o dañado?).")
         raise PdfError("No se pueden leer PDF en este equipo (falta pdftotext o pypdf).")
     try:
         rd = pypdf.PdfReader(io.BytesIO(raw), strict=False)
         if rd.is_encrypted:
             rd.decrypt("")  # muchos PDF sólo tienen contraseña de permisos
         return "\n\n".join((p.extract_text() or "") for p in rd.pages)
-    except Exception:
-        raise PdfError("No se pudo leer el PDF (¿protegido o dañado?).")
+    except Exception as e:
+        raise PdfError(f"No se pudo leer el PDF (¿protegido o dañado?): {type(e).__name__}.")
 
 
 def to_text(raw, timeout=90):
     text = _pdftotext(raw, timeout)
     if text is None:
-        text = _pypdf(raw)
+        text = _pypdf(raw, tried_pdftotext=bool(_pdftotext_exe()))
     return _clean(text)
