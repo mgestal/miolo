@@ -40,9 +40,9 @@ def _pypdf(raw):
     except ImportError:
         raise PdfError("No se pueden leer PDF en este equipo (falta pdftotext o pypdf).")
     try:
-        rd = pypdf.PdfReader(io.BytesIO(raw))
+        rd = pypdf.PdfReader(io.BytesIO(raw), strict=False)
         if rd.is_encrypted:
-            rd.decrypt("")
+            rd.decrypt("")  # muchos PDF sólo tienen contraseña de permisos
         return "\n\n".join((p.extract_text() or "") for p in rd.pages)
     except Exception:
         raise PdfError("No se pudo leer el PDF (¿protegido o dañado?).")

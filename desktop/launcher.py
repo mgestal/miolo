@@ -116,6 +116,24 @@ def run_fallback(url):
             time.sleep(3600)
 
 
+
+def _tiny_pdf(text):
+    """PDF mínimo pero válido (con tabla xref), para probar la lectura de PDF."""
+    stream = f"BT /F1 18 Tf 20 40 Td ({text}) Tj ET".encode()
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+            b"<</Length %d>>stream\n%s\nendstream" % (len(stream), stream),
+            b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    out, offs = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (i, o)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offs)
+    out += b"trailer\n<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    return bytes(out)
+
 def selftest(app, port, token, out_file):
     """Pruebas sin ventana para la compilación automática: servidor, token, detección de gráficas, PDF, claves
     y, si se indica MIOLO_SELFTEST_MODEL, descarga del modelo pequeño, arranque y una respuesta."""
@@ -155,10 +173,7 @@ def selftest(app, port, token, out_file):
              sorted(p.name for p in keystore.KEY_DIR.iterdir()))
         keystore.delete(keystore.KEY_DIR / "selftest.key")
         import pdftext
-        pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
-               b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
-               b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 40 Td (Hola Miolo) Tj ET\nendstream endobj "
-               b"5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
+        pdf = _tiny_pdf("Hola Miolo")
         txt = pdftext.to_text(pdf)
         step("leer PDF", "Hola Miolo" in txt, txt[:80])
         code, body = call("api/downloads")
