@@ -31,7 +31,7 @@ pyz = PYZ(a.pure)  # noqa: F821
 exe = EXE(  # noqa: F821
     pyz,
     a.scripts,
-    [("X utf8_mode=1", None, "OPTION")],  # UTF-8 al leer y escribir ficheros, como en Linux
+    [("X utf8", None, "OPTION")],  # UTF-8 al leer y escribir ficheros, como en Linux
     exclude_binaries=True,
     name="Miolo",
     console=False,
