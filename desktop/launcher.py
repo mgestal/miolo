@@ -222,12 +222,47 @@ class Api:
         return shown
 
 
+def splash_alive():
+    """¿Se está viendo la pantalla de carga del ejecutable (sólo en el paquete de Windows)?"""
+    try:
+        import pyi_splash
+        return pyi_splash.is_alive()
+    except Exception:
+        return False
+
+
+def splash_close():
+    try:
+        import pyi_splash
+        if pyi_splash.is_alive():
+            pyi_splash.close()
+    except Exception:
+        pass
+
+
 def run_window(url, base_url, storage):
     import webview
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    webview.create_window("Miolo", url, width=1280, height=860, min_size=(420, 520), js_api=Api(base_url),
-                          text_select=True)
+    splash = splash_alive()
+    # con pantalla de carga, la ventana espera oculta hasta que la página se ve (si no, se vería en blanco detrás)
+    window = webview.create_window("Miolo", url, width=1280, height=860, min_size=(420, 520), js_api=Api(base_url),
+                                   text_select=True, hidden=splash)
+    if splash:
+        shown = threading.Event()
+
+        def reveal(*_):
+            if shown.is_set():
+                return
+            shown.set()
+            try:
+                window.show()
+            finally:
+                splash_close()
+        window.events.loaded += reveal
+        t = threading.Timer(60, reveal)  # pase lo que pase, no dejar la ventana oculta
+        t.daemon = True
+        t.start()
     icon = HERE / ("miolo.ico" if sys.platform == "win32" else "icons/icon-512.png")
     webview.start(private_mode=False, storage_path=str(storage), icon=str(icon) if icon.exists() else None)
     if Api._tray is not None:  # quitar el icono del área de notificación al cerrar
@@ -398,6 +433,7 @@ def main():
         if "--selftest" not in args and ping(inst["port"]):
             url = f"http://127.0.0.1:{inst['port']}/desktop-auth?k={inst['token']}"
             if "--browser" in args:
+                splash_close()
                 webbrowser.open(url)
             else:
                 run_window(url, f"http://127.0.0.1:{inst['port']}/", base / "webview")
@@ -424,6 +460,7 @@ def main():
             break
         time.sleep(0.1)
     if "--selftest" in args:
+        splash_close()
         out = args[args.index("--selftest") + 1] if len(args) > args.index("--selftest") + 1 else str(base / "selftest.json")
         rc = selftest(app, port, token, out)
         app.shutdown(srv)
@@ -433,12 +470,14 @@ def main():
     url = f"{base_url}desktop-auth?k={token}"
     try:
         if "--browser" in args:
+            splash_close()
             run_fallback(url)
         else:
             try:
                 run_window(url, base_url, base / "webview")
             except Exception as e:  # sin WebView2 u otro problema con la ventana
                 print("ventana:", type(e).__name__, e)
+                splash_close()
                 run_fallback(url)
     finally:
         try:
