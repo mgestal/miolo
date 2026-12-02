@@ -200,7 +200,7 @@ def main():
     args = sys.argv[1:]
     base = user_dir()
     (base / "data").mkdir(parents=True, exist_ok=True)
-    if FROZEN and "--selftest" not in args:
+    if FROZEN:
         setup_logging(base)
     lock = base / "instance.json"
 

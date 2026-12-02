@@ -78,9 +78,7 @@ jobs:
         run: |
           $out = Join-Path $pwd "selftest.json"
           $p = Start-Process dist/Miolo/Miolo.exe -ArgumentList "--selftest", "`"$out`"" -Wait -PassThru
-          if (Test-Path $out) { Get-Content $out -Raw } else { "No se generó $out" }
-          $log = Join-Path $env:LOCALAPPDATA "Miolo\data\llama-server.log"
-          if (Test-Path $log) { "--- llama-server.log ---"; Get-Content $log -Tail 40 }
+          python desktop/windows/report_selftest.py $out $p.ExitCode
           if ($p.ExitCode -ne 0) { throw "El autotest falló (código $($p.ExitCode))" }
 
       - name: Versión portátil (zip)
