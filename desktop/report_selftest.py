@@ -1,4 +1,4 @@
-"""Muestra el resultado del autotest de Miolo.exe en el registro y como anotaciones de GitHub (visibles sin
+"""Muestra el resultado del autotest de Miolo (Windows y Mac) en el registro y como anotaciones de GitHub (visibles sin
 permisos de administrador en la página de la compilación)."""
 import json
 import os
@@ -12,7 +12,8 @@ def ann(level, title, text):
 
 
 out, code = Path(sys.argv[1]), sys.argv[2]
-base = Path(os.environ.get("LOCALAPPDATA", ".")) / "Miolo"
+base = (Path.home() / "Library/Application Support/Miolo") if sys.platform == "darwin" \
+    else Path(os.environ.get("LOCALAPPDATA", ".")) / "Miolo"
 if out.exists():
     res = json.loads(out.read_text(encoding="utf-8"))
     print(json.dumps(res, ensure_ascii=False, indent=1))

@@ -9,7 +9,8 @@
 * Al cerrar la ventana se para el modelo local y el servidor.
 
 Opciones: --browser (usar el navegador en vez de la ventana), --selftest <fichero.json> (pruebas sin ventana,
-para la compilación automática).
+para la compilación automática). --mlx-server … es de uso interno: el servidor de modelos MLX en el Mac
+(mlxserve.py), que Miolo arranca como proceso aparte con el mismo ejecutable.
 """
 import json
 import os
@@ -27,6 +28,19 @@ FROZEN = getattr(sys, "frozen", False)
 HERE = Path(sys._MEIPASS) if FROZEN else Path(__file__).resolve().parent  # noqa: SLF001
 APP_DIR = HERE if FROZEN else HERE.parent  # código de Miolo (app.py, index.html…); en el paquete, junto al resto
 LLAMA_DIR = (Path(sys.executable).parent / "llama") if FROZEN else Path(os.environ.get("MIOLO_LLAMA_DIR", HERE / "llama"))
+
+
+def mlx_cmd():
+    """Orden para arrancar el servidor MLX, o None si este equipo no puede (sólo Mac con chip Apple y mlx-lm)."""
+    if os.environ.get("MIOLO_MLX_CMD"):  # pruebas: la orden ya viene puesta
+        return os.environ["MIOLO_MLX_CMD"]
+    import platform
+    if sys.platform != "darwin" or platform.machine() != "arm64":
+        return None
+    import importlib.util
+    if importlib.util.find_spec("mlx_lm") is None:
+        return None
+    return json.dumps([sys.executable, "--mlx-server"] if FROZEN else [sys.executable, str(APP_DIR / "mlxserve.py")])
 
 
 def user_dir():
@@ -138,6 +152,8 @@ class Api:
     _tray = None
 
     def notify(self, title, body=""):
+        if sys.platform == "darwin":
+            return self._notify_mac(str(title), str(body))
         if sys.platform != "win32":
             return False
         import webview
@@ -181,6 +197,28 @@ class Api:
             shown = True
         except Exception as e:
             print("notify toast:", type(e).__name__, e)
+        return shown
+
+
+    @staticmethod
+    def _notify_mac(title, body):
+        """Mac: el icono del Dock da un salto y aparece una notificación del sistema."""
+        shown = False
+        try:
+            from AppKit import NSApp
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(lambda: NSApp.requestUserAttention_(10))  # NSInformationalRequest
+            shown = True
+        except Exception as e:
+            print("notify dock:", type(e).__name__, e)
+        try:  # el texto va como argumento, nunca dentro del guion
+            import subprocess
+            subprocess.Popen(["osascript", "-e", "on run argv", "-e",
+                              "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run",
+                              title[:100], body[:250] or " "], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            shown = True
+        except Exception as e:
+            print("notify mac:", type(e).__name__, e)
         return shown
 
 
@@ -294,29 +332,44 @@ def selftest(app, port, token, out_file):
         code, body = call("api/downloads")
         step("catálogo de modelos", code == 200 and len(json.loads(body)["models"]) >= 5)
         step("gráficas que ve llama.cpp", True, app.LOCAL.info())
-        mid = os.environ.get("MIOLO_SELFTEST_MODEL")
-        if mid:
+        def try_model(mid, tag):
+            """Descarga ese modelo del catálogo, lo elige, lo arranca y le pide una respuesta."""
             code, body = call(f"api/downloads/{mid}", "POST")
-            step("empezar descarga", code == 202, body.decode()[:200])
-            for _ in range(600):
+            step(f"{tag}: empezar descarga", code == 202, body.decode()[:200])
+            for _ in range(900):
                 time.sleep(1)
-                j = next(m for m in json.loads(call("api/downloads")[1])["models"] if m["id"] == mid)["job"]
+                m = next(m for m in json.loads(call("api/downloads")[1])["models"] if m["id"] == mid)
+                j = m["job"]
                 if j["state"] not in ("descargando", "comprobando"):
                     break
-            step("descarga comprobada", j["state"] == "hecho", j)
+            step(f"{tag}: descarga comprobada", j["state"] == "hecho", j)
+            code, body = call("api/config", "PUT", {"model": m["file"]})
+            step(f"{tag}: elegir el modelo", code == 200, body.decode()[:200])
             code, body = call("api/start", "POST")
-            step("arrancar llama.cpp", code == 200, body.decode()[:300])
-            for _ in range(180):
+            step(f"{tag}: arrancar", code == 200, body.decode()[:300])
+            for _ in range(240):
                 time.sleep(1)
                 st = json.loads(call("api/status")[1])
                 if st.get("ready") or st.get("service") == "failed":
                     break
-            step("modelo listo", st.get("ready"), {"proc": st.get("proc"), "engine": st.get("engine")})
+            step(f"{tag}: modelo listo", st.get("ready"), {"proc": st.get("proc"), "engine": st.get("engine"),
+                                                         "log": app.LOCAL.last_log(25) if not st.get("ready") else None})
             code, body = call("api/chat", "POST", {"messages": [{"role": "user", "content": "Responde sólo: hola"}],
-                                                   "max_tokens": 200}, timeout=180)
+                                                   "max_tokens": 200}, timeout=240)
             text = body.decode("utf-8", "replace")
-            step("respuesta del modelo", code == 200 and '"choices"' in text, text[-400:])
+            step(f"{tag}: respuesta del modelo", code == 200 and '"choices"' in text, text[-400:])
+            st = json.loads(call("api/status")[1])
+            step(f"{tag}: contadores", True, {"counters": st.get("counters"), "model": st.get("model")})
             call("api/stop", "POST")
+            time.sleep(2)
+
+        mid = os.environ.get("MIOLO_SELFTEST_MODEL")
+        if mid:
+            try_model(mid, "llama.cpp")
+        mid = os.environ.get("MIOLO_SELFTEST_MLX")
+        if mid:
+            step("MLX disponible", app.LOCAL.info().get("mlx"), app.LOCAL.info())
+            try_model(mid, "MLX")
         res["ok"] = True
     except Exception as e:
         res["error"] = f"{type(e).__name__}: {e}"
@@ -328,6 +381,11 @@ def selftest(app, port, token, out_file):
 
 def main():
     args = sys.argv[1:]
+    if args[:1] == ["--mlx-server"]:  # proceso del servidor MLX (lo arranca engine.py)
+        sys.path.insert(0, str(APP_DIR))
+        import mlxserve
+        mlxserve.main(args[1:])
+        return 0
     base = user_dir()
     (base / "data").mkdir(parents=True, exist_ok=True)
     if FROZEN:
@@ -354,6 +412,8 @@ def main():
         "MIOLO_ENGINE": "process", "MIOLO_LLAMA_DIR": str(LLAMA_DIR), "MIOLO_VERSION": app_version(),
         "LLM_URL": f"http://127.0.0.1:{free_port(port + 1 if port < 8189 else 8091, exclude={port})}",
     })
+    if mlx_cmd():
+        os.environ["MIOLO_MLX_CMD"] = mlx_cmd()
     sys.path.insert(0, str(APP_DIR))
     import app  # noqa: E402  (lee la configuración de las variables de entorno de arriba)
 

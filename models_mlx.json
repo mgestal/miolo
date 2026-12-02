@@ -1,0 +1,649 @@
+[
+ {
+  "id": "mlx-qwen3.5-0.8b",
+  "name": "Qwen 3.5 0.8B",
+  "repo": "mlx-community/Qwen3.5-0.8B-MLX-4bit",
+  "rev": "5d894f8cc4ef3e6c88537bf3746ed262f549da6a",
+  "params": "0,8B",
+  "desc": "Diminuto: para probar. Comete bastantes errores.",
+  "size": 652027143,
+  "files": [
+   [
+    "chat_template.jinja",
+    7755,
+    "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+   ],
+   [
+    "config.json",
+    3112,
+    "ba7770da23eae5ebd6827571f086e331956b33f4442a9e876fb4aa10969a6772"
+   ],
+   [
+    "model.safetensors",
+    625229487,
+    "f5a0d9dd3efa73510542a8023d610ff26be2b4b020d181cfc4bedaa1fcc5dd9e"
+   ],
+   [
+    "model.safetensors.index.json",
+    71473,
+    "6e48f2fa5d6f033a6d77bf833abfa9698ca24d1715ecea4c67447bcfaee44650"
+   ],
+   [
+    "preprocessor_config.json",
+    390,
+    "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+   ],
+   [
+    "processor_config.json",
+    1300,
+    "14932921ca485d458a04dafd8069fbb0a4505622a48208d19ed247115801385b"
+   ],
+   [
+    "tokenizer.json",
+    19989343,
+    "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+   ],
+   [
+    "tokenizer_config.json",
+    1139,
+    "e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182"
+   ],
+   [
+    "video_preprocessor_config.json",
+    385,
+    "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13"
+   ],
+   [
+    "vocab.json",
+    6722759,
+    "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+   ]
+  ]
+ },
+ {
+  "id": "mlx-qwen3.5-2b",
+  "name": "Qwen 3.5 2B",
+  "repo": "mlx-community/Qwen3.5-2B-MLX-4bit",
+  "rev": "93760be4f1f69842a46bc13dbdc0f19e291392a3",
+  "params": "2B",
+  "desc": "Muy ligero y rápido. Respuestas sencillas.",
+  "size": 1749079691,
+  "files": [
+   [
+    "chat_template.jinja",
+    7755,
+    "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+   ],
+   [
+    "config.json",
+    3113,
+    "beb7fc5a6e0405fe332821cf1a8ef7b69bb390a8c8933171647de5579debf949"
+   ],
+   [
+    "model.safetensors",
+    1722271785,
+    "713fe7e5d3c3965f7106b0d0ee17615f7869c23c8d327996df8c1196fbcf07d5"
+   ],
+   [
+    "model.safetensors.index.json",
+    81722,
+    "8294c05cca7d53a6c33e3db2b379539bd296d054e0b689711b16b6ac93c7e49d"
+   ],
+   [
+    "preprocessor_config.json",
+    390,
+    "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+   ],
+   [
+    "processor_config.json",
+    1300,
+    "14932921ca485d458a04dafd8069fbb0a4505622a48208d19ed247115801385b"
+   ],
+   [
+    "tokenizer.json",
+    19989343,
+    "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+   ],
+   [
+    "tokenizer_config.json",
+    1139,
+    "e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182"
+   ],
+   [
+    "video_preprocessor_config.json",
+    385,
+    "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13"
+   ],
+   [
+    "vocab.json",
+    6722759,
+    "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+   ]
+  ]
+ },
+ {
+  "id": "mlx-qwen3.5-4b",
+  "name": "Qwen 3.5 4B",
+  "repo": "mlx-community/Qwen3.5-4B-MLX-4bit",
+  "rev": "32f3e8ecf65426fc3306969496342d504bfa13f3",
+  "params": "4B",
+  "desc": "Buen equilibrio para Macs de 8 GB. Razona (modo pensar).",
+  "size": 3061129077,
+  "files": [
+   [
+    "chat_template.jinja",
+    7756,
+    "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715"
+   ],
+   [
+    "config.json",
+    3366,
+    "f3efc81b2ea8d96a45301037d3ccccbcccdef44a961845c87f286aaddbc6eaaa"
+   ],
+   [
+    "model.safetensors",
+    3034300695,
+    "5fb9acd0246866381cf8c5c354c6db1019f6498eec4ccb4f5edcc71ffeacb2db"
+   ],
+   [
+    "model.safetensors.index.json",
+    101944,
+    "52e534c41f7b97708329c85f762e5882bf48bd5955a422c6ae74eba321e6048a"
+   ],
+   [
+    "preprocessor_config.json",
+    390,
+    "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+   ],
+   [
+    "processor_config.json",
+    1300,
+    "14932921ca485d458a04dafd8069fbb0a4505622a48208d19ed247115801385b"
+   ],
+   [
+    "tokenizer.json",
+    19989343,
+    "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+   ],
+   [
+    "tokenizer_config.json",
+    1139,
+    "e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182"
+   ],
+   [
+    "video_preprocessor_config.json",
+    385,
+    "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13"
+   ],
+   [
+    "vocab.json",
+    6722759,
+    "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+   ]
+  ]
+ },
+ {
+  "id": "mlx-gemma-4-e4b",
+  "name": "Gemma 4 E4B",
+  "repo": "mlx-community/gemma-4-e4b-it-4bit",
+  "rev": "475b9088d29754a3379866cf5aeb6b41acd313c2",
+  "params": "8B (4B efectivos)",
+  "desc": "De Google, pensado para equipos modestos. Buen español.",
+  "size": 5179239349,
+  "files": [
+   [
+    "chat_template.jinja",
+    17336,
+    "2f1b4d75d067bae3fe44e676721c7f077d243bc007156cb9c2f8b5836613d082"
+   ],
+   [
+    "config.json",
+    6628,
+    "780ccb3a514a5f1ced161d383f948fc22eca9b84b752ca19494f625bd9bad7a6"
+   ],
+   [
+    "generation_config.json",
+    208,
+    "d4226bbe3117d2d253ba4609720ba82c6c4ce4627a9a6ae05387c78983ac03de"
+   ],
+   [
+    "model.safetensors",
+    5146800534,
+    "932b8271fc3fe65adcc78b96c10c6268bbfb13e8f67d1358727c0d6ee97e1eff"
+   ],
+   [
+    "model.safetensors.index.json",
+    240961,
+    "f8accac59ee7efe87e0c298c854610b262c3cadd477407503147c71209ff0093"
+   ],
+   [
+    "processor_config.json",
+    1316,
+    "de3e580aebdc98272d4c4547daffe6525fcbae18a83a0e0bcf0d7444d4ee6f37"
+   ],
+   [
+    "tokenizer.json",
+    32169626,
+    "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+   ],
+   [
+    "tokenizer_config.json",
+    2740,
+    "080d9e1aff284e2f6043889cd05367966f7c7b80e025fbc0b06745e218158656"
+   ]
+  ]
+ },
+ {
+  "id": "mlx-qwen3.5-9b",
+  "name": "Qwen 3.5 9B",
+  "repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+  "rev": "938d8919941c6e7efd3c7150eff7fe9d12afa631",
+  "params": "9B",
+  "desc": "Muy capaz para su tamaño. Ideal con 16 GB.",
+  "size": 5977071067,
+  "files": [
+   [
+    "chat_template.jinja",
+    7756,
+    "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715"
+   ],
+   [
+    "config.json",
+    3331,
+    "a96942cb6a8a1d3f1d17514d81a1925d04362a6a3233b389d13012211baaa9f8"
+   ],
+   [
+    "model-00001-of-00002.safetensors",
+    5349771222,
+    "a68b87558c6ef43f74c2bd63ce7e9092ceddc3101f3def0030774bae5f42aadd"
+   ],
+   [
+    "model-00002-of-00002.safetensors",
+    600449850,
+    "b0a770bf8469c7f3f18756a0e0283f1c1174344a83e059a4e483f6af4907352d"
+   ],
+   [
+    "model.safetensors.index.json",
+    123592,
+    "dd023913fb87cfdae27fb11dcf695117c925833796ccac3c64117d6652d8ff1e"
+   ],
+   [
+    "preprocessor_config.json",
+    390,
+    "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+   ],
+   [
+    "processor_config.json",
+    1300,
+    "14932921ca485d458a04dafd8069fbb0a4505622a48208d19ed247115801385b"
+   ],
+   [
+    "tokenizer.json",
+    19989343,
+    "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+   ],
+   [
+    "tokenizer_config.json",
+    1139,
+    "e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182"
+   ],
+   [
+    "video_preprocessor_config.json",
+    385,
+    "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13"
+   ],
+   [
+    "vocab.json",
+    6722759,
+    "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+   ]
+  ]
+ },
+ {
+  "id": "mlx-gemma-4-12b",
+  "name": "Gemma 4 12B",
+  "repo": "mlx-community/gemma-4-12B-it-4bit",
+  "rev": "73bcf09092aa277861d5a191b989b666f7f32e8f",
+  "params": "12B",
+  "desc": "De Google. Redacta muy bien; pide 16 GB.",
+  "size": 6773371194,
+  "files": [
+   [
+    "chat_template.jinja",
+    17466,
+    "36e3a42e5cf14cd0020e72d92e1fdd9970f59b82170e421f0cbe1bb42bead3f0"
+   ],
+   [
+    "config.json",
+    5415,
+    "fbc1c1cb48ed86ec98482b2d41f5a03d3991aba74b7c29a93d430761e6518a38"
+   ],
+   [
+    "generation_config.json",
+    260,
+    "a8349d9bd64cc5841297fcb5002f0fdc4749c473c8f1b10ea337f9ce4ee7014e"
+   ],
+   [
+    "model-00001-of-00002.safetensors",
+    5351756584,
+    "0d58feed0c98a69c07317b4481aeae5ab2785f12a496ea96ab24c4842808de78"
+   ],
+   [
+    "model-00002-of-00002.safetensors",
+    1389282927,
+    "5b00a1bcb596ce6e827b4cdea6ecf2a0f35bb01306eb87c1ea4b3bcde36c7755"
+   ],
+   [
+    "model.safetensors.index.json",
+    135329,
+    "9ac99e7a6cf3e4d40eb8df01644fe9c04036ace94f3389df35db9d9449758516"
+   ],
+   [
+    "processor_config.json",
+    868,
+    "016a1db9c4f41ea0c61919c46855ea5e7c45c6e4ae4bfbedfb5b6bed79a2fe92"
+   ],
+   [
+    "tokenizer.json",
+    32169626,
+    "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+   ],
+   [
+    "tokenizer_config.json",
+    2719,
+    "fc1384a911d2c9860ac07bc3ceafff20bff26695991744b7dbe5e1e4522bfa57"
+   ]
+  ]
+ },
+ {
+  "id": "mlx-gpt-oss-20b",
+  "name": "GPT-OSS 20B",
+  "repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+  "rev": "f356f2747216d7e98fee755df25987459fc19089",
+  "params": "21B (3,6B activos)",
+  "desc": "De OpenAI. Modelo de expertos, rápido. Razona. Pide 24 GB.",
+  "size": 11206560688,
+  "files": [
+   [
+    "config.json",
+    33998,
+    "e8ec3c105ab83e913a75baf587de778083ada1af3fac68d807e75ff926240e38"
+   ],
+   [
+    "generation_config.json",
+    177,
+    "f9970ada892d2d1f72e3ed0a6535ccebadd11897318794ca671d8c7014c957da"
+   ],
+   [
+    "model-00001-of-00003.safetensors",
+    5306798277,
+    "ec8571f6f8adba2d7d92a1f6029a69aecd18ab4e82404a306ceb063d9ae1362d"
+   ],
+   [
+    "model-00002-of-00003.safetensors",
+    5263518916,
+    "9a32623d891d6f64694fdaaaeecf145d8796d17c238b9b99af953077d0f63837"
+   ],
+   [
+    "model-00003-of-00003.safetensors",
+    608251966,
+    "3fb80743340b3dbeb649e50b5fd1b5f063e98c143759025284344988d8fa0a95"
+   ],
+   [
+    "model.safetensors.index.json",
+    67046,
+    "065001869dd5ffd332419a432127467191b1bb0fd5c463dd0dc51f1359728a27"
+   ],
+   [
+    "special_tokens_map.json",
+    440,
+    "8464cabd6eda239fe46ebf8ae63b46c417721784a961a022f6b59174a2cda0e2"
+   ],
+   [
+    "tokenizer.json",
+    27868174,
+    "0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3"
+   ],
+   [
+    "tokenizer_config.json",
+    21694,
+    "2d8386578f85ea1fa698e78c58b2d8503e8122d6b110b61f93d3995601b07d91"
+   ]
+  ],
+  "moe": true
+ },
+ {
+  "id": "mlx-qwen3.6-35b-a3b",
+  "name": "Qwen 3.6 35B-A3B",
+  "repo": "mlx-community/Qwen3.6-35B-A3B-4bit",
+  "rev": "38740b847e4cb78f352aba30aa41c76e08e6eb46",
+  "params": "35B (3B activos)",
+  "desc": "Modelo de expertos muy completo y fluido. Pide 32 GB.",
+  "size": 20429166969,
+  "files": [
+   [
+    "chat_template.jinja",
+    7764,
+    "e84f32a23fdda27689f868aa4a1a5621f41133e51a48d7f3efcbea2839574259"
+   ],
+   [
+    "config.json",
+    23591,
+    "a822a9e48b0aafbe3144ec37d4fb067e178ed96615ce6e4420b3149893cc5767"
+   ],
+   [
+    "configuration.json",
+    58,
+    "c1b09db419119513247e9b8b912c4b9897106c9b20c6cada7e107d993c5435eb"
+   ],
+   [
+    "generation_config.json",
+    202,
+    "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e"
+   ],
+   [
+    "model-00001-of-00004.safetensors",
+    5288196018,
+    "09f3e6ecb0b7af6e6a38bc8169a134c821b0924c2679b2bb8f4426ad38d032b8"
+   ],
+   [
+    "model-00002-of-00004.safetensors",
+    5368472749,
+    "31dcdb1c49eebdb1505bd14e3cb33f9cf900bd2546b638f2464694ae763a033f"
+   ],
+   [
+    "model-00003-of-00004.safetensors",
+    5368324139,
+    "3e66de06a1f03dade16a612a368cfce4a4c9caa4efd7d28185454384082cec03"
+   ],
+   [
+    "model-00004-of-00004.safetensors",
+    4377211365,
+    "a5d0cf03519c26f8b506df6b0ba60526e5c08c8cea22d0c21ce92950e58a5422"
+   ],
+   [
+    "model.safetensors.index.json",
+    215755,
+    "0b28df60e33753a14e816d3b31577ae2c93884c58430a4a6de6ae9ea483842ea"
+   ],
+   [
+    "preprocessor_config.json",
+    390,
+    "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+   ],
+   [
+    "processor_config.json",
+    1312,
+    "51c5f33646392e0bf1ed3e96be02504da47406c21c6cb86925d8908d1a6c4da7"
+   ],
+   [
+    "tokenizer.json",
+    19989343,
+    "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+   ],
+   [
+    "tokenizer_config.json",
+    1139,
+    "e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182"
+   ],
+   [
+    "video_preprocessor_config.json",
+    385,
+    "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13"
+   ],
+   [
+    "vocab.json",
+    6722759,
+    "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+   ]
+  ],
+  "moe": true
+ },
+ {
+  "id": "mlx-qwen3.6-27b",
+  "name": "Qwen 3.6 27B",
+  "repo": "mlx-community/Qwen3.6-27B-4bit",
+  "rev": "c000ac2c2057d94be3fa931000c31723aac53282",
+  "params": "27B",
+  "desc": "El más potente de la lista para razonar y programar. Pide 32 GB.",
+  "size": 16081487798,
+  "files": [
+   [
+    "chat_template.jinja",
+    7764,
+    "e84f32a23fdda27689f868aa4a1a5621f41133e51a48d7f3efcbea2839574259"
+   ],
+   [
+    "config.json",
+    4573,
+    "ede24666ac51e6d5ab948a8a1e6c72fc6effd941ba3aabb6dd942eb517c78043"
+   ],
+   [
+    "configuration.json",
+    51,
+    "2d4464e2ead06bc9bc718c781309ad1e7baded626d66e8dcdc8b469ba185faf0"
+   ],
+   [
+    "generation_config.json",
+    202,
+    "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e"
+   ],
+   [
+    "model-00001-of-00003.safetensors",
+    5343268752,
+    "2689680915661f040c50c35244d08b336def279e509e1ca11873f8dd1b0e7ce0"
+   ],
+   [
+    "model-00002-of-00003.safetensors",
+    5354185100,
+    "a46183727b2c5cd16613fd8395f5e9e7cc4ad679644558cc87c9406fe334463d"
+   ],
+   [
+    "model-00003-of-00003.safetensors",
+    5357087747,
+    "ac23bf70b1f239a040921d6f93770d74176fd435dbf44e42317053d06c68d702"
+   ],
+   [
+    "model.safetensors.index.json",
+    218281,
+    "13b840162b4cb35c66fef7df072f7dbb4717908204364f5e5d9f9655a2758fa8"
+   ],
+   [
+    "preprocessor_config.json",
+    390,
+    "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+   ],
+   [
+    "processor_config.json",
+    1312,
+    "51c5f33646392e0bf1ed3e96be02504da47406c21c6cb86925d8908d1a6c4da7"
+   ],
+   [
+    "tokenizer.json",
+    19989343,
+    "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+   ],
+   [
+    "tokenizer_config.json",
+    1139,
+    "e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182"
+   ],
+   [
+    "video_preprocessor_config.json",
+    385,
+    "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13"
+   ],
+   [
+    "vocab.json",
+    6722759,
+    "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+   ]
+  ]
+ },
+ {
+  "id": "mlx-gemma-4-31b",
+  "name": "Gemma 4 31B",
+  "repo": "mlx-community/gemma-4-31b-it-4bit",
+  "rev": "696d436c404745a59f30e4939a658162b0a9e57f",
+  "params": "31B",
+  "desc": "El mayor de Google. Excelente redacción; pide 32 GB.",
+  "size": 18444419448,
+  "files": [
+   [
+    "chat_template.jinja",
+    17466,
+    "36e3a42e5cf14cd0020e72d92e1fdd9970f59b82170e421f0cbe1bb42bead3f0"
+   ],
+   [
+    "config.json",
+    6046,
+    "a01be3d45e0eb70ae89cef6d3e823dd44de6ec4dfc41b91dc357f97e457915c0"
+   ],
+   [
+    "generation_config.json",
+    208,
+    "d4226bbe3117d2d253ba4609720ba82c6c4ce4627a9a6ae05387c78983ac03de"
+   ],
+   [
+    "model-00001-of-00004.safetensors",
+    5366617512,
+    "988e2b1fd41d93b62b8c432f52f632c43b8cb7f86df4b957db36a3cc0dab40ca"
+   ],
+   [
+    "model-00002-of-00004.safetensors",
+    5361642573,
+    "a496a96fbd39cd11a9871f91d026013d91069dcac15f89ca861b93976f3857cf"
+   ],
+   [
+    "model-00003-of-00004.safetensors",
+    5367276094,
+    "afa555ff0e1bc458c5b08aeef1f4499dce63e2bfb5d3a2aac716e47c0a5672c1"
+   ],
+   [
+    "model-00004-of-00004.safetensors",
+    2316480497,
+    "b55567ae065357d047daca926e45619ec0edef994f165356111c95d4d1021587"
+   ],
+   [
+    "model.safetensors.index.json",
+    205370,
+    "a9ca8373aacc37ab9d7f16ff4bbb392c055e1b51b0fec6258cbfc578056c5fef"
+   ],
+   [
+    "processor_config.json",
+    1316,
+    "de3e580aebdc98272d4c4547daffe6525fcbae18a83a0e0bcf0d7444d4ee6f37"
+   ],
+   [
+    "tokenizer.json",
+    32169626,
+    "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+   ],
+   [
+    "tokenizer_config.json",
+    2740,
+    "080d9e1aff284e2f6043889cd05367966f7c7b80e025fbc0b06745e218158656"
+   ]
+  ]
+ }
+]

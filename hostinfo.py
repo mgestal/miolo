@@ -269,6 +269,13 @@ def cpu_percent():
     with _cpu_lock:
         if time.monotonic() - _cpu_prev["ts"] < 2:
             return _cpu_prev["val"]
+        if MAC:  # suma del % de cada proceso (ps lo calcula con una media reciente) entre los núcleos
+            try:
+                tot = sum(float(x.replace(",", ".")) for x in _run(["ps", "-A", "-o", "%cpu="]).split())
+                _cpu_prev.update(ts=time.monotonic(), val=round(min(100.0, tot / (os.cpu_count() or 1)), 1))
+            except ValueError:
+                pass
+            return _cpu_prev["val"]
         now = _cpu_times()
         prev = _cpu_prev["t"]
         _cpu_prev.update(t=now, ts=time.monotonic())

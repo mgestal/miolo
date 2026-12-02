@@ -1,16 +1,21 @@
-"""Catálogo de modelos locales que se pueden descargar desde Miolo (archivos GGUF de Hugging Face).
+"""Catálogo de modelos locales que se pueden descargar desde Miolo (de Hugging Face).
 
-Cada entrada lleva el tamaño exacto y la suma SHA-256 del archivo: la descarga se comprueba entera antes de darla
-por buena. Sólo se descargan los archivos de esta lista (nunca una dirección que mande el navegador).
+* GGUF (llama.cpp, todos los equipos): un archivo por modelo.
+* MLX (sólo Mac con chip Apple, ver mlxserve.py): una carpeta por modelo, con la lista de archivos en
+  models_mlx.json y la revisión del repositorio fijada.
+Cada archivo lleva el tamaño exacto y la suma SHA-256: la descarga se comprueba entera antes de darla por buena.
+Sólo se descargan los archivos de estas listas (nunca una dirección que mande el navegador).
 
 fit(): estima si un modelo irá fluido en este equipo según la memoria de la gráfica (o la memoria unificada
 del Mac) y la RAM.
 """
 import hashlib
+import json
 import shutil
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -53,7 +58,33 @@ MODELS = [
      "size": 18323733440, "sha256": "38bd64c852c4b460434cc7162fa9bdcf242faf86502581a754cb72956bb17f84",
      "params": "31B", "desc": "El mayor de Google. Excelente redacción; necesita una gráfica de 24 GB."},
 ]
-BY_ID = {m["id"]: m for m in MODELS}
+for _m in MODELS:
+    _m["format"] = "gguf"
+
+
+def _load_mlx():
+    try:
+        data = json.loads(Path(__file__).with_name("models_mlx.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    for m in data:
+        m["format"] = "mlx"
+        m["file"] = "mlx/" + m["repo"].split("/")[-1]  # carpeta dentro de la de modelos
+    return data
+
+
+MLX_MODELS = _load_mlx()
+MLX = False  # lo activa app.py si este equipo puede usar MLX (Mac con chip Apple)
+BY_ID = {m["id"]: m for m in MODELS + MLX_MODELS}
+
+
+def entries():
+    return MODELS + (MLX_MODELS if MLX else [])
+
+
+def is_installed(m, models_dir):
+    p = Path(models_dir) / m["file"]
+    return (p / "config.json").is_file() if m["format"] == "mlx" else p.is_file()
 
 
 def _need(m):
@@ -92,32 +123,42 @@ _lock = threading.Lock()
 
 
 def view(models_dir, host, sysm, gpu_ok=True):
-    installed = {p.name for p in Path(models_dir).glob("*.gguf")} if Path(models_dir).exists() else set()
     out = []
-    best = None
-    for m in MODELS:
+    best = {}
+    for m in entries():
         f, why = fit(m, host, sysm, gpu_ok)
-        e = {k: m[k] for k in ("id", "name", "file", "size", "params", "desc", "repo")}
-        e.update(moe=bool(m.get("moe")), fit=f, why=why, installed=m["file"] in installed,
-                 url=f"https://huggingface.co/{m['repo']}", job=jobs.get(m["id"]))
+        e = {k: m[k] for k in ("id", "name", "file", "size", "params", "desc", "repo", "format")}
+        e.update(moe=bool(m.get("moe")), fit=f, why=why, installed=is_installed(m, models_dir),
+                 url=f"https://huggingface.co/{m['repo']}", job=public(jobs.get(m["id"])))
         if f == "fluido":
-            best = m["id"]  # la lista va de menor a mayor: el último que va fluido
+            best[m["format"]] = m["id"]  # cada lista va de menor a mayor: el último que va fluido
         out.append(e)
     for e in out:
-        e["recommended"] = e["id"] == best
+        e["recommended"] = e["id"] == best.get(e["format"])
     return out
+
+
+def _part(m, models_dir):
+    """Archivo (GGUF) o carpeta (MLX) donde se va descargando."""
+    return Path(models_dir) / (m["file"] + ".part")
+
+
+def _have(m, part):
+    if m["format"] == "mlx":
+        return sum(min((part / fn).stat().st_size, size) for fn, size, _ in m["files"] if (part / fn).is_file())
+    return part.stat().st_size if part.exists() else 0
 
 
 def start(mid, models_dir):
     m = BY_ID.get(mid)
-    if not m:
+    if not m or m not in entries():
         raise ValueError("modelo desconocido")
     models_dir = Path(models_dir)
     models_dir.mkdir(parents=True, exist_ok=True)
     if (models_dir / m["file"]).exists():
         raise ValueError("Ese modelo ya está descargado.")
-    part = models_dir / (m["file"] + ".part")
-    have = part.stat().st_size if part.exists() else 0
+    part = _part(m, models_dir)
+    have = _have(m, part)
     free = shutil.disk_usage(models_dir).free
     if free < (m["size"] - have) + 1 * GB:
         raise ValueError(f"No hay espacio en el disco: hacen falta {(m['size'] - have) / GB:.1f} GB y quedan {free / GB:.1f} GB.")
@@ -143,59 +184,90 @@ def public(j):
     return {k: v for k, v in j.items() if k != "cancel"} if j else None
 
 
-def _download(m, models_dir, j):
-    part = models_dir / (m["file"] + ".part")
-    url = f"https://huggingface.co/{m['repo']}/resolve/main/{m['file']}"
+def _fetch(url, part, size, sha, j, base):
+    """Descarga (o termina de descargar) un archivo en `part` y comprueba tamaño y SHA-256.
+    j["done"] = base + lo descargado de este archivo."""
     h = hashlib.sha256()
+    have = part.stat().st_size if part.exists() else 0
+    if have > size:
+        part.unlink()
+        have = 0
+    if have:  # reanudar: la suma se calcula sobre lo que ya hay
+        with open(part, "rb") as f:
+            for blk in iter(lambda: f.read(1 << 20), b""):
+                if j["cancel"]:
+                    raise InterruptedError
+                h.update(blk)
+    j["done"] = base + have
+    for attempt in range(6):
+        if have >= size:
+            break
+        req = urllib.request.Request(url, headers=dict(UA, Range=f"bytes={have}-") if have else UA)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                if have and r.status != 206:  # el servidor no reanuda: empezar de cero
+                    have, h = 0, hashlib.sha256()
+                    part.unlink(missing_ok=True)
+                t0, n0 = time.time(), have
+                with open(part, "ab") as f:
+                    while True:
+                        if j["cancel"]:
+                            raise InterruptedError
+                        blk = r.read(1 << 20)
+                        if not blk:
+                            break
+                        f.write(blk)
+                        h.update(blk)
+                        have += len(blk)
+                        j["done"] = base + have
+                        dt = time.time() - t0
+                        if dt > 1:
+                            j["speed"] = round((have - n0) / dt)
+        except InterruptedError:
+            raise  # cancelada: no es un fallo de conexión (InterruptedError hereda de OSError)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 404):
+                raise ValueError(f"Hugging Face respondió {e.code}: el archivo ya no está disponible.")
+            if attempt == 5:
+                raise ValueError("Se cortó la conexión varias veces. Vuelve a intentarlo para seguir donde se quedó.")
+            time.sleep(3 * (attempt + 1))
+    if have != size or h.hexdigest() != sha:
+        part.unlink(missing_ok=True)
+        raise ValueError("El archivo descargado no coincide con el original (suma SHA-256 distinta). "
+                         "Se ha borrado: vuelve a intentarlo.")
+
+
+def _safe_name(fn):
+    p = Path(fn)
+    if p.is_absolute() or ".." in p.parts or not p.parts:
+        raise ValueError(f"nombre de archivo no válido en el catálogo: {fn}")
+    return p
+
+
+def _download(m, models_dir, j):
+    part = _part(m, models_dir)
     try:
-        have = part.stat().st_size if part.exists() else 0
-        if have > m["size"]:
-            part.unlink()
-            have = 0
-        if have:  # reanudar: la suma se calcula sobre lo que ya hay
-            with open(part, "rb") as f:
-                for blk in iter(lambda: f.read(1 << 20), b""):
-                    h.update(blk)
-        for attempt in range(6):
-            if have >= m["size"]:
-                break
-            req = urllib.request.Request(url, headers=dict(UA, Range=f"bytes={have}-") if have else UA)
-            try:
-                with urllib.request.urlopen(req, timeout=60) as r:
-                    if have and r.status != 206:  # el servidor no reanuda: empezar de cero
-                        have, h = 0, hashlib.sha256()
-                        part.unlink(missing_ok=True)
-                    t0, n0 = time.time(), have
-                    with open(part, "ab") as f:
-                        while True:
-                            if j["cancel"]:
-                                raise InterruptedError
-                            blk = r.read(1 << 20)
-                            if not blk:
-                                break
-                            f.write(blk)
-                            h.update(blk)
-                            have += len(blk)
-                            j["done"] = have
-                            dt = time.time() - t0
-                            if dt > 1:
-                                j["speed"] = round((have - n0) / dt)
-            except InterruptedError:
-                raise  # cancelada: no es un fallo de conexión (InterruptedError hereda de OSError)
-            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
-                if isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 404):
-                    raise ValueError(f"Hugging Face respondió {e.code}: el archivo ya no está disponible.")
-                if attempt == 5:
-                    raise ValueError("Se cortó la conexión varias veces. Vuelve a intentarlo para seguir donde se quedó.")
-                time.sleep(3 * (attempt + 1))
-        j["state"] = "comprobando"
-        if have != m["size"] or h.hexdigest() != m["sha256"]:
-            part.unlink(missing_ok=True)
-            raise ValueError("El archivo descargado no coincide con el original (suma SHA-256 distinta). Se ha borrado: vuelve a intentarlo.")
-        part.replace(models_dir / m["file"])
+        if m["format"] == "mlx":
+            part.mkdir(parents=True, exist_ok=True)
+            base = 0
+            for fn, size, sha in m["files"]:
+                dest = part / _safe_name(fn)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                url = f"https://huggingface.co/{m['repo']}/resolve/{m['rev']}/{urllib.parse.quote(fn)}"
+                _fetch(url, dest, size, sha, j, base)
+                base += size
+            j["state"] = "comprobando"
+        else:
+            url = f"https://huggingface.co/{m['repo']}/resolve/main/{m['file']}"
+            _fetch(url, part, m["size"], m["sha256"], j, 0)
+            j["state"] = "comprobando"
+        part.replace(Path(models_dir) / m["file"])
         j.update(state="hecho", done=m["size"], speed=None)
     except InterruptedError:
-        part.unlink(missing_ok=True)
+        if part.is_dir():
+            shutil.rmtree(part, ignore_errors=True)
+        else:
+            part.unlink(missing_ok=True)
         j.update(state="cancelado", done=0, speed=None)
     except (ValueError, OSError) as e:
         j.update(state="error", error=str(e), speed=None)

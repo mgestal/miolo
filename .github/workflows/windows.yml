@@ -1,11 +1,11 @@
 # Compila Miolo para Windows en un equipo Windows de GitHub (gratis en repositorios públicos), lo prueba y, al
 # subir una etiqueta v*, publica el instalador y la versión portátil en Releases (pre-release si lleva «-»,
-# p. ej. v2.0.0-beta.1).
+# p. ej. v2.0.0-beta.1). La del Mac (macos.yml) sube sus archivos a la misma release.
 name: Windows
 
 on:
   push:
-    branches: [main, escritorio-windows]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -79,7 +79,7 @@ jobs:
         run: |
           $out = Join-Path $pwd "selftest.json"
           $p = Start-Process dist/Miolo/Miolo.exe -ArgumentList "--selftest", "`"$out`"" -Wait -PassThru
-          python desktop/windows/report_selftest.py $out $p.ExitCode
+          python desktop/report_selftest.py $out $p.ExitCode
           if ($p.ExitCode -ne 0) { throw "El autotest falló (código $($p.ExitCode))" }
 
       - name: Versión portátil (zip)
@@ -110,17 +110,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          $notes = @"
-          Miolo $v para Windows 10 y 11 (64 bits).
-
-          - **Miolo-$v-windows-x64-setup.exe**: instalador (para tu usuario, no pide permisos de administrador).
-          - **Miolo-$v-windows-x64-portable.zip**: sin instalar; descomprime y abre ``Miolo.exe``.
-
-          Incluye llama.cpp $($env:LLAMA_TAG) (Vulkan para gráficas NVIDIA, AMD e Intel, y sólo procesador).
-          Windows puede avisar «Windows protegió su PC» porque el programa no está firmado: «Más información» → «Ejecutar de todas formas».
-          "@
+          $tag = $env:GITHUB_REF_NAME
+          $notes = (Get-Content .github/release_notes.md -Raw).Replace("VERSION", $v).Replace("LLAMA_TAG", $env:LLAMA_TAG)
+          Set-Content notes.md $notes -Encoding utf8NoBOM
           $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object FullName
-          $opts = @("--title", "Miolo $v", "--notes", $notes)
-          if ($v.Contains("-")) { $opts += "--prerelease" }
-          gh release create $env:GITHUB_REF_NAME @files @opts
-          if ($LASTEXITCODE -ne 0) { throw "No se pudo crear la release" }
+          # la release la crea quien llegue antes (esta compilación o la del Mac); la otra sólo añade sus archivos
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $opts = @("--title", "Miolo $v", "--notes-file", "notes.md")
+            if ($v.Contains("-")) { $opts += "--prerelease" }
+            gh release create $tag @opts
+          }
+          gh release upload $tag @files --clobber
+          if ($LASTEXITCODE -ne 0) { throw "No se pudieron subir los archivos a la release" }

@@ -118,15 +118,36 @@ def chmod600(path):
 
 
 # ------------------------------------------------------------ configuración
+def is_mlx(name):
+    return str(name).startswith("mlx/")
+
+
+def model_size(p):
+    """Tamaño en disco de un modelo: el .gguf o, si es MLX, la carpeta entera."""
+    try:
+        return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else p.stat().st_size
+    except OSError:
+        return None
+
+
 def list_models():
     if not MODELS_DIR.exists():
         return []
-    return sorted(({"file": p.name, "size": p.stat().st_size} for p in MODELS_DIR.glob("*.gguf")
-                   if not p.name.startswith(("mmproj", "mtp-"))), key=lambda m: m["file"].lower())
+    out = [{"file": p.name, "size": p.stat().st_size, "format": "gguf"} for p in MODELS_DIR.glob("*.gguf")
+           if not p.name.startswith(("mmproj", "mtp-"))]
+    mlx_dir = MODELS_DIR / "mlx"
+    if catalog.MLX and mlx_dir.is_dir():  # modelos MLX (Mac con chip Apple): una carpeta cada uno
+        out += [{"file": "mlx/" + p.name, "size": model_size(p), "format": "mlx"} for p in mlx_dir.iterdir()
+                if p.is_dir() and not p.name.endswith(".part") and (p / "config.json").is_file()]
+    return sorted(out, key=lambda m: m["file"].lower())
 
 
 def model_files(name):
-    """El .gguf principal y sus archivos asociados (proyector de visión, MTP, descargas a medias)."""
+    """El .gguf principal y sus archivos asociados (proyector de visión, MTP, descargas a medias). MLX: los
+    archivos de su carpeta."""
+    if is_mlx(name):
+        d = MODELS_DIR / name
+        return sorted(f for f in d.rglob("*") if f.is_file()) if d.is_dir() else []
     base = re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", name, flags=re.I).removesuffix(".gguf")
     files = [MODELS_DIR / name]
     for p in (MODELS_DIR.iterdir() if MODELS_DIR.exists() else []):
@@ -171,6 +192,9 @@ def model_path():
 
 
 def quant_of(name):
+    if is_mlx(name):
+        m = re.search(r"-((?:MXFP|NVFP)?\d+bit|MXFP4(?:-Q\d)?|bf16)$", name, re.I)
+        return ("MLX " + m.group(1)) if m else "MLX"
     m = re.search(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", name, re.I)
     return m.group(1) if m else None
 
@@ -187,12 +211,17 @@ def service_metrics():
 def make_engine():
     kind = os.environ.get("MIOLO_ENGINE") or ("process" if DESKTOP else "systemd")
     if kind == "process":
+        try:  # orden para arrancar el servidor MLX (la pone el lanzador en un Mac con chip Apple)
+            mlx_cmd = json.loads(os.environ.get("MIOLO_MLX_CMD") or "[]")
+        except ValueError:
+            mlx_cmd = []
         return engine.ProcessEngine(os.environ.get("MIOLO_LLAMA_DIR"), urllib.parse.urlsplit(LLM_URL).port or 8081,
-                                    DATA_DIR / "llama-server.log", DATA_DIR / "engine.json")
+                                    DATA_DIR / "llama-server.log", DATA_DIR / "engine.json", mlx_cmd)
     return engine.SystemdEngine(SERVICE, write_env)
 
 
 LOCAL = make_engine()
+catalog.MLX = bool(getattr(LOCAL, "mlx_cmd", None))
 
 
 def local_start(action="start"):
@@ -313,8 +342,9 @@ def status(user=None):
     st = {"service": svc["state"], "proc": svc, "system": system_metrics(), "host": hostinfo.host_info(),
           "desktop": DESKTOP, "engine": LOCAL.info(),
           "config": cfg, "idle_left_s": None, "ready": False,
-          "model": {"file": mp.name if (mp.exists() or not DESKTOP) else None, "quant": quant_of(mp.name),
-                    "file_size": mp.stat().st_size if mp.exists() else None}}
+          "model": {"file": mp.name if (mp.exists() or not DESKTOP) else None, "quant": quant_of(cfg["model"]),
+                    "file_size": model_size(mp) if mp.exists() else None,
+                    "format": "mlx" if is_mlx(cfg["model"]) else "gguf"}}
     st["media"] = {"cloudflare": bool(cloudflare())}  # dictado, voz e imágenes
     has_key = bool(web_key())
     st["web"] = {"available": True, "keyless": not has_key, "used": web_used_month(), "limit": WEB_MONTHLY if has_key else None}
@@ -490,6 +520,8 @@ def models_catalog(user=None):
 
 
 def modelname_local(f):
+    if is_mlx(f):
+        return re.sub(r"(-MLX)?-((?:MXFP|NVFP)?\d+bit|MXFP4(-Q\d)?|bf16)$", "", f[4:], flags=re.I).replace("-", " ") + " (MLX)"
     return re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", f, flags=re.I).removesuffix(".gguf").replace("-", " ")
 
 
@@ -2575,6 +2607,8 @@ class Handler(BaseHTTPRequestHandler):
             for f in files:
                 freed += f.stat().st_size
                 f.unlink()
+            if is_mlx(name):  # la carpeta del modelo MLX (y las subcarpetas que hubiera)
+                shutil.rmtree(MODELS_DIR / name, ignore_errors=True)
             if cfg["model"] == name:  # pasar a otro modelo disponible
                 cfg["model"] = others[0]
                 save_config(cfg)

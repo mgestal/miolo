@@ -227,6 +227,7 @@ dialog.mid{width:min(620px,96vw)}
 #srvState{margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}#srvState:empty{display:none}
 #srvState .on{color:var(--ok)}#srvState .off{color:var(--danger)}
 .dlrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.dlhead{margin:14px 0 2px;font-size:14px}.dlhead+.dlrow{border-top:0}
 .dlrow .dn{font-weight:600}.dlrow .dd2{font-size:12.5px;color:var(--muted)}.dlrow .dbar{grid-column:1/-1}
 .fit{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:1px}
 .fit.fluido{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
@@ -951,7 +952,8 @@ function meter(frac, warnAt=.75, critAt=.9){
   return `<div class="meter ${f>=critAt?"crit":f>=warnAt?"hot":""}"><i style="width:${(f*100).toFixed(1)}%"></i></div>`;
 }
 const kv = (k,v,title="") => `<div class="kv" title="${esc(title)}"><span class="muted">${k}</span><span>${v}</span></div>`;
-const modelName = f => (f||"").replace(/\.gguf$/i,"").replace(/[-_.](I?Q\d\w*|BF16|F16|F32)$/i,"");
+const modelName = f => (f||"").replace(/^mlx\//,"").replace(/\.gguf$/i,"").replace(/[-_.](I?Q\d\w*|BF16|F16|F32)$/i,"")
+  .replace(/(-MLX)?-((MXFP|NVFP)?\d+bit|MXFP4(-Q\d)?|bf16)$/i,"");
 // el equipo en el que se ejecuta Miolo: «Raspberry», «PC», «Mac»… (sale de /api/status)
 const hostShort = () => ({raspberry:"Raspberry", pc:"PC", mac:"Mac"})[st.host?.kind] || "equipo";
 const hostWhere = () => st.host?.short || "este equipo";
@@ -1153,7 +1155,9 @@ async function openCfg(msg=""){
   $("cfgIdle").value = c.config.idle_minutes;
   $("cfgStats").checked = !document.body.classList.contains("hide-stats");
   $("cfgNotify").checked = lsGet("notifyDone") === "1" && (nativeNotify() || window.Notification?.permission === "granted");
-  if (nativeNotify()) $("cfgNotifyHelp").textContent = "Si Miolo está en segundo plano o minimizado, parpadea su botón en la barra de tareas y Windows muestra una notificación. Se guarda en este equipo.";
+  if (nativeNotify()) $("cfgNotifyHelp").textContent = st.host?.kind === "mac"
+    ? "Si Miolo está en segundo plano o minimizado, su icono da un salto en el Dock y macOS muestra una notificación. Se guarda en este equipo."
+    : "Si Miolo está en segundo plano o minimizado, parpadea su botón en la barra de tareas y Windows muestra una notificación. Se guarda en este equipo.";
   const isAdmin = me?.role==="admin";
   $("cfgSave").hidden = false;
   $("cfgTitle").textContent = "Modelos";
@@ -1934,7 +1938,7 @@ function renderCfUsage(u){
     `Lo cuenta esta web con lo que informa Cloudflare; no incluye usos de la clave desde fuera.`;
 }
 /* ---------- aviso al terminar una respuesta ---------- */
-const nativeNotify = () => !!window.pywebview?.api?.notify;  // escritorio: avisa el propio Miolo (Windows)
+const nativeNotify = () => !!window.pywebview?.api?.notify;  // escritorio: avisa el propio Miolo (Windows y Mac)
 $("cfgNotify").addEventListener("change", async e => {
   if (!e.target.checked || nativeNotify()) return;
   if (!window.Notification){ e.target.checked = false; $("cfgNotifyHelp").textContent = "Este navegador no admite notificaciones (en iPhone, primero instala Miolo en la pantalla de inicio)."; return; }
@@ -2902,8 +2906,12 @@ async function renderDownloads(){
     (g.length ? " · " + g.map(x => esc(x.name) + (x.vram ? ` (${fmtB(x.vram)})` : "")).join(", ") : " · sin gráfica dedicada") +
     `<br>Carpeta de modelos: <code>${esc(d.models_dir)}</code>`;
   const label = {fluido: "Irá fluido", lento: "Irá lento", no: "No cabe"};
-  let active = false;
+  let active = false, fmt = null;
+  const both = d.models.some(m => m.format === "mlx");  // Mac con chip Apple: dos listas
+  const heads = {gguf: "llama.cpp (archivos GGUF)", mlx: "MLX (formato de Apple: suele ir más rápido en el Mac)"};
   $("dlList").innerHTML = d.models.map(m => {
+    const head = both && m.format !== fmt ? `<h3 class="dlhead">${heads[m.format] || esc(m.format)}</h3>` : "";
+    fmt = m.format;
     const j = m.job, running = j && (j.state === "descargando" || j.state === "comprobando");
     active ||= running;
     const pct = j && j.total ? j.done / j.total : 0;
@@ -2912,7 +2920,7 @@ async function renderDownloads(){
       : `<button type="button" class="${m.fit === "no" ? "" : "primary"}" data-dl="${esc(m.id)}" ${m.fit === "no" ? 'title="Probablemente no cabe en la memoria de este equipo"' : ""}>${I("download")} Descargar · ${fmtB(m.size)}</button>`;
     const prog = running ? `<div class="dbar">${meter(pct, 2, 2)}<span class="small muted">${j.state === "comprobando" ? "Comprobando el archivo…" : `${fmtB(j.done)} de ${fmtB(j.total)} · ${Math.floor(pct*100)} %` + (j.speed ? ` · ${fmtB(j.speed)}/s` : "")}</span></div>`
       : j && j.state === "error" ? `<div class="dbar small" style="color:var(--danger)">${esc(j.error)}</div>` : "";
-    return `<div class="dlrow"><div><span class="dn">${esc(m.name)}</span>
+    return head + `<div class="dlrow"><div><span class="dn">${esc(m.name)}</span>
         <span class="fit ${m.recommended ? "rec" : m.fit}" title="${esc(m.why)}">${m.recommended ? "Recomendado" : label[m.fit]}</span>
         <div class="dd2">${esc(m.params)} parámetros · ${esc(m.desc)}</div><div class="dd2">${esc(m.why)} <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Ficha ↗</a></div></div>
       <div>${btn}</div>${prog}</div>`;

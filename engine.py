@@ -6,7 +6,8 @@ Dos formas, con la misma interfaz (start, stop, restart, metrics):
   (deploy/raspberry/llama-qwen.service) que lee modelo, contexto e hilos de ~/.config/llm-web/llama.env.
 * ProcessEngine — versión de escritorio (Windows, macOS): Miolo lanza llama-server como proceso hijo y lo
   cierra al salir. En Windows lleva dos versiones de llama.cpp: Vulkan (gráficas NVIDIA, AMD e Intel) y la de
-  sólo procesador; elige sola la primera si hay una gráfica que la pueda usar.
+  sólo procesador; elige sola la primera si hay una gráfica que la pueda usar. En el Mac, llama.cpp con Metal y,
+  para los modelos MLX (una carpeta en vez de un .gguf), el servidor de mlxserve.py.
 """
 import atexit
 import json
@@ -127,8 +128,9 @@ class SystemdEngine:
 class ProcessEngine:
     kind = "process"
 
-    def __init__(self, llama_dir, port, log_path, state_path):
+    def __init__(self, llama_dir, port, log_path, state_path, mlx_cmd=None):
         self.llama_dir = Path(llama_dir) if llama_dir else None
+        self.mlx_cmd = list(mlx_cmd or [])  # orden para arrancar mlxserve (sólo en Mac con chip Apple)
         self.port = port
         self.log_path = Path(log_path)
         self.state_path = Path(state_path)  # caché de la detección de gráficas
@@ -216,27 +218,36 @@ class ProcessEngine:
 
     def _spawn(self, cfg, model_path):
         self.failed = None
-        if not model_path or not Path(model_path).is_file():
-            self.failed = "no hay ningún modelo descargado"
-            return 1, "No hay ningún modelo descargado: descarga uno en 🤖 Modelos."
-        backend = self.choose(cfg.get("backend", "auto"))
-        if not backend:
-            self.failed = "no se encuentra llama.cpp"
-            return 1, "No se encuentra llama.cpp (llama-server) junto a Miolo."
-        exe = self.backends()[backend]["exe"]
-        args = [exe, "-m", str(model_path), "-c", str(int(cfg["ctx"])), "-t", str(int(cfg["threads"])),
-                "--host", "127.0.0.1", "--port", str(self.port), "-np", "1", "--jinja", "--no-ui", "--metrics",
-                "--cors-origins", f"http://127.0.0.1:{self.port}"]  # ninguna página web puede leer sus respuestas
-        if backend == "cpu":
-            args += ["-ngl", "0"]
+        mp = Path(model_path) if model_path else None
+        if mp and mp.is_dir():  # modelo MLX
+            if not self.mlx_cmd:
+                self.failed = "este equipo no puede usar modelos MLX"
+                return 1, "Los modelos MLX sólo funcionan en un Mac con chip Apple: elige un modelo .gguf."
+            backend, cwd = "mlx", str(self.log_path.parent)
+            args = self.mlx_cmd + ["--model", str(mp), "--port", str(self.port), "--ctx", str(int(cfg["ctx"]))]
+        else:
+            if not mp or not mp.is_file():
+                self.failed = "no hay ningún modelo descargado"
+                return 1, "No hay ningún modelo descargado: descarga uno en 🤖 Modelos."
+            backend = self.choose(cfg.get("backend", "auto"))
+            if not backend:
+                self.failed = "no se encuentra llama.cpp"
+                return 1, "No se encuentra llama.cpp (llama-server) junto a Miolo."
+            exe = self.backends()[backend]["exe"]
+            cwd = str(Path(exe).parent)
+            args = [exe, "-m", str(mp), "-c", str(int(cfg["ctx"])), "-t", str(int(cfg["threads"])),
+                    "--host", "127.0.0.1", "--port", str(self.port), "-np", "1", "--jinja", "--no-ui", "--metrics",
+                    "--cors-origins", f"http://127.0.0.1:{self.port}"]  # ninguna página web puede leer sus respuestas
+            if backend == "cpu":
+                args += ["-ngl", "0"]
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         log = open(self.log_path, "w", encoding="utf-8", errors="replace")
         log.write(" ".join(f'"{a}"' if " " in a else a for a in args) + "\n\n")
         log.flush()
         try:
             self.proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                         cwd=str(Path(exe).parent), creationflags=_NO_WINDOW,
-                                         env=dict(os.environ, LLAMA_API_KEY=self.api_key))
+                                         cwd=cwd, creationflags=_NO_WINDOW,
+                                         env=dict(os.environ, LLAMA_API_KEY=self.api_key, MIOLO_MLX_KEY=self.api_key))
         except OSError as e:
             self.failed = str(e)
             return 1, f"No se pudo arrancar llama.cpp: {e}"
@@ -297,4 +308,5 @@ class ProcessEngine:
     def info(self):
         b = self.backends()
         cur = getattr(self, "backend", None) if self._alive() else None
-        return {"kind": self.kind, "backend": cur, "available": {k: {"devices": v.get("devices") or []} for k, v in b.items()}}
+        return {"kind": self.kind, "backend": cur, "mlx": bool(self.mlx_cmd),
+                "available": {k: {"devices": v.get("devices") or []} for k, v in b.items()}}
