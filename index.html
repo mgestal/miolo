@@ -251,11 +251,7 @@ h3.dsub{font-size:14px;margin:14px 0 4px}
 .tplbar{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
 .tplbar select{width:auto;max-width:280px}
 .tplbar button{padding:3px 9px;font-size:12.5px}
-.tplrow{padding:10px 0;border-bottom:1px solid var(--line)}
-.tnamebox{display:flex;gap:8px;align-items:center}
-.tplrow .tname{flex:1;min-width:0;max-width:420px}
-.tplrow .ttext{width:100%;box-sizing:border-box;margin-top:6px}
-#tplList{max-height:60vh;overflow:auto}
+#tpEdText{width:100%;box-sizing:border-box;max-height:50vh}
 code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}
 pre code{padding:0;background:none}
 .empty{color:var(--muted);text-align:center;margin-top:12vh}
@@ -679,9 +675,15 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 <dialog id="tplDlg" class="mid"><form method="dialog">
   <h2>📋 Plantillas de instrucciones</h2>
   <p class="help" style="margin-top:0" id="tplHelp"></p>
-  <div id="tplList"></div>
+  <div id="tplNone" class="muted" hidden>Aún no tienes plantillas. Escribe unas instrucciones y pulsa «💾 Guardar como plantilla».</div>
+  <div id="tplEditor">
+    <div class="row"><label for="tpEdSel">Plantilla</label><select id="tpEdSel"></select></div>
+    <div class="row"><label for="tpEdName">Nombre</label><input id="tpEdName" maxlength="80"></div>
+    <div class="row"><label for="tpEdText">Texto</label><textarea id="tpEdText" rows="10" maxlength="20000"></textarea></div>
+    <div class="btns" style="justify-content:flex-start"><button type="button" id="tpEdSave" class="primary">Guardar</button><button type="button" id="tpEdDel" class="danger">Borrar</button><span class="small muted" id="tpEdMsg"></span></div>
+  </div>
   <div class="ferr" id="tplErr"></div>
-  <div class="btns"><button value="close">Cerrar</button></div>
+  <div class="btns"><button type="button" id="tpEdClose">Cerrar</button></div>
 </form></dialog>
 <dialog id="syncDlg" class="mid"><form method="dialog">
   <h2>🔄 Sincronizar con el servidor</h2>
@@ -3239,36 +3241,54 @@ $("tplUpd").onclick = async () => {
   if (r.error) return uiAlert(r.error);
   await loadTemplates(); $("tplSel").value = t.id; updTplBtns();
 };
-$("tplEdit").onclick = () => { renderTplList(); $("tplDlg").showModal(); };
-function renderTplList(){
+$("tplEdit").onclick = () => { renderTplList($("tplSel").value); $("tplDlg").showModal(); };
+const tplEdCur = () => templates.find(x => x.id === $("tpEdSel").value);
+const tplEdDirty = () => { const t = tplEdCur(); return !!t && ($("tpEdName").value.trim() !== t.name || $("tpEdText").value.trim() !== t.text); };
+function renderTplList(pick){
   const mine = templates.filter(tplEditable);
-  $("tplHelp").textContent = me?.role === "admin" ? "Puedes cambiar el nombre y el texto de tus plantillas y de las compartidas (🌐), o borrarlas. Lo que cambies en una compartida lo verán todos."
-    : "Puedes cambiar el nombre y el texto de tus plantillas, o borrarlas. Las compartidas (🌐) sólo las cambia un administrador.";
-  $("tplErr").textContent = "";
-  $("tplList").innerHTML = mine.length ? mine.map(t => `<div class="tplrow" data-id="${t.id}">
-      <div class="tnamebox"><input class="tname" maxlength="80" value="${esc(t.name)}" aria-label="Nombre de la plantilla">${t.owner === "*" ? '<span title="Compartida con todos">🌐</span>' : ""}</div>
-      <textarea class="ttext" rows="4" maxlength="20000" aria-label="Texto de la plantilla">${esc(t.text)}</textarea>
-      <div class="btns" style="justify-content:flex-start;margin-top:4px"><button type="button" class="primary tsave">Guardar</button><button type="button" class="danger tdel">Borrar</button><span class="small muted tmsg"></span></div>
-    </div>`).join("") : `<p class="muted">Aún no tienes plantillas. Escribe unas instrucciones y pulsa «💾 Guardar como plantilla».</p>`;
+  $("tplHelp").textContent = me?.role === "admin" ? "Elige una plantilla para cambiar su nombre o su texto, o para borrarla. También puedes editar las compartidas (🌐): lo que cambies lo verán todos."
+    : "Elige una plantilla para cambiar su nombre o su texto, o para borrarla. Las compartidas (🌐) sólo las cambia un administrador.";
+  $("tplErr").textContent = ""; $("tpEdMsg").textContent = "";
+  $("tplNone").hidden = mine.length > 0; $("tplEditor").hidden = !mine.length;
+  $("tpEdSel").innerHTML = mine.map(t => `<option value="${t.id}">${t.owner === "*" ? "🌐 " : ""}${esc(t.name)}</option>`).join("");
+  if (mine.some(t => t.id === pick)) $("tpEdSel").value = pick;
+  fillTplEd();
 }
-$("tplList").addEventListener("click", async e => {
-  const row = e.target.closest(".tplrow"); if (!row) return;
-  const t = templates.find(x => x.id === row.dataset.id); if (!t) return;
-  if (e.target.closest(".tsave")){
-    const name = row.querySelector(".tname").value.trim(), text = row.querySelector(".ttext").value.trim();
-    if (!name || !text) return $("tplErr").textContent = "La plantilla necesita un nombre y un texto.";
-    const r = await api("templates/" + t.id, "PUT", {name, text});
-    if (r.error) return $("tplErr").textContent = r.error;
-    $("tplErr").textContent = ""; Object.assign(t, r);
-    const sel = $("tplSel").value; await loadTemplates(); $("tplSel").value = sel; updTplBtns();
-    row.querySelector(".tmsg").textContent = "Guardada.";
-  } else if (e.target.closest(".tdel")){
-    if (!await uiConfirm(`¿Borrar la plantilla «${t.name}»?${t.owner === "*" ? " Es compartida: desaparecerá para todos." : ""}`, "Borrar", true)) return;
-    const r = await api("templates/" + t.id, "DELETE");
-    if (r.error) return $("tplErr").textContent = r.error;
-    const sel = $("tplSel").value; await loadTemplates(); $("tplSel").value = templates.some(x => x.id === sel) ? sel : ""; updTplBtns(); renderTplList();
+function fillTplEd(){
+  const t = tplEdCur();
+  $("tpEdName").value = t?.name || ""; $("tpEdText").value = t?.text || "";
+  $("tplErr").textContent = ""; $("tpEdMsg").textContent = "";
+}
+let tplEdPrev = "";
+$("tpEdSel").addEventListener("focus", () => tplEdPrev = $("tpEdSel").value);
+$("tpEdSel").onchange = async () => {
+  const next = $("tpEdSel").value, prev = templates.find(x => x.id === tplEdPrev);
+  if (prev && ($("tpEdName").value.trim() !== prev.name || $("tpEdText").value.trim() !== prev.text)){
+    $("tpEdSel").value = prev.id;
+    if (!await uiConfirm(`Hay cambios sin guardar en «${prev.name}». ¿Descartarlos?`, "Descartar", true)) return;
+    $("tpEdSel").value = next;
   }
-});
+  tplEdPrev = next; fillTplEd();
+};
+$("tpEdSave").onclick = async () => {
+  const t = tplEdCur(); if (!t) return;
+  const name = $("tpEdName").value.trim(), text = $("tpEdText").value.trim();
+  if (!name || !text) return $("tplErr").textContent = "La plantilla necesita un nombre y un texto.";
+  const r = await api("templates/" + t.id, "PUT", {name, text});
+  if (r.error) return $("tplErr").textContent = r.error;
+  const sel = $("tplSel").value; await loadTemplates(); $("tplSel").value = sel; updTplBtns();
+  renderTplList(t.id); tplEdPrev = t.id; $("tpEdMsg").textContent = "Guardada.";
+};
+$("tpEdDel").onclick = async () => {
+  const t = tplEdCur(); if (!t) return;
+  if (!await uiConfirm(`¿Borrar la plantilla «${t.name}»?${t.owner === "*" ? " Es compartida: desaparecerá para todos." : ""}`, "Borrar", true)) return;
+  const r = await api("templates/" + t.id, "DELETE");
+  if (r.error) return $("tplErr").textContent = r.error;
+  const sel = $("tplSel").value; await loadTemplates(); $("tplSel").value = templates.some(x => x.id === sel) ? sel : ""; updTplBtns();
+  renderTplList(); tplEdPrev = $("tpEdSel").value;
+};
+$("tpEdClose").onclick = async () => { if (!tplEdDirty() || await uiConfirm("Hay cambios sin guardar. ¿Descartarlos?", "Descartar", true)) $("tplDlg").close(); };
+$("tplDlg").addEventListener("cancel", async e => { if (tplEdDirty()){ e.preventDefault(); if (await uiConfirm("Hay cambios sin guardar. ¿Descartarlos?", "Descartar", true)) $("tplDlg").close(); } });
 
 /* ---------- tema: auto (sistema) / claro / oscuro, guardado en este navegador ---------- */
 function setTheme(t){
