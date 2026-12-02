@@ -30,7 +30,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.danger{background:var(--danger);border-color:var(--danger);color:#fff}
 button.ghost{border-color:transparent;background:none;padding:2px 6px;color:var(--muted)}
 button.ghost:hover{color:var(--text);background:var(--line)}
-input[type=number],input[type=text],input[type=search],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+input[type=number],input[type=text],input[type=search],input[type=password],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 .muted{color:var(--muted)}.small{font-size:12.5px}
 mark{background:var(--mark);color:inherit;border-radius:2px}
 
@@ -219,6 +219,17 @@ pre{background:var(--code);padding:10px;border-radius:6px;overflow-x:auto}
 #docsList{margin:6px 0 10px}
 dialog.mid{width:min(620px,96vw)}
 #cfgDlg{width:min(960px,96vw)}
+.keyrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.keyrow .kn{font-weight:600}.keyrow .kh{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
+.keyrow .kf{grid-column:1/-1;display:flex;gap:6px}.keyrow .kf input{flex:1;min-width:0}
+.keyrow .ks{font-size:12.5px;white-space:nowrap}.keyrow .ks.on{color:var(--ok)}
+.dlrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.dlrow .dn{font-weight:600}.dlrow .dd2{font-size:12.5px;color:var(--muted)}.dlrow .dbar{grid-column:1/-1}
+.fit{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:1px}
+.fit.fluido{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.fit.lento{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.fit.no{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
+.fit.rec{background:var(--accent);color:#fff}
 #cfgDlg .cfgcols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 30px}
 #cfgDlg .cfgR{border-left:1px solid var(--line);padding-left:30px}
 #cfgDlg .cfgsub{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
@@ -463,8 +474,12 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <label for="lPass">Contraseña</label><input id="lPass" name="password" type="password" autocomplete="current-password" required>
     <div class="ferr" id="lErr"></div>
     <button type="submit" class="primary">Entrar</button>
-    <p class="lhint muted">Pide tu usuario a quien administra esta Raspberry.</p>
+    <p class="lhint muted">Pide tu usuario a quien administra este equipo.</p>
   </form>
+  <div id="deskForm" class="lbox" hidden>
+    <div class="lhead"><img class="llogo" src="icons/icon.svg" alt="" width="76" height="76"><h2>Miolo</h2></div>
+    <p>Esta es la versión de escritorio de Miolo. Ábrela desde su icono (menú Inicio o escritorio): por seguridad, sólo responde a su propia ventana.</p>
+  </div>
   <form id="mustForm" class="lbox" hidden>
     <h2>Cambia tu contraseña</h2>
     <p>Es tu primer acceso o el administrador ha restablecido tu contraseña. Elige una nueva para continuar.</p>
@@ -501,6 +516,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <span class="dd" id="profDd"><button id="profBtn" title="Perfil"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span id="profName"></span> ▾</button>
       <span class="menu">
         <button id="mMem"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg>Mi memoria…</button>
+        <button id="mKeys" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves de servicios…</button>
         <button id="mPw"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Cambiar contraseña</button>
         <button id="mManual"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Manual</button>
         <button id="mUsage"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Uso…</button>
@@ -571,26 +587,30 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
         <div id="cfgFindRes" hidden></div></div>
       <div class="seg">
         <label id="srcAutoLbl" title="Miolo elige el modelo en cada pregunta"><input type="radio" name="cfgSrc" value="auto"> <svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg> Miolo automático</label>
-        <label title="El modelo de la Raspberry: nada sale de casa"><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local</label>
+        <label title="El modelo de este equipo: las preguntas no salen de él"><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local</label>
         <label id="srcOrLbl" title="Eliges tú un modelo gratuito concreto de un proveedor en la nube"><input type="radio" name="cfgSrc" value="cloud"> <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg> Nube gratis</label>
       </div>
       <div id="srcAuto" hidden role="radiogroup" aria-label="Perfil automático"></div>
       <div id="autoPrev" hidden></div>
       <div class="help" id="srcAutoHelp" hidden>Miolo elige en cada pregunta el modelo gratuito más adecuado según lo que preguntas (código, razonamiento, imágenes, longitud), lo que queda de cada cupo y la velocidad medida. Si el elegido falla, prueba con el siguiente. Debajo de cada respuesta verás qué modelo contestó y por qué.</div>
-      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
+      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDl" class="adminonly" title="Descargar modelos de Hugging Face (con lo que cabe en este equipo)"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar…</button><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
+      <div class="help" id="cfgNoModels" hidden>Todavía no hay ningún modelo local. Pulsa <b>Descargar…</b> para elegir uno según la memoria de este equipo.</div>
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
         <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Actualizar lista</button></div>
         <div class="help" id="cfgRemoteInfo" style="margin-top:4px"></div>
         <div id="cfgLimits" class="limbox" hidden></div>
-        <div class="help">☁ Gratuitos y ejecutados en la nube: las preguntas salen de la Raspberry.</div></div>
+        <div class="help">☁ Gratuitos y ejecutados en la nube: las preguntas salen de este equipo.</div></div>
       <div class="help" id="cfgShared">Cada usuario elige su modelo: el cambio sólo te afecta a ti. Los límites de cada proveedor sí se comparten entre todos. El modelo local es uno solo para todos: si otra persona le está preguntando, tu pregunta espera a que termine.</div>
       <label class="check adminonly" id="cfgDefaultLbl" style="font-weight:400;margin-top:4px;white-space:normal;align-items:flex-start"><input type="checkbox" id="cfgDefault"> Usarlo también como modelo por defecto (para quien no haya elegido el suyo)</label>
       <div class="help adminonly" id="cfgDefaultInfo"></div>
-      <span class="help localonly adminonly">Archivos .gguf de la carpeta de modelos del servidor (<code>MODELS_DIR</code>). Copia ahí otros modelos para que aparezcan.</span></div>
+      <span class="help localonly adminonly" id="cfgModelsHelp">Archivos .gguf de la carpeta de modelos del servidor (<code>MODELS_DIR</code>). Descárgalos con <b>Descargar…</b> o copia ahí otros para que aparezcan.</span></div>
     <div class="row localonly adminonly"><label for="cfgCtx">Tamaño de contexto (tokens)</label><select id="cfgCtx"></select>
       <span class="help">Más contexto = conversaciones más largas pero más RAM por cada 1.000 tokens: Qwen3-4B ≈ 150 MB, Qwen3.5-4B ≈ 35 MB.</span></div>
     <div class="row localonly adminonly"><label for="cfgThreads">Hilos de CPU</label><input type="number" id="cfgThreads" min="1" max="4">
-      <span class="help">4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.</span></div>
+      <span class="help" id="cfgThreadsHelp">4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.</span></div>
+    <div class="row localonly adminonly" id="cfgBackendRow" hidden><label for="cfgBackend">Dónde se ejecuta el modelo</label><select id="cfgBackend">
+        <option value="auto">Automático (la gráfica si se puede usar)</option><option value="vulkan">Tarjeta gráfica (Vulkan)</option><option value="cpu">Sólo el procesador</option></select>
+      <span class="help" id="cfgBackendHelp"></span></div>
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
     </div>
     </div><div class="cfgR">
@@ -621,6 +641,19 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
   </form>
 </dialog>
 
+<dialog id="keysDlg" class="mid"><form method="dialog">
+  <h2>🔑 Claves de servicios</h2>
+  <p class="help" style="margin-top:0">Todas son <b>gratuitas</b> y opcionales: con ellas aparecen los modelos en la nube, Miolo automático, el dictado, la voz, las imágenes y la búsqueda web. <span id="keysWhere"></span></p>
+  <div id="keysList"></div>
+  <div class="btns"><button value="close" class="primary">Cerrar</button></div>
+</form></dialog>
+<dialog id="dlDlg" class="wide"><form method="dialog">
+  <h2>⬇ Descargar modelos</h2>
+  <p class="help" style="margin-top:0" id="dlHost"></p>
+  <div id="dlList"></div>
+  <p class="help">Se descargan de Hugging Face y se comprueba que el archivo llega entero (suma SHA-256). La etiqueta de cada modelo es una estimación según la memoria de la gráfica y la RAM.</p>
+  <div class="btns"><button value="close" class="primary">Cerrar</button></div>
+</form></dialog>
 <dialog id="pwDlg">
   <form method="dialog" id="pwForm">
     <h2>Cambiar contraseña de <span id="pwUser"></span></h2>
@@ -640,7 +673,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <div id="memList"></div>
     <div class="memadd">
       <textarea id="memText" rows="2" maxlength="600" placeholder="Un dato por nota. Ej.: Me llamo Ana y vivo en Lugo · Prefiero respuestas breves y en gallego"></textarea>
-      <div class="opts"><label title="Se envía en todas las preguntas, tenga que ver o no"><input type="checkbox" id="memPin"> 📌 Siempre</label><label title="Dato sensible: sólo se envía a modelos locales (de la Raspberry)"><input type="checkbox" id="memLocal"> 🔒 Sólo modelos locales</label><button type="button" id="memAddBtn" class="primary">Añadir nota</button></div>
+      <div class="opts"><label title="Se envía en todas las preguntas, tenga que ver o no"><input type="checkbox" id="memPin"> 📌 Siempre</label><label title="Dato sensible: sólo se envía a modelos locales (los de este equipo)"><input type="checkbox" id="memLocal"> 🔒 Sólo modelos locales</label><button type="button" id="memAddBtn" class="primary">Añadir nota</button></div>
     </div>
     <label class="small" style="display:block;margin-top:12px" title="Tras responder un modelo en la nube, un modelo rápido revisa tu pregunta y, si cuentas algo de ti (nombre, familia, gustos…), te propone guardarlo. Nunca se guarda nada sin que lo confirmes."><input type="checkbox" id="memSuggest"> Sugerirme notas cuando cuente algo de mí en una pregunta (sólo con modelos en la nube; siempre pide confirmación)</label>
     <div class="ferr" id="memErr"></div>
@@ -746,7 +779,7 @@ const uiPrompt = (msg, def="") => uiDialog({msg, input:def});
 async function api(path, method="GET", body){
   const r = await fetch("api/"+path, {method, headers: {"X-LLM":"1", ...(body ? {"Content-Type":"application/json"} : {})}, body: body ? JSON.stringify(body) : undefined});
   let d; try { d = await r.json(); } catch(e){ d = {error: r.statusText || "Error"}; }
-  if (r.status===401 && path!=="login"){ showLogin(); throw new Error("login"); }
+  if (r.status===401 && path!=="login"){ showLogin(d.desktop); throw new Error("login"); }
   if (r.status===403 && d.error==="must_change"){ showMust(); throw new Error("must_change"); }
   return d;
 }
@@ -871,6 +904,9 @@ function meter(frac, warnAt=.75, critAt=.9){
 }
 const kv = (k,v,title="") => `<div class="kv" title="${esc(title)}"><span class="muted">${k}</span><span>${v}</span></div>`;
 const modelName = f => (f||"").replace(/\.gguf$/i,"").replace(/[-_.](I?Q\d\w*|BF16|F16|F32)$/i,"");
+// el equipo en el que se ejecuta Miolo: «Raspberry», «PC», «Mac»… (sale de /api/status)
+const hostShort = () => ({raspberry:"Raspberry", pc:"PC", mac:"Mac"})[st.host?.kind] || "equipo";
+const hostWhere = () => st.host?.short || "este equipo";
 
 /* ---------- estado del modelo e info ---------- */
 let loadingSince = null;
@@ -885,12 +921,12 @@ async function refresh(){
   const dot=$("dot"), s=$("status"), p=$("power"); s.title = "";
   $("micBtn").hidden = $("imgBtn").hidden = !st.media?.cloudflare;
   $("webBtn").hidden = !st.web?.available; setWebBtn($("webBtn").classList.contains("on"));
-  // «modelo · proveedor» (en local, la Raspberry hace de proveedor)
+  // «modelo · proveedor» (en local, el propio equipo hace de proveedor)
   $("mtitle").textContent = st.auto ? st.auto.name + " · automático"
-    : (isRemote() ? remoteName() + " · " + provName() : modelName(st.model?.file) + " · Raspberry");
+    : (isRemote() ? remoteName() + " · " + provName() : (st.model?.file_size ? modelName(st.model?.file) : "Sin modelo") + " · " + hostShort());
   $("mtitle").title = st.auto ? `${st.auto.name}: ${st.auto.desc}` + (st.auto_last ? `\nÚltima respuesta: ${st.auto_last.name} (${st.auto_last.provider})` : "") : $("mtitle").textContent;
   if (isRemote()){
-    dot.className="dot ok hide"; s.innerHTML = st.auto ? I("spark") + " Elige el modelo en cada pregunta" : I("cloud") + " En la nube";  // en la nube el punto no aporta: el estado real va junto al nombre s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en la Raspberry`;
+    dot.className="dot ok hide"; s.innerHTML = st.auto ? I("spark") + " Elige el modelo en cada pregunta" : I("cloud") + " En la nube";  // en la nube el punto no aporta: el estado real va junto al nombre s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en ${hostWhere()}`;
   } else if (st.service==="active" && st.ready){
     dot.className="dot ok";
     s.textContent = `Listo · ${fmtB(st.proc.memory)} RAM` + (st.idle_left_s!=null ? ` · auto-parada en ${Math.ceil(st.idle_left_s/60)} min` : "");
@@ -902,7 +938,7 @@ async function refresh(){
     tickLoading();
   }
   else if (st.service==="deactivating"){ dot.className="dot warn"; s.textContent="Deteniendo…"; }
-  else if (st.service==="failed"){ dot.className="dot"; s.textContent="Error al arrancar (revisa 🤖 Modelos)"; }
+  else if (st.service==="failed"){ dot.className="dot"; s.textContent = "Error al arrancar" + (st.proc?.error ? ": " + st.proc.error : " (revisa 🤖 Modelos)"); s.title = st.proc?.log || ""; }
   else { dot.className="dot"; s.textContent="Detenido (sin consumo)"; }
   if (isRemote() || !((st.service==="active"||st.service==="activating") && !st.ready)) loadingSince = null;
   const on = st.service==="active"||st.service==="activating";
@@ -919,9 +955,6 @@ function renderInfo(){
   if (!$("info").classList.contains("open")) return;
   const m = st.model||{}, pr = st.proc||{}, sy = st.system||{}, c = st.counters, cfg = st.config||{};
   const memUsed = sy.mem_total - sy.mem_available;
-  const thr = sy.throttled;
-  const thrTxt = thr==null ? "–" : (thr & 0x5) ? "⚠️ ahora" : (thr & 0x50000) ? "⚠️ ha ocurrido" : "No";
-  const t = sy.cpu_temp_c;
   $("infoGrid").innerHTML = `
   <div class="card"><h3>Modelo</h3>
     ${kv("Archivo", esc(m.file||"–"))}
@@ -933,10 +966,11 @@ function renderInfo(){
     ${kv("Vocabulario", fmtN(m.n_vocab))}
     ${kv("Dimensión embeddings", fmtN(m.n_embd))}
     ${kv("Hilos CPU", cfg.threads ?? "–")}
-    ${kv("Motor", esc(m.build ? "llama.cpp "+m.build : "llama.cpp"))}
+    ${kv("Motor", esc((m.build ? "llama.cpp "+m.build : "llama.cpp") + (st.engine?.backend ? " · " + ({vulkan:"gráfica (Vulkan)", metal:"gráfica (Metal)", cpu:"procesador"})[st.engine.backend] : "")))}
   </div>
   <div class="card"><h3>Proceso del modelo</h3>
     ${kv("Estado", esc(st.service) + (st.ready?" · listo":""))}
+    ${pr.error ? kv("Error", esc(pr.error)) + `<pre class="small" style="white-space:pre-wrap;max-height:160px;overflow:auto;margin:4px 0 0">${esc(pr.log || "")}</pre>` : ""}
     ${kv("RAM actual", fmtB(pr.memory))}
     ${sy.mem_total && pr.memory ? meter(pr.memory/sy.mem_total, .5, .7) : ""}
     ${kv("RAM pico", fmtB(pr.memory_peak))}
@@ -946,16 +980,29 @@ function renderInfo(){
     ${c ? kv("Tokens procesados (prompt)", fmtN(c.prompt_tokens), "Acumulado desde que se arrancó el modelo") : ""}
     ${c ? kv("Tokens generados", fmtN(c.predicted_tokens), "Acumulado desde que se arrancó el modelo") : ""}
   </div>
-  <div class="card"><h3>Raspberry Pi</h3>
+  ${hostCard(sy)}`;
+}
+/* tarjeta con los datos del equipo en el que se ejecuta Miolo (sólo lo que ese sistema ofrece) */
+function hostCard(sy){
+  const h = st.host || {}, memUsed = sy.mem_total - sy.mem_available, t = sy.cpu_temp_c, thr = sy.throttled;
+  const thrTxt = thr==null ? null : (thr & 0x5) ? "⚠️ ahora" : (thr & 0x50000) ? "⚠️ ha ocurrido" : "No";
+  const gpus = (h.gpus || []).map(g => esc(g.name) + (g.vram ? ` · ${fmtB(g.vram)}` : "") + (g.kind==="integrated" ? " (integrada)" : g.kind==="unified" ? " (memoria unificada)" : "")).join("<br>");
+  const live = (sy.gpu || [])[0];
+  const opt = (cond, html) => cond ? html : "";
+  return `<div class="card"><h3>${esc(h.name || "Equipo")}</h3>
+    ${opt(h.os, kv("Sistema", esc(h.os)))}
+    ${opt(h.cpu, kv("Procesador", esc(h.cpu) + (h.threads ? ` · ${h.threads} hilos` : "")))}
+    ${opt(gpus, kv("Gráfica", gpus))}
     ${kv("RAM usada", `${fmtB(memUsed)} / ${fmtB(sy.mem_total)}`)}
     ${meter(memUsed/sy.mem_total)}
     ${kv("RAM disponible", fmtB(sy.mem_available))}
-    ${kv("Swap usada", `${fmtB(sy.swap_used)} / ${fmtB(sy.swap_total)}`)}
-    ${kv("Temperatura CPU", t!=null ? t+" °C" : "–")}
-    ${t!=null ? meter(t/85, .7, .94) : ""}
-    ${kv("Frecuencia CPU", sy.cpu_freq_mhz ? sy.cpu_freq_mhz+" MHz" : "–")}
-    ${kv("Carga (1/5/15 min)", sy.load ? sy.load.map(x=>x.toFixed(2)).join(" / ")+` · ${sy.ncpu} núcleos` : "–")}
-    ${kv("Throttling / subtensión", thrTxt, "vcgencmd get_throttled")}
+    ${opt(sy.swap_total, kv(st.host?.kind==="pc" ? "Archivo de paginación usado" : "Swap usada", `${fmtB(sy.swap_used)} / ${fmtB(sy.swap_total)}`))}
+    ${opt(sy.cpu_pct!=null, kv("Uso de CPU", sy.cpu_pct + " %"))}
+    ${opt(t!=null, kv("Temperatura CPU", t+" °C") + meter(t/85, .7, .94))}
+    ${opt(sy.cpu_freq_mhz, kv("Frecuencia CPU", sy.cpu_freq_mhz+" MHz"))}
+    ${opt(sy.load, kv("Carga (1/5/15 min)", (sy.load||[]).map(x=>x.toFixed(2)).join(" / ")+` · ${sy.ncpu} núcleos`))}
+    ${opt(thrTxt, kv("Throttling / subtensión", thrTxt, "vcgencmd get_throttled"))}
+    ${opt(live, kv("Uso de la gráfica", `${live?.util ?? "–"} %` + (live?.mem_total ? ` · ${fmtB(live.mem_used)} / ${fmtB(live.mem_total)}` : "") + (live?.temp!=null ? ` · ${live.temp} °C` : "")))}
     ${kv("Disco libre (modelos)", `${fmtB(sy.disk_free)} / ${fmtB(sy.disk_total)}`)}
   </div>`;
 }
@@ -975,12 +1022,17 @@ async function renderCharts(){
   const warn = getComputedStyle(document.documentElement).getPropertyValue("--warn").trim();
   const ok = getComputedStyle(document.documentElement).getPropertyValue("--ok").trim();
   const card = (title, now, svg, lo, hi) => `<div class="card chart"><h3>${title}</h3><div class="now">${now}</div>${svg}<div class="range"><span>hace ${mins} min</span><span>${lo} – ${hi}</span></div></div>`;
-  const temps = h.map(x=>x.temp), loads = h.map(x=>x.load);
+  const has = k => h.some(x => x[k] != null);
+  const temps = h.map(x=>x.temp).filter(x => x != null), loads = h.map(x=>x.load ?? 0), cpus = h.map(x=>x.cpu ?? 0);
+  const gpuTotal = (st.system?.gpu || [])[0]?.mem_total;
   $("charts").innerHTML =
-    card("Temperatura CPU", (last.temp??"–")+" °C", spark(temps, 85, warn), Math.min(...temps)+"°", Math.max(...temps)+"°") +
+    (temps.length ? card("Temperatura CPU", (last.temp??"–")+" °C", spark(h.map(x=>x.temp), 85, warn), Math.min(...temps)+"°", Math.max(...temps)+"°") : "") +
     card("RAM del sistema", fmtB(last.mem_used), spark(h.map(x=>x.mem_used), total, acc), "0", fmtB(total)) +
     card("RAM del modelo", fmtB(last.proc_mem), spark(h.map(x=>x.proc_mem), total, ok), "0", fmtB(Math.max(...h.map(x=>x.proc_mem)))) +
-    card("Carga CPU (1 min)", last.load.toFixed(2), spark(loads, Math.max(4, ...loads), acc), "0", Math.max(4, ...loads).toFixed(1));
+    (has("load") ? card("Carga CPU (1 min)", (last.load ?? 0).toFixed(2), spark(loads, Math.max(4, ...loads), acc), "0", Math.max(4, ...loads).toFixed(1))
+                 : card("Uso de CPU", (last.cpu ?? "–") + " %", spark(cpus, 100, acc), "0", "100 %")) +
+    (has("gpu") ? card("Uso de la gráfica", (last.gpu ?? "–") + " %", spark(h.map(x=>x.gpu ?? 0), 100, ok), "0", "100 %") : "") +
+    (has("gpu_mem") && gpuTotal ? card("Memoria de la gráfica", fmtB(last.gpu_mem), spark(h.map(x=>x.gpu_mem ?? 0), gpuTotal, warn), "0", fmtB(gpuTotal)) : "");
 }
 function lastStats(){
   for (const m of (cur?.messages || []).slice().reverse()){ if (m.clear) return null; if (m.stats?.total) return m.stats; }
@@ -1009,7 +1061,9 @@ $("power").onclick = async () => {
   const on = st.service==="active"||st.service==="activating";
   if (on && busy) controller?.abort();
   $("power").disabled = true; $("status").textContent = on ? "Deteniendo…" : "Arrancando…";
-  await api(on ? "stop" : "start", "POST"); refresh();
+  const r = await api(on ? "stop" : "start", "POST");
+  if (r.error && !on) await uiAlert(r.error);
+  refresh();
 };
 $("infoBtn").onclick = () => { $("info").classList.toggle("open"); $("infoBtn").textContent = $("info").classList.contains("open") ? "Info ▴" : "Info ▾"; renderInfo(); renderCharts(); };
 $("noticeBtn").onclick = async () => { $("notice").classList.remove("show"); $("status").textContent="Reiniciando…"; await api("restart","POST"); refresh(); };
@@ -1039,6 +1093,15 @@ async function openCfg(msg=""){
   showSrc(); showRemoteInfo();
   $("cfgCtx").innerHTML = c.ctx_options.map(n => `<option value="${n}" ${n===c.config.ctx?"selected":""}>${fmtN(n)}</option>`).join("");
   $("cfgThreads").max = c.ncpu; $("cfgThreads").value = c.config.threads;
+  $("cfgThreadsHelp").textContent = st.desktop ? `Este equipo tiene ${c.ncpu} hilos. Con la gráfica importan poco; sin ella, usa más o menos la mitad para no ralentizar el resto del equipo.` : "4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.";
+  const eng = st.engine || {}, av = eng.available || {};
+  cfgBackendOk = eng.kind === "process" && !!av.vulkan;
+  if (av.vulkan){
+    const devs = av.vulkan.devices || [];
+    $("cfgBackend").value = c.config.backend || "auto";
+    $("cfgBackendHelp").textContent = devs.length ? "Gráficas que puede usar llama.cpp: " + devs.map(x => `${x.name} (${fmtB(x.mem)})`).join(", ") + ". Si el modelo da errores o va raro con la gráfica, prueba «Sólo el procesador»."
+      : "llama.cpp no encuentra ninguna gráfica compatible con Vulkan (o falta actualizar su controlador): se usará el procesador.";
+  }
   $("cfgIdle").value = c.config.idle_minutes;
   $("cfgStats").checked = !document.body.classList.contains("hide-stats");
   $("cfgNotify").checked = lsGet("notifyDone") === "1" && window.Notification?.permission === "granted";
@@ -1247,7 +1310,14 @@ function updateCfgDel(){
     if (me?.role !== "admin") el.hidden = true; else if (!el.classList.contains("localonly")) el.hidden = false;
   });
   $("cfgApply").hidden = !local || me?.role !== "admin";                      // reiniciar: sólo en local y sólo el admin (afecta a todos)
+  const none = !(cfgData?.models.length);
+  $("cfgModel").hidden = none;
+  if (none) $("cfgDel").hidden = true;
+  $("cfgNoModels").hidden = !local || !none;
+  if (!cfgBackendOk) $("cfgBackendRow").hidden = true;  // sólo en el escritorio con la versión de gráfica de llama.cpp
+  if (me?.desktop) ["cfgShared","cfgDefaultLbl","cfgDefaultInfo","cfgModelsHelp"].forEach(id => $(id).hidden = true);  // un solo usuario
 }
+let cfgBackendOk = false;
 $("cfgModel").addEventListener("change", updateCfgDel);
 $("cfgDel").onclick = async () => {
   if (cfgSrc()!=="local") return;
@@ -1270,10 +1340,11 @@ $("cfgDlg").addEventListener("close", async () => {
   const admin = me?.role==="admin";
   const choice = cfgSrc()==="local" ? {active:"local", ...(admin ? {model: $("cfgModel").value} : {})}
     : cfgSrc()==="auto" ? {active: document.querySelector("input[name=cfgAuto]:checked")?.value || "auto:auto"} : {active: $("cfgRemote").value};
-  const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked} : {};
+  const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked,
+                         ...($("cfgBackendRow").hidden ? {} : {backend: $("cfgBackend").value})} : {};
   const r = await api("config","PUT",{...choice, ...extra, apply: v==="apply"});
   if (r.error){ await uiAlert("Error: "+r.error); return; }
-  if (r.stopped_local) await uiAlert("Ya nadie tiene elegido el modelo local, así que se ha detenido para liberar memoria en la Raspberry.");
+  if (r.stopped_local) await uiAlert(`Ya nadie tiene elegido el modelo local, así que se ha detenido para liberar memoria en ${hostWhere()}.`);
   refresh();
 });
 
@@ -1653,7 +1724,7 @@ function statsHtml(s, speakable, rating){
   } else if (s.model && s.remote){
     const auto = s.selected === "openrouter/free" && !s.fallback_from, fb = s.fallback_from, pn = s.cloud || "OpenRouter";
     p.push(`<span class="mname" title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">${I("cloud")}${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}<span class="mn">${esc(orName(s.model))}</span></span>`);
-  } else if (s.model) p.push(`<span class="mname" title="Modelo local de la Raspberry">${I("home")}${esc(s.model)}</span>`);
+  } else if (s.model) p.push(`<span class="mname" title="Modelo local (${esc(hostWhere())})">${I("home")}${esc(s.model)}</span>`);
   if (s.memory) p.push(`<span class="memchip" title="${esc(memTip(s.memory))}">${I("brain")}${s.memory.n}</span>`);
   if (s.prompt!=null) p.push(`<span title="Tokens de entrada (pregunta, historial e instrucciones)${s.cached ? `; ${fmtN(s.cached)} reutilizados de la caché, que no se recalculan` : ""}">Entrada <b>${fmtN(s.prompt)}</b>${s.cached ? "*" : ""}</span>`);
   if (s.completion!=null) p.push(`Salida <b>${fmtN(s.completion)}</b>` + (s.reasoning ? ` (${fmtN(s.reasoning)} razonando)` : ""));
@@ -1841,7 +1912,7 @@ navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.open && 
 /* ---------- aplicación instalable (PWA) y «Compartir con Miolo» ---------- */
 let installEvt = null;
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("mInstall").hidden = false; });
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("mInstall").hidden = !!me?.desktop; });
 window.addEventListener("appinstalled", () => { installEvt = null; $("mInstall").hidden = true; });
 async function takeShared(){
   if (!new URLSearchParams(location.search).has("share")) return;
@@ -2522,8 +2593,10 @@ async function memSuggest(box, q){
 
 /* ---------- usuarios: login, perfil, administración ---------- */
 let me = null, timersOn = false;
-function showLogin(){
-  me = null; $("login").classList.add("show"); $("loginForm").hidden = false; $("mustForm").hidden = true;
+function showLogin(desktop=false){
+  me = null; $("login").classList.add("show"); $("mustForm").hidden = true;
+  $("loginForm").hidden = !!desktop; $("deskForm").hidden = !desktop;
+  if (desktop) return;
   $("lPass").value = ""; setTimeout(() => $("lUser").focus(), 50);
 }
 function showMust(){
@@ -2556,7 +2629,90 @@ function applyRole(){
   $("impUser").textContent = me.as || ""; $("impReal").textContent = me.real;
   $("cfgBtn").innerHTML = I("bot") + "<span>Modelos</span>";
   $("noticeBtn").hidden = me.role!=="admin";
+  if (me.desktop){  // versión de escritorio: un solo usuario, sin cuentas ni contraseñas
+    $("profName").textContent = "Menú"; $("profBtn").title = "Memoria, claves, uso, manual y apariencia";
+    ["mPw","mUsers","mAs","mBack","mLogout","mInstall"].forEach(id => $(id).hidden = true);
+    $("mKeys").hidden = false;
+    document.body.classList.add("desktop");
+  }
 }
+
+/* ---------- versión de escritorio: claves de los servicios ---------- */
+$("mKeys").onclick = () => { $("profDd").classList.remove("open"); openKeys(); };
+async function openKeys(){
+  const ks = await api("keys");
+  if (!Array.isArray(ks)) return uiAlert(ks.error || "No se pudieron leer las claves.");
+  $("keysWhere").textContent = st.host?.kind === "pc" ? "Se guardan sólo en este equipo, cifradas con tu cuenta de Windows, y no se vuelven a mostrar."
+    : "Se guardan sólo en este equipo, en un archivo que sólo puede leer tu usuario, y no se vuelven a mostrar.";
+  $("keysList").innerHTML = ks.map(k => `<div class="keyrow" data-id="${esc(k.id)}">
+      <span class="kn">${esc(k.name)}</span><span class="ks ${k.set ? "on" : ""}">${k.set ? "✓ Configurada" : "Sin configurar"}</span>
+      <span class="kh">${esc(k.help)}${k.url ? ` <a href="${esc(k.url)}" target="_blank" rel="noopener noreferrer">Conseguirla gratis ↗</a>` : ""}</span>
+      <span class="kf"><input type="${k.secret ? "password" : "text"}" autocomplete="off" spellcheck="false" placeholder="${k.set ? "Pega otra para cambiarla" : "Pega aquí la clave"}" aria-label="${esc(k.name)}">
+        <button type="button" class="primary" data-act="save">Guardar</button>${k.set ? `<button type="button" class="danger" data-act="del">Borrar</button>` : ""}</span>
+    </div>`).join("");
+  if (!$("keysDlg").open) $("keysDlg").showModal();
+}
+$("keysList").addEventListener("keydown", e => {  // Intro guarda esa clave (en lugar de cerrar el diálogo)
+  if (e.key === "Enter" && e.target.matches("input")){ e.preventDefault(); e.target.closest(".keyrow").querySelector("[data-act=save]").click(); }
+});
+$("keysList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const row = b.closest(".keyrow"), id = row.dataset.id, inp = row.querySelector("input");
+  let r;
+  if (b.dataset.act === "save"){
+    if (!inp.value.trim()) return inp.focus();
+    r = await api("keys/" + encodeURIComponent(id), "PUT", {value: inp.value.trim()});
+  } else {
+    if (!await uiConfirm("¿Borrar esta clave de este equipo?", "Borrar", true)) return;
+    r = await api("keys/" + encodeURIComponent(id), "DELETE");
+  }
+  inp.value = "";
+  if (r.error) return uiAlert(r.error);
+  await openKeys(); refresh(); loadOrNames?.();
+});
+
+/* ---------- descargar modelos locales ---------- */
+let dlTimer = null;
+$("cfgDl").onclick = () => openDownloads();
+async function openDownloads(){
+  await renderDownloads();
+  if (!$("dlDlg").open) $("dlDlg").showModal();
+}
+async function renderDownloads(){
+  const d = await api("downloads");
+  if (!d.models) return uiAlert(d.error || "No se pudo leer el catálogo.");
+  const h = d.host || {}, g = (h.gpus || []).filter(x => x.kind !== "integrated" || !(h.gpus || []).some(y => y.kind === "dedicated"));
+  $("dlHost").innerHTML = `Este equipo: <b>${esc(h.name || "")}</b> · ${fmtB(h.ram_total)} de RAM` +
+    (g.length ? " · " + g.map(x => esc(x.name) + (x.vram ? ` (${fmtB(x.vram)})` : "")).join(", ") : " · sin gráfica dedicada") +
+    `<br>Carpeta de modelos: <code>${esc(d.models_dir)}</code>`;
+  const label = {fluido: "Irá fluido", lento: "Irá lento", no: "No cabe"};
+  let active = false;
+  $("dlList").innerHTML = d.models.map(m => {
+    const j = m.job, running = j && (j.state === "descargando" || j.state === "comprobando");
+    active ||= running;
+    const pct = j && j.total ? j.done / j.total : 0;
+    const btn = m.installed ? `<span class="muted small">✓ Descargado</span>`
+      : running ? `<button type="button" data-cancel="${esc(m.id)}">Cancelar</button>`
+      : `<button type="button" class="${m.fit === "no" ? "" : "primary"}" data-dl="${esc(m.id)}" ${m.fit === "no" ? 'title="Probablemente no cabe en la memoria de este equipo"' : ""}>${I("download")} Descargar · ${fmtB(m.size)}</button>`;
+    const prog = running ? `<div class="dbar">${meter(pct, 2, 2)}<span class="small muted">${j.state === "comprobando" ? "Comprobando el archivo…" : `${fmtB(j.done)} de ${fmtB(j.total)} · ${Math.floor(pct*100)} %` + (j.speed ? ` · ${fmtB(j.speed)}/s` : "")}</span></div>`
+      : j && j.state === "error" ? `<div class="dbar small" style="color:var(--danger)">${esc(j.error)}</div>` : "";
+    return `<div class="dlrow"><div><span class="dn">${esc(m.name)}</span>
+        <span class="fit ${m.recommended ? "rec" : m.fit}" title="${esc(m.why)}">${m.recommended ? "Recomendado" : label[m.fit]}</span>
+        <div class="dd2">${esc(m.params)} parámetros · ${esc(m.desc)}</div><div class="dd2">${esc(m.why)} <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Ficha ↗</a></div></div>
+      <div>${btn}</div>${prog}</div>`;
+  }).join("");
+  clearTimeout(dlTimer);
+  if (active && $("dlDlg").open) dlTimer = setTimeout(renderDownloads, 1000);
+  return d;
+}
+$("dlList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-dl],button[data-cancel]"); if (!b) return;
+  b.disabled = true;
+  const r = b.dataset.dl ? await api("downloads/" + b.dataset.dl, "POST") : await api("downloads/" + b.dataset.cancel, "DELETE");
+  if (r.error) await uiAlert(r.error);
+  renderDownloads();
+});
+$("dlDlg").addEventListener("close", () => { clearTimeout(dlTimer); if ($("cfgDlg").open) openCfg(); });
 $("mInstall").onclick = async () => { $("profDd").classList.remove("open"); if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("mInstall").hidden = true; };
 $("profBtn").onclick = e => { e.stopPropagation(); $("profDd").classList.toggle("open"); };
 document.addEventListener("click", () => $("profDd").classList.remove("open"));
@@ -2859,11 +3015,25 @@ function resetView(){
   cur = null; attachments = []; renderChips(); $("search").value = ""; selProject = null;
 }
 
+/* ---------- versión de escritorio: enlaces ---------- */
+// En la ventana de Miolo (pywebview) los enlaces externos se abren en el navegador del sistema y las páginas
+// propias (manual, detalles de los modelos, imágenes) en otra ventana de Miolo.
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[href]");
+  if (!a || !window.pywebview?.api?.open_url) return;
+  const url = new URL(a.getAttribute("href"), location.href);
+  if (a.target !== "_blank" && url.origin === location.origin) return;
+  e.preventDefault();
+  window.pywebview.api.open_url(url.href);
+}, true);
+const _open = window.open;
+window.open = (u, t, f) => window.pywebview?.api?.open_url ? (window.pywebview.api.open_url(new URL(u, location.href).href), null) : _open.call(window, u, t, f);
+
 /* ---------- arranque ---------- */
 async function boot(){
   let r, m;
   try { r = await fetch("api/me", {headers:{"X-LLM":"1"}}); m = await r.json(); } catch(e){ $("status").textContent="Sin conexión con la interfaz"; return; }
-  if (r.status===401 || !m.user){ showLogin(); return; }
+  if (r.status===401 || !m.user){ showLogin(m?.desktop); return; }
   me = m;
   if (me.must_change){ showMust(); return; }
   $("login").classList.remove("show");

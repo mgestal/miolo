@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Miolo: interfaz web ligera para LLM locales (llama.cpp) en la Raspberry Pi.
+"""Miolo: interfaz web ligera para LLM locales (llama.cpp) y gratuitos en la nube.
 
-Sólo usa la biblioteca estándar. Funciones:
-  * Arranca/detiene el servicio systemd de usuario `llama-qwen.service`.
+Funciona igual en un servidor (Raspberry Pi con systemd y Apache) y como aplicación de escritorio (Windows,
+con desktop/launcher.py). Sólo usa la biblioteca estándar. Funciones:
+  * Arranca/detiene el modelo local (llama-server): servicio systemd en el servidor, proceso hijo en el
+    escritorio (ver engine.py).
   * Hace de proxy (streaming) al API OpenAI-compatible de llama-server (127.0.0.1).
-  * Configuración editable desde la web (modelo, contexto, hilos, auto-parada):
-    se escribe en ~/.config/llm-web/llama.env, que lee el servicio del modelo.
-  * Métricas del sistema y del modelo, con histórico para gráficas.
+  * Configuración editable desde la web (modelo, contexto, hilos, auto-parada).
+  * Métricas del equipo en el que se ejecuta y del modelo, con histórico para gráficas (ver hostinfo.py).
   * Proyectos (carpetas) y sesiones de chat en data/store.json, con búsqueda.
   * Detiene el modelo tras `idle_minutes` sin uso.
 """
@@ -27,12 +28,24 @@ import urllib.error
 import urllib.parse
 import socket
 import urllib.request
+import sys
 import uuid
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import catalog  # noqa: E402  (modelos que se pueden descargar desde la web)
+import engine  # noqa: E402  (arrancar y parar llama-server)
+import hostinfo  # noqa: E402  (datos del equipo)
+import keystore  # noqa: E402  (claves de los servicios en la nube)
+import pdftext  # noqa: E402
+
 BASE = Path(__file__).resolve().parent
+# Versión de escritorio (desktop/launcher.py): un solo usuario, sin contraseña. El lanzador genera un token
+# aleatorio en cada arranque y sólo quien lo tenga (la ventana de Miolo) puede usar la aplicación.
+DESKTOP = os.environ.get("MIOLO_DESKTOP") == "1"
+DESKTOP_TOKEN = os.environ.get("MIOLO_DESKTOP_TOKEN") or ""
+DESKTOP_USER = "local"
 HOST = os.environ.get("WEBUI_HOST", "127.0.0.1")
 PORT = int(os.environ.get("WEBUI_PORT", "8090"))
 SERVICE = os.environ.get("LLM_SERVICE", "llama-qwen.service")
@@ -43,10 +56,12 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", BASE / "data"))
 STORE = DATA_DIR / "store.json"
 CONFIG = DATA_DIR / "config.json"
 
-CTX_OPTIONS = [2048, 4096, 8192, 16384, 32768]
+CTX_OPTIONS = [2048, 4096, 8192, 16384, 32768] + ([65536, 131072] if DESKTOP else [])
+BACKENDS = ("auto", "vulkan", "metal", "cpu")
 # active: "local" (llama.cpp con `model`) u "or:<id>" (modelo gratuito de OpenRouter) -> aplica a todas las sesiones
-DEFAULT_CONFIG = {"active": "local", "model": "Qwen3.5-4B-Q4_K_M.gguf", "ctx": 16384, "threads": 4,
-                  "idle_minutes": float(os.environ.get("IDLE_MINUTES", "30"))}
+DEFAULT_CONFIG = {"active": "local", "model": "Qwen3.5-4B-Q4_K_M.gguf", "ctx": 16384,
+                  "threads": max(1, min(8, (os.cpu_count() or 8) // 2)) if DESKTOP else 4,
+                  "idle_minutes": float(os.environ.get("IDLE_MINUTES", "30")), "backend": "auto"}
 
 last_activity = time.time()
 store_lock = threading.Lock()
@@ -56,11 +71,6 @@ history = deque(maxlen=720)  # 1 muestra cada 5 s -> 1 hora
 
 
 # ---------------------------------------------------------------- utilidades
-def systemctl(*args):
-    r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
-    return r.returncode, (r.stdout + r.stderr).strip()
-
-
 def http_json(path, timeout=2):
     with urllib.request.urlopen(LLM_URL + path, timeout=timeout) as r:
         return json.load(r)
@@ -80,12 +90,26 @@ def now_ms():
 def write_atomic(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")  # único por escritor
-    tmp.write_text(text)
-    tmp.replace(path)
+    tmp.write_text(text, encoding="utf-8")
+    for i in range(20):  # en Windows falla si otro hilo tiene el fichero abierto en ese instante
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(0.05)
+
+
+def chmod600(path):
+    if os.name != "nt":
+        os.chmod(path, 0o600)
 
 
 # ------------------------------------------------------------ configuración
 def list_models():
+    if not MODELS_DIR.exists():
+        return []
     return sorted(({"file": p.name, "size": p.stat().st_size} for p in MODELS_DIR.glob("*.gguf")
                    if not p.name.startswith(("mmproj", "mtp-"))), key=lambda m: m["file"].lower())
 
@@ -94,7 +118,7 @@ def model_files(name):
     """El .gguf principal y sus archivos asociados (proyector de visión, MTP, descargas a medias)."""
     base = re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", name, flags=re.I).removesuffix(".gguf")
     files = [MODELS_DIR / name]
-    for p in MODELS_DIR.iterdir():
+    for p in (MODELS_DIR.iterdir() if MODELS_DIR.exists() else []):
         if p.name == name:
             continue
         if p.name.startswith(("mmproj", "mtp-")) and base.lower() in p.name.lower():
@@ -106,13 +130,19 @@ def model_files(name):
 
 def load_config():
     try:
-        cfg = DEFAULT_CONFIG | json.loads(CONFIG.read_text())
+        cfg = DEFAULT_CONFIG | json.loads(CONFIG.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cfg = dict(DEFAULT_CONFIG)
+    if DESKTOP and not (MODELS_DIR / cfg["model"]).exists():  # escritorio: el primer modelo descargado
+        first = next((m["file"] for m in list_models()), None)
+        if first:
+            cfg["model"] = first
     return cfg
 
 
 def write_env(cfg):
+    if LOCAL.kind != "systemd":
+        return
     write_atomic(ENV_FILE, (
         "# Generado por Miolo (no editar a mano: usa Ajustes en la web)\n"
         f"LLM_MODEL={MODELS_DIR / cfg['model']}\n"
@@ -136,72 +166,30 @@ def quant_of(name):
 
 # ------------------------------------------------------------------ métricas
 def system_metrics():
-    mem = {}
-    for line in (read_file("/proc/meminfo", "") or "").splitlines():
-        k, v = line.split(":", 1)
-        mem[k] = int(v.split()[0]) * 1024
-    temp = read_file("/sys/class/thermal/thermal_zone0/temp")
-    freq = read_file("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
-    throttled = None
-    try:
-        out = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=2).stdout
-        throttled = int(out.strip().split("=")[1], 16)
-    except Exception:
-        pass
-    disk = shutil.disk_usage(MODELS_DIR) if MODELS_DIR.exists() else None
-    return {
-        "mem_total": mem.get("MemTotal"),
-        "mem_available": mem.get("MemAvailable"),
-        "swap_total": mem.get("SwapTotal"),
-        "swap_used": mem.get("SwapTotal", 0) - mem.get("SwapFree", 0),
-        "cpu_temp_c": round(int(temp) / 1000, 1) if temp else None,
-        "cpu_freq_mhz": round(int(freq) / 1000) if freq else None,
-        "load": os.getloadavg(),
-        "ncpu": os.cpu_count(),
-        # bit 0: subtensión ahora, bit 2: limitado por temperatura ahora; bits 16+: ha ocurrido
-        "throttled": throttled,
-        "disk_free": disk.free if disk else None,
-        "disk_total": disk.total if disk else None,
-    }
+    return hostinfo.system_metrics(MODELS_DIR if MODELS_DIR.exists() else MODELS_DIR.parent)
 
 
 def service_metrics():
-    _, out = systemctl("show", SERVICE, "-p", "ActiveState,MemoryCurrent,MemoryPeak,MainPID,"
-                       "ActiveEnterTimestampMonotonic,CPUUsageNSec")
-    p = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    return LOCAL.metrics()
 
-    def num(k):
-        try:
-            return int(p.get(k, ""))
-        except ValueError:
-            return None
 
-    since = num("ActiveEnterTimestampMonotonic")
-    uptime = None
-    if p.get("ActiveState") == "active" and since:
-        uptime = round(time.monotonic() - since / 1e6)
-    cpu = num("CPUUsageNSec")
-    pid = num("MainPID") or None
-    memory, peak = num("MemoryCurrent"), num("MemoryPeak")
-    if pid and memory is None:  # sin contabilidad de memoria en el gestor de usuario
-        proc = {}
-        for line in (read_file(f"/proc/{pid}/status", "") or "").splitlines():
-            k, _, v = line.partition(":")
-            proc[k] = v.split()[0] if v.split() else None
-        memory = int(proc["VmRSS"]) * 1024 if proc.get("VmRSS") else None
-        peak = int(proc["VmHWM"]) * 1024 if proc.get("VmHWM") else None
-    if pid and cpu is None:
-        stat = (read_file(f"/proc/{pid}/stat", "") or "").rsplit(")", 1)[-1].split()
-        if len(stat) > 13:
-            cpu = (int(stat[11]) + int(stat[12])) * 1e9 / os.sysconf("SC_CLK_TCK")
-    return {
-        "state": p.get("ActiveState", "unknown"),
-        "pid": pid,
-        "memory": memory,
-        "memory_peak": peak,
-        "cpu_seconds": round(cpu / 1e9) if cpu else None,
-        "uptime_s": uptime,
-    }
+def make_engine():
+    kind = os.environ.get("MIOLO_ENGINE") or ("process" if DESKTOP else "systemd")
+    if kind == "process":
+        return engine.ProcessEngine(os.environ.get("MIOLO_LLAMA_DIR"), urllib.parse.urlsplit(LLM_URL).port or 8081,
+                                    DATA_DIR / "llama-server.log", DATA_DIR / "engine.json")
+    return engine.SystemdEngine(SERVICE, write_env)
+
+
+LOCAL = make_engine()
+
+
+def local_start(action="start"):
+    """Arranca (o reinicia) el modelo local con la configuración actual."""
+    cfg = load_config()
+    model_cache.update(key=None, info=None)
+    fn = LOCAL.restart if action == "restart" else LOCAL.start
+    return fn(cfg, MODELS_DIR / cfg["model"])
 
 
 def llm_health():
@@ -311,9 +299,10 @@ def status(user=None):
     cfg["own_choice"] = bool(user and user in load_user_models())
     svc = service_metrics()
     mp = MODELS_DIR / cfg["model"]
-    st = {"service": svc["state"], "proc": svc, "system": system_metrics(),
+    st = {"service": svc["state"], "proc": svc, "system": system_metrics(), "host": hostinfo.host_info(),
+          "desktop": DESKTOP, "engine": LOCAL.info(),
           "config": cfg, "idle_left_s": None, "ready": False,
-          "model": {"file": mp.name, "quant": quant_of(mp.name),
+          "model": {"file": mp.name if (mp.exists() or not DESKTOP) else None, "quant": quant_of(mp.name),
                     "file_size": mp.stat().st_size if mp.exists() else None}}
     st["media"] = {"cloudflare": bool(cloudflare())}  # dictado, voz e imágenes
     has_key = bool(web_key())
@@ -368,19 +357,23 @@ def background():
         try:
             sy = system_metrics()
             svc = service_metrics()
+            gpu = (sy.get("gpu") or [None])[0] or {}
             history.append({
                 "t": now_ms(),
                 "temp": sy["cpu_temp_c"],
-                "mem_used": sy["mem_total"] - sy["mem_available"],
-                "proc_mem": svc["memory"] if svc["state"] == "active" else 0,
-                "load": round(sy["load"][0], 2),
+                "mem_used": (sy["mem_total"] or 0) - (sy["mem_available"] or 0),
+                "proc_mem": (svc["memory"] or 0) if svc["state"] == "active" else 0,
+                "load": round(sy["load"][0], 2) if sy.get("load") else None,
+                "cpu": sy.get("cpu_pct"),
                 "freq": sy["cpu_freq_mhz"],
+                "gpu": gpu.get("util"),
+                "gpu_mem": gpu.get("mem_used"),
             })
             n += 1
             if n % 6 == 0:  # cada 30 s
                 idle = load_config()["idle_minutes"]
                 if idle > 0 and svc["state"] == "active" and time.time() - last_activity > idle * 60:
-                    systemctl("stop", SERVICE)
+                    LOCAL.stop()
         except Exception as e:  # nunca matar el hilo
             print("background:", e)
 
@@ -415,7 +408,7 @@ def local_state():
     ready = service_metrics()["state"] == "active" and llm_health() == "ok"
     info = model_cache.get("info") or {}
     return {"ready": ready, "file": cfg["model"], "name": modelname_local(cfg["model"]),
-            "ctx": info.get("n_ctx") or cfg["ctx"]}
+            "ctx": info.get("n_ctx") or cfg["ctx"], "host": hostinfo.label()}
 
 
 router.init(usage_records, lambda pid, mid, tz: local_daily_count(pid, mid, tz),
@@ -476,7 +469,7 @@ def models_catalog(user=None):
                       (m["provider"] != "local" and cfg.get("active") == m["key"])
         m["default"] = (cfg["default_active"] == "local" and m["provider"] == "local" and m["id"] == cfg["model"]) or \
                        (m["provider"] != "local" and cfg["default_active"] == m["key"])
-    provs = [{"id": "local", "name": "Raspberry Pi (local)", "available": True}] + \
+    provs = [{"id": "local", "name": f"{hostinfo.label()} (local)", "available": True}] + \
             [{"id": p.id, "name": p.name, "available": p.available(), "rpm_limit": p.rpm_limit,
               "limits_per_model": p.limits_per_model, "updated": int(p.cache["t"] * 1000)} for p in providers.PROVIDERS.values()]
     rules = {"table": [{"rule": label, "q": q} for _rx, q, label in router.QUALITY],
@@ -647,7 +640,7 @@ def load_users():
 
 def save_users(u):
     write_atomic(USERS, json.dumps(u, indent=1))
-    os.chmod(USERS, 0o600)
+    chmod600(USERS)
 
 
 def new_user(password, role):
@@ -658,9 +651,13 @@ def new_user(password, role):
 def ensure_initial_data():
     """Crea los usuarios iniciales (contraseña = nombre) y asigna al primer admin lo que no tenga dueño."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(DATA_DIR, 0o700)
+    if os.name != "nt":
+        os.chmod(DATA_DIR, 0o700)
     with users_lock:
         u = load_users()
+        if DESKTOP and DESKTOP_USER not in u:  # escritorio: un único usuario, sin contraseña
+            u = {DESKTOP_USER: dict(new_user(secrets.token_urlsafe(24), "admin"), must_change=False)}
+            save_users(u)
         if not u:
             u = {name: new_user(name, role) for name, role in INITIAL_USERS.items()}
             save_users(u)
@@ -687,7 +684,7 @@ def load_auth():
 
 def save_auth(a):
     write_atomic(AUTH, json.dumps(a))
-    os.chmod(AUTH, 0o600)
+    chmod600(AUTH)
 
 
 def too_many_fails(key, limit):
@@ -840,10 +837,7 @@ class WebSearchError(Exception):
 
 
 def web_key():
-    try:
-        return WEB_KEY_FILE.read_text().strip() or None
-    except OSError:
-        return None
+    return keystore.read(WEB_KEY_FILE)
 
 
 def web_search(query, n=5):
@@ -915,13 +909,7 @@ def decode_data_url(data, max_bytes):
 
 
 def pdf_to_text(raw):
-    r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", "-", "-"], input=raw,
-                       capture_output=True, timeout=90)
-    if r.returncode != 0:
-        raise ValueError("No se pudo leer el PDF (¿protegido o dañado?).")
-    text = r.stdout.decode("utf-8", "replace").replace("\f", "\n")
-    text = re.sub(r"[ \t]+\n", "\n", text)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    text = pdftext.to_text(raw)
     if not text:
         raise ValueError("El PDF no contiene texto (puede ser un escaneo de imágenes).")
     return text
@@ -1002,6 +990,37 @@ def read_first(resp, t):
     return chunk
 
 
+# ------------------------------------------------- claves (sólo escritorio)
+# En el servidor las claves las pone el administrador a mano en ~/.config/llm-web (ver README). En el escritorio
+# se escriben en Ajustes y se guardan cifradas con la cuenta de Windows. Nunca se devuelven al navegador.
+KEY_HELP = {
+    "or": ("https://openrouter.ai/settings/keys", "Muchos modelos gratuitos con una sola clave."),
+    "gm": ("https://aistudio.google.com/apikey", "Gemini: rápido, con imágenes y contexto muy largo."),
+    "gq": ("https://console.groq.com/keys", "Groq: respuestas muy rápidas."),
+    "nv": ("https://build.nvidia.com/settings/api-keys", "NVIDIA NIM: modelos grandes gratuitos."),
+    "cf": ("https://dash.cloudflare.com/profile/api-tokens", "Cloudflare Workers AI: dictado, voz e imágenes (token con permiso «Workers AI»)."),
+    "cf-account": ("https://dash.cloudflare.com/", "ID de cuenta de Cloudflare (se ve en la página principal del panel)."),
+    "tavily": ("https://app.tavily.com/home", "Búsqueda en internet: 1.000 búsquedas al mes gratis."),
+    "aa": ("https://artificialanalysis.ai/account", "Artificial Analysis: notas de calidad de los modelos para Miolo automático."),
+}
+
+
+def key_slots():
+    out = []
+    for prov in providers.PROVIDERS.values():
+        if prov.key_file:
+            out.append({"id": prov.id, "name": prov.name, "file": prov.key_file, "secret": True})
+        if getattr(prov, "account_file", None):
+            out.append({"id": prov.id + "-account", "name": prov.name + " · ID de cuenta", "file": prov.account_file,
+                        "secret": False})
+    out.append({"id": "tavily", "name": "Tavily (búsqueda web)", "file": WEB_KEY_FILE, "secret": True})
+    if router.AA.get("key_file"):
+        out.append({"id": "aa", "name": "Artificial Analysis", "file": router.AA["key_file"], "secret": True})
+    for k in out:
+        k["url"], k["help"] = KEY_HELP.get(k["id"], (None, ""))
+    return out
+
+
 # ------------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "LLMWeb/4.0"
@@ -1072,6 +1091,11 @@ class Handler(BaseHTTPRequestHandler):
         tok = self.token()
         if not tok:
             return None
+        if DESKTOP:
+            if not (DESKTOP_TOKEN and hmac.compare_digest(tok, DESKTOP_TOKEN)):
+                return None
+            return {"token": tok, "real": DESKTOP_USER, "real_role": "admin", "user": DESKTOP_USER, "role": "admin",
+                    "as": None, "must_change": False}
         with auth_lock:
             a = load_auth().get(tok)
         if not a:
@@ -1088,13 +1112,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def me(self, ctx):
         return {"user": ctx["user"], "role": ctx["role"], "real": ctx["real"], "real_role": ctx["real_role"],
-                "as": ctx["as"], "must_change": ctx["must_change"]}
+                "as": ctx["as"], "must_change": ctx["must_change"], "desktop": DESKTOP}
 
     def gate(self, admin=False):
         """Devuelve el contexto o responde con el error adecuado (y devuelve None)."""
         ctx = self.auth()
         if not ctx:
-            self.err(401, "login")
+            self.send_json({"error": "login", "desktop": DESKTOP}, 401)
             return None
         if self.command != "GET" and self.headers.get("X-LLM") != "1":  # protección CSRF
             self.err(403, "petición no permitida")
@@ -1212,6 +1236,13 @@ class Handler(BaseHTTPRequestHandler):
 
     # -------- rutas de cuenta (no pasan por gate completo)
     def account_routes(self, p):
+        if DESKTOP:  # sin cuentas: sólo «quién soy»
+            if p == ["api", "me"]:
+                ctx = self.auth()
+                return self.send_json(self.me(ctx)) if ctx else self.send_json({"error": "login", "desktop": True}, 401)
+            if p in (["api", "login"], ["api", "logout"], ["api", "password"]):
+                return self.err(404, "No hay cuentas en la versión de escritorio.")
+            return False
         if p == ["api", "login"] and self.command == "POST":
             ip = self.client_ip()
             b = self.body_json()
@@ -1367,8 +1398,28 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     # -------- dispatcher
+    def desktop_host_ok(self):
+        """Escritorio: sólo se atiende a 127.0.0.1/localhost (evita que una web use Miolo con DNS rebinding)."""
+        host = (self.headers.get("Host") or "").lower()
+        return host in (f"127.0.0.1:{self.server.server_address[1]}", f"localhost:{self.server.server_address[1]}")
+
     def handle_any(self):
         p = self.parts()
+        if DESKTOP and not self.desktop_host_ok():
+            return self.send_error(403)
+        if DESKTOP and p == ["desktop-auth"] and self.command == "GET":
+            # el lanzador abre /desktop-auth?k=<token>: se guarda como cookie y se quita de la dirección
+            k = self.query().get("k", [""])[0]
+            if not (DESKTOP_TOKEN and hmac.compare_digest(k, DESKTOP_TOKEN)):
+                return self.send_error(403)
+            self.send_response(303)
+            self.send_header("Set-Cookie", f"llm_sess={DESKTOP_TOKEN}; Path=/; HttpOnly; SameSite=Strict")
+            self.send_header("Location", "/")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+        if p == ["api", "ping"]:
+            return self.send_json({"ok": True, "app": "miolo"})
         if self.command == "GET" and (not p or p == ["index.html"]):
             return self.serve_index()
         if self.command == "GET" and p and p[0] == "manual":
@@ -1402,6 +1453,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         # suplantación: se comprueba el rol REAL (para poder volver aunque se actúe como usuario normal)
         if p in (["api", "impersonate"], ["api", "impersonate", "stop"]):
+            if DESKTOP:
+                return self.err(404, "No hay cuentas en la versión de escritorio.")
             ctx = self.auth()
             if not ctx:
                 return self.err(401, "login")
@@ -1419,11 +1472,13 @@ class Handler(BaseHTTPRequestHandler):
                 save_auth(a)
             return self.send_json({"ok": True})
         # el modelo (Local/OpenRouter y archivo local) lo puede cambiar cualquiera; el resto de ajustes, sólo el admin
-        admin_only = p[:2] in (["api", "users"], ["api", "models"]) or p == ["api", "restart"]
+        admin_only = p[:2] in (["api", "users"], ["api", "models"], ["api", "keys"], ["api", "downloads"]) or p == ["api", "restart"]
         ctx = self.gate(admin=admin_only)
         if not ctx:
             return
         if p[:2] == ["api", "users"]:
+            if DESKTOP:
+                return self.err(404, "No hay cuentas en la versión de escritorio.")
             r = self.users_routes(p, ctx)
             return self.send_error(404) if r is False else None
         self.ctx = ctx
@@ -1451,6 +1506,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(models_catalog(ctx["user"]))
         elif p == ["api", "history"]:
             self.send_json(list(history))
+        elif p == ["api", "downloads"]:  # catálogo de modelos para descargar, con lo que cabe en este equipo
+            gpu_ok = load_config().get("backend") != "cpu"
+            self.send_json({"models": catalog.view(MODELS_DIR, hostinfo.host_info(), system_metrics(), gpu_ok),
+                            "models_dir": str(MODELS_DIR), "host": hostinfo.host_info()})
+        elif p == ["api", "keys"]:
+            if not DESKTOP:
+                return self.err(404, "Las claves se configuran en el servidor (ver README).")
+            self.send_json([{k: v for k, v in x.items() if k != "file"} | {"set": keystore.exists(x["file"])}
+                            for x in key_slots()])
+        elif p == ["api", "engine-log"]:
+            self.send_json({"log": LOCAL.last_log(60) if hasattr(LOCAL, "last_log") else ""})
         elif p == ["api", "usage"]:
             q = self.query()
             try:
@@ -1587,10 +1653,13 @@ class Handler(BaseHTTPRequestHandler):
         global last_activity
         if p in (["api", "start"], ["api", "stop"], ["api", "restart"]):
             last_activity = time.time()
-            if p[1] != "stop":
-                write_env(load_config())  # por si se editó la configuración
-            rc, out = systemctl(p[1], SERVICE)
-            self.send_json({"ok": rc == 0, "output": out}, 200 if rc == 0 else 500)
+            rc, out = LOCAL.stop() if p[1] == "stop" else local_start(p[1])
+            self.send_json({"ok": rc == 0, "output": out, "error": None if rc == 0 else out}, 200 if rc == 0 else 500)
+        elif len(p) == 3 and p[:2] == ["api", "downloads"]:  # descargar un modelo del catálogo
+            try:
+                self.send_json({"job": catalog.start(p[2], MODELS_DIR)}, 202)
+            except ValueError as e:
+                self.err(400, str(e))
         elif p == ["api", "chat"]:
             self.proxy_chat()
         elif p == ["api", "files"]:
@@ -1610,8 +1679,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not raw.startswith(b"%PDF"):
                     raise ValueError("No es un PDF.")
                 text = pdf_to_text(raw)
-            except subprocess.TimeoutExpired:
-                return self.err(400, "El PDF tarda demasiado en procesarse.")
             except ValueError as e:
                 return self.err(400, str(e))
             self.send_json({"text": text[:DOC_MAX], "truncated": len(text) > DOC_MAX})
@@ -1707,6 +1774,17 @@ class Handler(BaseHTTPRequestHandler):
     def app_PUT(self, p, ctx):
         if p == ["api", "config"]:
             return self.put_config()
+        if len(p) == 3 and p[:2] == ["api", "keys"]:
+            slot = next((x for x in key_slots() if x["id"] == p[2]), None) if DESKTOP else None
+            if not slot:
+                return self.err(404, "no existe")
+            val = str(self.body_json().get("value") or "").strip()
+            if not val or len(val) > 4000 or any(c.isspace() for c in val):
+                return self.err(400, "La clave no es válida (no puede llevar espacios).")
+            keystore.write(slot["file"], val)
+            for prov in providers.PROVIDERS.values():  # que vuelvan a pedir la lista de modelos con la clave nueva
+                prov.cache["t"] = 0
+            return self.send_json({"ok": True, "set": True})
         if p == ["api", "provider-limits"]:  # límites gratuitos de un modelo (los copia el admin de la web del proveedor)
             if ctx["role"] != "admin":
                 return self.err(403, "Sólo el administrador puede cambiar los límites.")
@@ -1830,27 +1908,38 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["threads"] = max(1, min(os.cpu_count() or 4, int(b["threads"])))
             if "idle_minutes" in b:
                 cfg["idle_minutes"] = max(0.0, min(1440.0, float(b["idle_minutes"])))
+            if "backend" in b:
+                if b["backend"] not in BACKENDS:
+                    return self.err(400, "versión de llama.cpp no válida")
+                cfg["backend"] = b["backend"]
             save_config(cfg)
         if act:
             set_user_model(ctx.get("user"), act)
-        needs = any(cfg[k] != old[k] for k in ("model", "ctx", "threads"))
+        needs = any(cfg.get(k) != old.get(k) for k in ("model", "ctx", "threads", "backend"))
         out = {"config": cfg, "my_active": user_active(ctx.get("user"), cfg), "needs_restart": False,
                "restarted": False, "stopped_local": False}
         running = service_metrics()["state"] in ("active", "activating")
         if running and not anyone_uses_local(cfg):
             # ya nadie tiene elegido el modelo local: liberar su memoria
-            systemctl("stop", SERVICE)
+            LOCAL.stop()
             out["stopped_local"] = True
             return self.send_json(out)
         # "apply" reinicia siempre (el cambio pudo guardarse antes sin aplicar)
         if admin and b.get("apply") and running:
-            systemctl("restart", SERVICE)
-            model_cache.update(key=None, info=None)
+            local_start("restart")
             out["restarted"] = True
         out["needs_restart"] = needs and not out["restarted"]
         self.send_json(out)
 
     def app_DELETE(self, p, ctx):
+        if len(p) == 3 and p[:2] == ["api", "keys"]:
+            slot = next((x for x in key_slots() if x["id"] == p[2]), None) if DESKTOP else None
+            if not slot:
+                return self.err(404, "no existe")
+            keystore.delete(slot["file"])
+            return self.send_json({"ok": True, "set": False})
+        if len(p) == 3 and p[:2] == ["api", "downloads"]:
+            return self.send_json({"ok": catalog.cancel(p[2])})
         if len(p) == 3 and p[1] == "memory":
             return self.send_json({"ok": True}) if memory.remove(ctx["user"], p[2]) else self.err(404, "no existe")
         if len(p) == 3 and p[1] == "models":
@@ -2592,11 +2681,26 @@ class Handler(BaseHTTPRequestHandler):
         prov.after_chat()
         return dict(out, text=txt, ms=round((time.time() - rec["t"] / 1000) * 1000), error=None if txt else (err or "respuesta vacía"))
 
-if __name__ == "__main__":
-    if not ENV_FILE.exists():
+def start_server(host=HOST, port=PORT):
+    """Prepara los datos, lanza el vigilante y devuelve el servidor (sin bloquear: lo usa el lanzador de escritorio)."""
+    if LOCAL.kind == "systemd" and not ENV_FILE.exists():
         write_env(load_config())
     ensure_initial_data()
     threading.Thread(target=background, daemon=True).start()
     ThreadingHTTPServer.daemon_threads = True
-    print(f"LLM web en http://{HOST}:{PORT}  (servicio: {SERVICE}, modelos: {MODELS_DIR})")
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+def shutdown(server=None):
+    """Al cerrar la aplicación de escritorio: parar el modelo local y el servidor."""
+    if LOCAL.kind == "process":
+        LOCAL.stop()
+    if server:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    srv = start_server()
+    where = SERVICE if LOCAL.kind == "systemd" else "proceso propio"
+    print(f"Miolo en http://{HOST}:{PORT}  (modelo local: {where}, modelos: {MODELS_DIR})")
+    srv.serve_forever()

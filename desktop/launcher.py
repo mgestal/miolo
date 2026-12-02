@@ -1,0 +1,263 @@
+"""Miolo de escritorio: arranca el servidor de Miolo en este equipo y lo muestra en su propia ventana.
+
+* Un solo usuario y sin contraseña: en cada arranque se genera un token aleatorio que sólo conoce la ventana
+  de Miolo; el servidor sólo escucha en 127.0.0.1 y rechaza cualquier otra petición.
+* Datos (sesiones, memoria, configuración), claves y modelos se guardan en la carpeta del usuario:
+  Windows: %LOCALAPPDATA%\\Miolo · macOS: ~/Library/Application Support/Miolo · Linux: ~/.local/share/miolo
+* La ventana es pywebview (WebView2 en Windows, WebKit en macOS). Si no se puede crear, se abre el navegador
+  y una ventanita para cerrar Miolo.
+* Al cerrar la ventana se para el modelo local y el servidor.
+
+Opciones: --browser (usar el navegador en vez de la ventana), --selftest <fichero.json> (pruebas sin ventana,
+para la compilación automática).
+"""
+import json
+import os
+import secrets
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+FROZEN = getattr(sys, "frozen", False)
+HERE = Path(sys._MEIPASS) if FROZEN else Path(__file__).resolve().parent  # noqa: SLF001
+APP_DIR = HERE if FROZEN else HERE.parent  # código de Miolo (app.py, index.html…); en el paquete, junto al resto
+LLAMA_DIR = (Path(sys.executable).parent / "llama") if FROZEN else Path(os.environ.get("MIOLO_LLAMA_DIR", HERE / "llama"))
+
+
+def user_dir():
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "Miolo"
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support/Miolo"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "miolo"
+
+
+def free_port(preferred=8090):
+    for p in [preferred] + list(range(8091, 8190)):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", p))
+                return p
+            except OSError:
+                continue
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def ping(port, timeout=1.0):
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/ping", headers={"Host": f"127.0.0.1:{port}"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r).get("app") == "miolo"
+    except Exception:
+        return False
+
+
+def setup_logging(base):
+    """Sin consola (aplicación de ventana): lo que se imprima va a un registro que se recorta al arrancar."""
+    log = base / "miolo.log"
+    try:
+        if log.exists() and log.stat().st_size > 2_000_000:
+            log.replace(base / "miolo.old.log")
+        f = open(log, "a", encoding="utf-8", buffering=1)
+        f.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} Miolo ===\n")
+        sys.stdout = sys.stderr = f
+    except OSError:
+        pass
+
+
+class Api:
+    """Funciones que la página puede llamar desde la ventana (window.pywebview.api)."""
+
+    def __init__(self, base_url):
+        self.base = base_url
+
+    def open_url(self, url):
+        url = str(url)
+        if url.startswith(self.base):  # páginas de Miolo (manual, detalles…): otra ventana con la misma sesión
+            import webview
+            webview.create_window("Miolo", url, width=1100, height=820)
+        elif url.startswith(("https://", "http://")):
+            webbrowser.open(url)
+
+
+def run_window(url, base_url, storage):
+    import webview
+    webview.settings["ALLOW_DOWNLOADS"] = True
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    webview.create_window("Miolo", url, width=1280, height=860, min_size=(420, 520), js_api=Api(base_url),
+                          text_select=True)
+    icon = HERE / ("miolo.ico" if sys.platform == "win32" else "icons/icon-512.png")
+    webview.start(private_mode=False, storage_path=str(storage), icon=str(icon) if icon.exists() else None)
+
+
+def run_fallback(url):
+    """Sin ventana integrada: navegador del sistema y una ventanita para cerrar Miolo."""
+    webbrowser.open(url)
+    try:
+        import tkinter as tk
+        root = tk.Tk()
+        root.title("Miolo")
+        root.geometry("340x130")
+        tk.Label(root, text="Miolo está funcionando en tu navegador.", pady=12).pack()
+        row = tk.Frame(root)
+        row.pack()
+        tk.Button(row, text="Abrir otra vez", command=lambda: webbrowser.open(url)).pack(side="left", padx=6)
+        tk.Button(row, text="Cerrar Miolo", command=root.destroy).pack(side="left", padx=6)
+        root.mainloop()
+    except Exception:
+        while True:  # sin interfaz alguna: seguir sirviendo hasta que se cierre el proceso
+            time.sleep(3600)
+
+
+def selftest(app, port, token, out_file):
+    """Pruebas sin ventana para la compilación automática: servidor, token, detección de gráficas, PDF, claves
+    y, si se indica MIOLO_SELFTEST_MODEL, descarga del modelo pequeño, arranque y una respuesta."""
+    import hostinfo
+    import keystore
+    res = {"ok": False, "steps": []}
+
+    def step(name, ok, info=None):
+        res["steps"].append({"step": name, "ok": bool(ok), "info": info})
+        if not ok:
+            raise AssertionError(name)
+
+    def call(path, method="GET", body=None, cookie=True, timeout=30):
+        h = {"Host": f"127.0.0.1:{port}", "X-LLM": "1", "Content-Type": "application/json"}
+        if cookie:
+            h["Cookie"] = f"llm_sess={token}"
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/{path}", method=method, headers=h,
+                                     data=json.dumps(body).encode() if body is not None else None)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    try:
+        step("utf8_mode", sys.flags.utf8_mode == 1 or not FROZEN, sys.flags.utf8_mode)
+        code, _ = call("api/status", cookie=False)
+        step("sin token: 401", code == 401, code)
+        code, body = call("api/status")
+        st = json.loads(body)
+        step("estado con token", code == 200 and st.get("desktop") is True, {"host": st.get("host"), "engine": st.get("engine")})
+        code, _ = call("")
+        step("página principal", code == 200, code)
+        step("datos del equipo", st["host"].get("ram_total") and st["system"].get("mem_total"), st["system"])
+        keystore.write(keystore.KEY_DIR / "selftest.key", "abc123")
+        step("claves cifradas", keystore.read(keystore.KEY_DIR / "selftest.key") == "abc123",
+             sorted(p.name for p in keystore.KEY_DIR.iterdir()))
+        keystore.delete(keystore.KEY_DIR / "selftest.key")
+        import pdftext
+        pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
+               b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
+               b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 40 Td (Hola Miolo) Tj ET\nendstream endobj "
+               b"5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
+        txt = pdftext.to_text(pdf)
+        step("leer PDF", "Hola Miolo" in txt, txt[:80])
+        code, body = call("api/downloads")
+        step("catálogo de modelos", code == 200 and len(json.loads(body)["models"]) >= 5)
+        step("gráficas que ve llama.cpp", True, app.LOCAL.info())
+        mid = os.environ.get("MIOLO_SELFTEST_MODEL")
+        if mid:
+            code, body = call(f"api/downloads/{mid}", "POST")
+            step("empezar descarga", code == 202, body.decode()[:200])
+            for _ in range(600):
+                time.sleep(1)
+                j = next(m for m in json.loads(call("api/downloads")[1])["models"] if m["id"] == mid)["job"]
+                if j["state"] not in ("descargando", "comprobando"):
+                    break
+            step("descarga comprobada", j["state"] == "hecho", j)
+            code, body = call("api/start", "POST")
+            step("arrancar llama.cpp", code == 200, body.decode()[:300])
+            for _ in range(180):
+                time.sleep(1)
+                st = json.loads(call("api/status")[1])
+                if st.get("ready") or st.get("service") == "failed":
+                    break
+            step("modelo listo", st.get("ready"), {"proc": st.get("proc"), "engine": st.get("engine")})
+            code, body = call("api/chat", "POST", {"messages": [{"role": "user", "content": "Responde sólo: hola"}],
+                                                   "max_tokens": 200}, timeout=180)
+            text = body.decode("utf-8", "replace")
+            step("respuesta del modelo", code == 200 and '"choices"' in text, text[-400:])
+            call("api/stop", "POST")
+        res["ok"] = True
+    except Exception as e:
+        res["error"] = f"{type(e).__name__}: {e}"
+    finally:
+        res["host"] = hostinfo.host_info()
+        Path(out_file).write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    return 0 if res["ok"] else 1
+
+
+def main():
+    args = sys.argv[1:]
+    base = user_dir()
+    (base / "data").mkdir(parents=True, exist_ok=True)
+    if FROZEN and "--selftest" not in args:
+        setup_logging(base)
+    lock = base / "instance.json"
+
+    # ¿ya está abierto? Se abre otra ventana del mismo Miolo en lugar de arrancar otro servidor
+    try:
+        inst = json.loads(lock.read_text())
+        if "--selftest" not in args and ping(inst["port"]):
+            url = f"http://127.0.0.1:{inst['port']}/desktop-auth?k={inst['token']}"
+            if "--browser" in args:
+                webbrowser.open(url)
+            else:
+                run_window(url, f"http://127.0.0.1:{inst['port']}/", base / "webview")
+            return 0
+    except (OSError, ValueError, KeyError):
+        pass
+
+    port, token = free_port(), secrets.token_urlsafe(32)
+    os.environ.update({
+        "MIOLO_DESKTOP": "1", "MIOLO_DESKTOP_TOKEN": token, "WEBUI_HOST": "127.0.0.1", "WEBUI_PORT": str(port),
+        "DATA_DIR": str(base / "data"), "MODELS_DIR": str(base / "models"), "MIOLO_KEY_DIR": str(base / "keys"),
+        "MIOLO_ENGINE": "process", "MIOLO_LLAMA_DIR": str(LLAMA_DIR),
+        "LLM_URL": f"http://127.0.0.1:{free_port(port + 1 if port < 8189 else 8091)}",
+    })
+    sys.path.insert(0, str(APP_DIR))
+    import app  # noqa: E402  (lee la configuración de las variables de entorno de arriba)
+
+    srv = app.start_server("127.0.0.1", port)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    for _ in range(50):
+        if ping(port):
+            break
+        time.sleep(0.1)
+    if "--selftest" in args:
+        out = args[args.index("--selftest") + 1] if len(args) > args.index("--selftest") + 1 else str(base / "selftest.json")
+        rc = selftest(app, port, token, out)
+        app.shutdown(srv)
+        return rc
+    lock.write_text(json.dumps({"port": port, "token": token, "pid": os.getpid()}))
+    base_url = f"http://127.0.0.1:{port}/"
+    url = f"{base_url}desktop-auth?k={token}"
+    try:
+        if "--browser" in args:
+            run_fallback(url)
+        else:
+            try:
+                run_window(url, base_url, base / "webview")
+            except Exception as e:  # sin WebView2 u otro problema con la ventana
+                print("ventana:", type(e).__name__, e)
+                run_fallback(url)
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+        app.shutdown(srv)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

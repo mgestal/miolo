@@ -1,0 +1,6 @@
+# Versión de escritorio (desktop/launcher.py). El servidor de la Raspberry no necesita nada de esto:
+# Miolo sólo usa la biblioteca estándar de Python.
+pywebview==6.2.1      # ventana propia (WebView2 en Windows, WebKit en macOS)
+pypdf==7.0.1          # leer PDF cuando no está pdftotext (Windows)
+tzdata==2026.4        # zonas horarias para Windows (cupos diarios de los proveedores)
+pyinstaller==6.22.3   # empaquetar Miolo.exe (sólo para compilar)

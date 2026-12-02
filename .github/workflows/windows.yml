@@ -1,0 +1,127 @@
+# Compila Miolo para Windows en un equipo Windows de GitHub (gratis en repositorios públicos), lo prueba y, al
+# subir una etiqueta v*, publica el instalador y la versión portátil en Releases (pre-release si lleva «-»,
+# p. ej. v2.0.0-beta.1).
+name: Windows
+
+on:
+  push:
+    branches: [main, escritorio-windows]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # sólo se usa para crear la release al subir una etiqueta
+
+env:
+  # llama.cpp v1.1.0 (compilación b12774). Las sumas son las que publica GitHub para cada archivo.
+  LLAMA_TAG: b12774
+  LLAMA_VULKAN_SHA256: d29a16265d26ef7598209caaf1a544cbfa6abe2858c24b0ce4ae6bff87a76f22
+  LLAMA_CPU_SHA256: 44b70b20f3374eec3d16a002beceefef33cc3565678caeb3eea5f6cacba61836
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Dependencias de Python
+        run: python -m pip install --disable-pip-version-check -r desktop/requirements.txt
+
+      - name: Versión
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/v*") { $v = $env:GITHUB_REF_NAME.Substring(1) }
+          else { $v = "0.0.0-dev." + $env:GITHUB_SHA.Substring(0, 7) }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "Versión: $v"
+
+      - name: Descargar llama.cpp (Vulkan y sólo procesador) y comprobar las sumas
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($b in @("vulkan", "cpu")) {
+            $name = "llama-$($env:LLAMA_TAG)-bin-win-$b-x64.zip"
+            $url = "https://github.com/ggml-org/llama.cpp/releases/download/$($env:LLAMA_TAG)/$name"
+            Invoke-WebRequest -Uri $url -OutFile $name
+            $want = if ($b -eq "vulkan") { $env:LLAMA_VULKAN_SHA256 } else { $env:LLAMA_CPU_SHA256 }
+            $got = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+            if ($got -ne $want) { throw "Suma SHA-256 distinta para ${name}: $got" }
+            Expand-Archive $name -DestinationPath "build/llama/$b"
+            $exe = Get-ChildItem "build/llama/$b" -Recurse -Filter llama-server.exe | Select-Object -First 1
+            if ($exe.Directory.FullName -ne (Resolve-Path "build/llama/$b").Path) {  # por si viene dentro de una carpeta
+              Move-Item "$($exe.Directory.FullName)\*" "build/llama/$b" -Force
+            }
+          }
+          Get-ChildItem build/llama -Recurse -Filter llama-server.exe
+
+      - name: Empaquetar con PyInstaller
+        run: pyinstaller --noconfirm --clean desktop/windows/miolo.spec
+
+      - name: Añadir llama.cpp al paquete
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist/Miolo/llama -Force | Out-Null
+          Copy-Item build/llama/* dist/Miolo/llama -Recurse
+          "{0:N0} MB" -f ((Get-ChildItem dist/Miolo -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+
+      - name: Autotest (servidor, token, PDF, claves cifradas, descarga del modelo pequeño, llama.cpp y una respuesta)
+        shell: pwsh
+        env:
+          MIOLO_SELFTEST_MODEL: qwen3.5-0.8b
+        run: |
+          $out = Join-Path $pwd "selftest.json"
+          $p = Start-Process dist/Miolo/Miolo.exe -ArgumentList "--selftest", "`"$out`"" -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out -Raw } else { "No se generó $out" }
+          $log = Join-Path $env:LOCALAPPDATA "Miolo\data\llama-server.log"
+          if (Test-Path $log) { "--- llama-server.log ---"; Get-Content $log -Tail 40 }
+          if ($p.ExitCode -ne 0) { throw "El autotest falló (código $($p.ExitCode))" }
+
+      - name: Versión portátil (zip)
+        shell: pwsh
+        run: Compress-Archive dist/Miolo "dist/Miolo-${{ steps.ver.outputs.version }}-windows-x64-portable.zip"
+
+      - name: Instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" desktop\windows\miolo.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: Miolo-${{ steps.ver.outputs.version }}-windows-x64
+          path: |
+            dist/*.exe
+            dist/*.zip
+            selftest.json
+          retention-days: 30
+
+      - name: Publicar en Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $notes = @"
+          Miolo $v para Windows 10 y 11 (64 bits).
+
+          - **Miolo-$v-windows-x64-setup.exe**: instalador (para tu usuario, no pide permisos de administrador).
+          - **Miolo-$v-windows-x64-portable.zip**: sin instalar; descomprime y abre ``Miolo.exe``.
+
+          Incluye llama.cpp $($env:LLAMA_TAG) (Vulkan para gráficas NVIDIA, AMD e Intel, y sólo procesador).
+          Windows puede avisar «Windows protegió su PC» porque el programa no está firmado: «Más información» → «Ejecutar de todas formas».
+          "@
+          $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object FullName
+          $opts = @("--title", "Miolo $v", "--notes", $notes)
+          if ($v.Contains("-")) { $opts += "--prerelease" }
+          gh release create $env:GITHUB_REF_NAME @files @opts
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo crear la release" }

@@ -95,20 +95,22 @@ details.faq > :last-child{margin-bottom:12px}
     <li><a href="#uso"><span class="n">10</span>Estadísticas de uso</a></li>
     <li><a href="#preferencias"><span class="n">11</span>Apariencia y preferencias</a></li>
     <li><a href="#admin"><span class="n">12</span>Administración</a></li>
-    <li><a href="#faq"><span class="n">13</span>Problemas frecuentes</a></li>
+    <li><a href="#escritorio"><span class="n">13</span>Versión de escritorio</a></li>
+    <li><a href="#faq"><span class="n">14</span>Problemas frecuentes</a></li>
   </ol>
 </nav>
 
 <main>
 <header class="hero">
   <h1>Manual de uso de Miolo</h1>
-  <p><b>Miolo</b> («cerebro» en gallego; también <b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline) es un asistente de inteligencia artificial que funciona en la Raspberry Pi —con un modelo instalado en ella— o con modelos gratuitos en la nube (OpenRouter, Google Gemini, Groq, NVIDIA y Cloudflare).</p>
-  <p>Cada persona tiene su propia cuenta y sus conversaciones son privadas: nadie más las ve.</p>
+  <p><b>Miolo</b> («cerebro» en gallego; también <b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline) es un asistente de inteligencia artificial que funciona con un modelo instalado en el propio equipo o con modelos gratuitos en la nube (OpenRouter, Google Gemini, Groq, NVIDIA y Cloudflare).</p>
+  <p>Hay dos formas de usarlo: como <b>servidor</b> (por ejemplo en una Raspberry Pi), al que cada persona entra desde el navegador con su propia cuenta y donde sus conversaciones son privadas, o como <b>aplicación de escritorio para Windows</b>, para una sola persona y sin contraseña (ver <a href="#escritorio">Versión de escritorio</a>). Este manual vale para las dos; donde dice «el equipo» es la Raspberry o tu PC, según el caso.</p>
 </header>
 
 <!-- ============================================================ 1 -->
 <section id="entrar">
 <h2><span class="n">1</span>Entrar y contraseña</h2>
+<p class="small muted">En la versión de escritorio no hay cuentas ni contraseñas: Miolo se abre directamente. Esta sección es para la versión de servidor.</p>
 <figure class="narrow"><img src="img/01-login.png" alt="Formulario de inicio de sesión" loading="lazy"><figcaption>Pantalla de inicio de sesión.</figcaption></figure>
 <ul>
   <li>Escribe tu <b>usuario</b> y tu <b>contraseña</b> y pulsa <span class="ui">Entrar</span>.</li>
@@ -136,7 +138,7 @@ details.faq > :last-child{margin-bottom:12px}
   <li><b>Modelo · proveedor</b> activos, p. ej. <i>GPT OSS 20B · Groq</i> o <i>Qwen3.5 4B · Raspberry</i> con el modelo local. Con modelos de OpenRouter aparece a su lado su estado público, p. ej. <code>🟢 100 % · 1,2 s · 105 tok/s</code>: disponibilidad en los últimos minutos, espera habitual hasta que empieza a responder y velocidad. 🟢 bien, 🟡 regular, 🔴 con problemas.</li>
   <li><b>Estado</b>: <i>☁ En la nube</i> (OpenRouter, Google, Groq, NVIDIA o Cloudflare), <i>Listo · RAM usada · auto-parada en N min</i> (modelo local cargado), <i>Arrancando modelo… (N s)</i> o <i>Detenido (sin consumo)</i>.</li>
   <li><span class="ui">Arrancar modelo / Detener modelo</span>: sólo aparece con el modelo local (ver <a href="#local">modelo local</a>).</li>
-  <li><span class="ui">Info ▾</span>: memoria, temperatura de la Raspberry, datos del modelo y gráficas.</li>
+  <li><span class="ui">Info ▾</span>: datos del modelo y del equipo en el que funciona Miolo (sistema, procesador, gráfica, memoria, uso de CPU; temperatura en la Raspberry) y gráficas.</li>
   <li><span class="ui">🤖 Modelos</span>: elegir el modelo y ver los detalles de todos (ver <a href="#modelos">Modelos</a>).</li>
   <li><b>Menú de usuario</b> (tu nombre): contraseña, este manual, estadísticas de uso, tema claro/oscuro y cerrar sesión.</li>
 </ul>
@@ -147,8 +149,8 @@ details.faq > :last-child{margin-bottom:12px}
 <h2><span class="n">3</span>Modelos: automático, local y en la nube</h2>
 <p>El «modelo» es la inteligencia artificial que responde. <b>Cada usuario elige el suyo</b>, que se usa en todas sus sesiones. Lo más cómodo es <a href="#auto">✨ Miolo automático</a>: Miolo elige en cada pregunta el más adecuado. También puedes fijar tú un modelo, que puede ser de dos tipos:</p>
 <div class="tablewrap"><table>
-  <tr><th></th><th>🏠 Local (Raspberry)</th><th>☁ Gratis en la nube</th></tr>
-  <tr><td><b>Dónde funciona</b></td><td>En la propia Raspberry Pi</td><td>En servidores de Internet</td></tr>
+  <tr><th></th><th>🏠 Local (este equipo)</th><th>☁ Gratis en la nube</th></tr>
+  <tr><td><b>Dónde funciona</b></td><td>En el propio equipo (la Raspberry o tu PC)</td><td>En servidores de Internet</td></tr>
   <tr><td><b>Privacidad</b></td><td>Nada sale de casa</td><td>Las preguntas se envían al proveedor (OpenRouter, Google, Groq o NVIDIA)</td></tr>
   <tr><td><b>Velocidad y calidad</b></td><td>Lento (unas 2–3 palabras por segundo) y modesto</td><td>Mucho más rápido y capaz</td></tr>
   <tr><td><b>Hay que arrancarlo</b></td><td>Sí (tarda unos segundos en cargar)</td><td>No</td></tr>
@@ -215,6 +217,7 @@ details.faq > :last-child{margin-bottom:12px}
   <li>Pulsa <span class="ui">Arrancar modelo</span> en la cabecera. Mientras carga verás <i>Arrancando modelo… (N s)</i>; cuando ponga <i>Listo</i> ya puedes preguntar.</li>
   <li>Se <b>detiene solo</b> tras unos minutos sin uso (auto-parada) para no gastar memoria. También puedes pulsar <span class="ui">Detener modelo</span>.</li>
   <li>El archivo del modelo local es el mismo para todos y sólo lo cambia el administrador (con <span class="ui">Guardar y reiniciar modelo</span> para cargarlo).</li>
+  <li><span class="ui">⬇ Descargar…</span> (junto a la lista de modelos locales) abre un catálogo de modelos gratuitos de Hugging Face, de 0,8B a 35B parámetros. Cada uno lleva una etiqueta según la memoria de este equipo: <i>Irá fluido</i>, <i>Irá lento</i> (no cabe entero en la gráfica y una parte va en la RAM) o <i>No cabe</i>, y uno sale marcado como <i>Recomendado</i>: el mayor que irá fluido. La descarga muestra el progreso, se puede cancelar y, al terminar, se comprueba que el archivo ha llegado entero (suma SHA-256) antes de poder usarlo.</li>
 </ul>
 <div class="box admin"><b class="t">Sólo administrador</b><p>Archivo del modelo local, tamaño de contexto, hilos de CPU, minutos de auto-parada, <span class="ui">Guardar y reiniciar modelo</span> y <span class="ui">🗑 Eliminar</span> modelos del disco. Además, al elegir su modelo puede marcar <i>«Usarlo también como modelo por defecto»</i> para quienes no hayan elegido el suyo; en el panel de Usuarios ve qué modelo usa cada uno.</p></div>
 
@@ -226,14 +229,14 @@ details.faq > :last-child{margin-bottom:12px}
   <li><b>Groq</b>: modelos abiertos (Llama, GPT-OSS, Qwen…) extremadamente rápidos. Cada modelo tiene su cupo, que Groq informa en cada respuesta: tras la primera consulta, la barra muestra lo usado y lo que queda en las últimas 24 h (de toda la cuenta), y el cupo se va recuperando poco a poco. Además limita los <b>tokens por minuto</b> (p. ej. 8000 de entrada en GPT OSS; Qwen sólo 1000 de salida): con documentos o conversaciones largas puede rechazar la pregunta, y para eso conviene usar Google. El cuadro 📏 de 🤖 Modelos muestra los límites de cada modelo, que se leen solos tras la primera consulta.</li>
   <li><b>NVIDIA NIM</b>: modelos abiertos muy grandes (Nemotron Ultra 550B, Mistral Large 4, Kimi, GLM, MiniMax…), gratis para uso personal, con un límite de unas <b>40 consultas por minuto</b> para toda la web y sin cupo diario conocido. Algunos modelos van muy rápidos y otros, a ratos, tardan mucho o no responden; si un modelo deja de estar disponible, se quita solo de la lista. Varios razonan siempre, aunque «Pensar» esté desmarcado. El cupo se renueva a medianoche de California (las 9:00 en España). Con «Pensar», Google muestra a veces un resumen del razonamiento (en inglés); otras veces razona sin mostrarlo. Si un modelo no está incluido en el plan gratuito, la aplicación lo quita de la lista al primer intento y responde con Flash-Lite.</li>
   <li><b>Cloudflare</b> (Workers AI): unos 20 modelos abiertos (Llama 3.3 70B, Qwen3.8, GPT-OSS, Gemma 4, Mistral Small…) y, además, el <a href="#voz">dictado, la voz y las imágenes</a>. En lugar de consultas cuenta <b>«neuronas»</b>: <b>10.000 al día para todos</b> y para todo. Una consulta de chat gasta entre 2 y 100 según el modelo y la longitud; una imagen, unas 170; un minuto de dictado, unas 60; leer una respuesta con la voz de Cloudflare, unas 3 por carácter. La barra superior muestra <i>☁ Cloudflare · 317/10k (3 %)</i> (neuronas gastadas hoy) siempre, aunque uses un modelo de otro proveedor, porque el dictado, la voz y las imágenes también lo gastan. Se renuevan a las 00:00 UTC (01:00 en invierno, 02:00 en verano). Al agotarse, Cloudflare deja de responder hasta el día siguiente, pero nunca cobra.</li>
-  <li><b>Kilo</b>: pasarela <b>anónima</b> (no necesita clave ni cuenta) a unos pocos modelos gratuitos, sobre todo Nemotron de NVIDIA, además de ERNIE y otros. Límite: <b>200 consultas por hora</b> para toda la web, porque se cuenta por la dirección IP de la Raspberry; el contador muestra las de la última hora. En <span class="ui">✨ Miolo automático</span> hace de <b>reserva</b>: sólo se elige cuando los demás proveedores están agotados o fallan, así que da un cupo extra. Los modelos gratuitos de Kilo pueden usar las preguntas para entrenar: no lo uses para datos sensibles.</li>
+  <li><b>Kilo</b>: pasarela <b>anónima</b> (no necesita clave ni cuenta) a unos pocos modelos gratuitos, sobre todo Nemotron de NVIDIA, además de ERNIE y otros. Límite: <b>200 consultas por hora</b> para toda la web, porque se cuenta por la dirección IP del equipo; el contador muestra las de la última hora. En <span class="ui">✨ Miolo automático</span> hace de <b>reserva</b>: sólo se elige cuando los demás proveedores están agotados o fallan, así que da un cupo extra. Los modelos gratuitos de Kilo pueden usar las preguntas para entrenar: no lo uses para datos sensibles.</li>
   <li>Los contadores se ponen <b>naranjas</b> al acercarse al límite y <b>rojos</b> al alcanzarlo.</li>
   <li>Si se llega a 20 en un minuto, tu pregunta <b>espera en cola</b> y se envía sola en cuanto hay hueco (<i>⏳ En cola… se enviará en ~12 s</i>).</li>
   <li>Si el modelo elegido está <b>saturado o caído</b>, se reintenta automáticamente con otro modelo gratuito y la respuesta lo indica: <i>⚠️ Modelo X no disponible → respondió Y</i>.</li>
 </ul>
 
 <h3>Panel Info</h3>
-<figure><img src="img/19-info.png" alt="Panel de información" loading="lazy"><figcaption>Info ▾: datos del modelo, del proceso y de la Raspberry, con gráficas de los últimos minutos.</figcaption></figure>
+<figure><img src="img/19-info.png" alt="Panel de información" loading="lazy"><figcaption>Info ▾: datos del modelo, del proceso y del equipo, con gráficas de los últimos minutos. Cada equipo muestra lo que su sistema ofrece: la temperatura en la Raspberry, el uso de la gráfica en los PC con NVIDIA…</figcaption></figure>
 </section>
 
 <!-- ============================================================ 4 -->
@@ -297,8 +300,8 @@ details.faq > :last-child{margin-bottom:12px}
   <li>Las páginas largas no caben enteras. Miolo le pasa el principio (título e índice), los artículos, capítulos o anexos que nombres («¿qué dice el artículo 8?») y los trozos con más palabras de tu pregunta. Bajo la respuesta pone qué parte del texto recibió (p. ej. «recortada: 4 % del texto»). Si buscas algo concreto, nómbralo.</li>
   <li><b>Sirve para toda la conversación:</b> las preguntas siguientes vuelven a usar los enlaces que pegaste antes (los 3 más recientes), sin descargarlos otra vez durante una hora. Tras <span class="ui">Borrar contexto</span> o compactar, hay que volver a pegarlos.</li>
   <li>Lee páginas web normales, PDF y texto. No lee imágenes (adjúntalas con 📎), páginas que necesitan iniciar sesión, ni las que sólo muestran contenido con JavaScript.</li>
-  <li>Por seguridad sólo se leen páginas públicas de internet: nunca direcciones de la red de casa ni de la propia Raspberry.</li>
-  <li>La página la descarga la Raspberry, así que esa web ve una visita desde tu conexión de casa. Su texto se le pasa al modelo que responde (en la nube, salvo con el modelo local).</li>
+  <li>Por seguridad sólo se leen páginas públicas de internet: nunca direcciones de la red de casa ni del propio equipo.</li>
+  <li>La página la descarga el equipo en el que funciona Miolo, así que esa web ve una visita desde tu conexión de casa. Su texto se le pasa al modelo que responde (en la nube, salvo con el modelo local).</li>
 </ul>
 
 <h3 id="voz">Dictar, escuchar y crear imágenes</h3>
@@ -335,7 +338,7 @@ details.faq > :last-child{margin-bottom:12px}
 <div class="tablewrap"><table>
   <tr><th>Tipo</th><th>Cómo se usa</th><th>Límite</th></tr>
   <tr><td>📄 Texto (.txt, .md, .csv, código…)</td><td>Se envía su contenido junto a la pregunta</td><td>1 MB</td></tr>
-  <tr><td>📕 PDF</td><td>La Raspberry extrae su texto. Los PDF escaneados (sólo imagen) no tienen texto y no sirven</td><td>25 MB</td></tr>
+  <tr><td>📕 PDF</td><td>Miolo extrae su texto. Los PDF escaneados (sólo imagen) no tienen texto y no sirven</td><td>25 MB</td></tr>
   <tr><td>🖼 Imágenes (JPG, PNG, WebP, GIF)</td><td>El modelo «ve» la imagen. Sólo con modelos 👁 en la nube; se reducen a 1600 px</td><td>15 MB</td></tr>
 </table></div>
 <div class="box tip"><b class="t">Consejo</b><p>Los adjuntos ocupan contexto. Con el modelo local (16 000 tokens) cabe poco texto: para documentos largos usa un modelo en la nube.</p></div>
@@ -399,7 +402,7 @@ details.faq > :last-child{margin-bottom:12px}
 </ul>
 <figure><img src="img/27-memoria-sugerencia.png" alt="Sugerencia de guardar un dato en la memoria bajo una respuesta" loading="lazy"><figcaption>Sugerencia automática: al contar algo de ti en una pregunta, Miolo propone guardarlo. <span class="ui">Guardar</span>, <span class="ui">Editar…</span> antes de guardar, o <span class="ui">No</span> (y no lo vuelve a proponer).</figcaption></figure>
 <p><b>Sugerencias automáticas.</b> Si en una pregunta cuentas algo de ti («tengo dos hijas», «trabajo de enfermero»), tras la respuesta un modelo rápido en la nube extrae esos datos y te propone guardarlos. Nunca se guarda nada sin tu confirmación. Sólo ocurre cuando la pregunta ya se ha enviado a un modelo en la nube (con el modelo local no, para que no salga nada de casa) y se puede desactivar en el propio diálogo.</p>
-<p>Cada usuario ve sólo su memoria. Se guarda en la Raspberry y no se incluye al exportar una sesión.</p>
+<p>Cada usuario ve sólo su memoria. Se guarda en el equipo en el que funciona Miolo y no se incluye al exportar una sesión.</p>
 <div class="box tip"><b class="t">Consejo</b><p>Los documentos se envían en <b>cada</b> pregunta de la carpeta: incluye sólo lo necesario. Para un documento puntual es mejor adjuntarlo a una pregunta (<a href="#adjuntos">📎</a>).</p></div>
 </section>
 
@@ -493,8 +496,29 @@ details.faq > :last-child{margin-bottom:12px}
 </section>
 
 <!-- ============================================================ 13 -->
+<section id="escritorio">
+<h2><span class="n">13</span>Versión de escritorio (Windows)</h2>
+<p>Miolo también se puede instalar en un PC con <b>Windows 10 u 11</b> (64 bits) como una aplicación normal: icono en el menú Inicio, su propia ventana y nada más que instalar. Es la misma aplicación que la del servidor, con estas diferencias:</p>
+<ul>
+  <li><b>Una sola persona, sin contraseña.</b> No hay cuentas, ni «Conectarse como…», ni administración de usuarios. En lugar de tu nombre, arriba a la derecha aparece <span class="ui">Menú</span>.</li>
+  <li><b>Sólo responde a su propia ventana.</b> Escucha únicamente en el propio PC y cada vez que se abre crea una llave aleatoria que sólo conoce su ventana: ni otros equipos de la red ni las páginas web que visites pueden usarlo.</li>
+  <li><b>Modelos locales</b>: se descargan desde <span class="ui">🤖 Modelos → ⬇ Descargar…</span>. Miolo lleva dentro llama.cpp en dos versiones: una que usa la <b>tarjeta gráfica</b> (Vulkan: NVIDIA, AMD e Intel) y otra que usa sólo el <b>procesador</b>. Elige sola la de gráfica si encuentra una compatible; en <span class="ui">🤖 Modelos → Dónde se ejecuta el modelo</span> se puede forzar una u otra (útil si con la gráfica da errores).</li>
+  <li><b>Claves de servicios</b> (<span class="ui">Menú → 🔑 Claves de servicios…</span>): las de OpenRouter, Gemini, Groq, NVIDIA, Cloudflare, Tavily y Artificial Analysis se pegan ahí. Todas son gratuitas y opcionales. Se guardan cifradas con tu cuenta de Windows y no se vuelven a mostrar: sólo se ve si están configuradas.</li>
+  <li><b>Info ▾</b> muestra los datos del PC: modelo del equipo, Windows, procesador, gráficas con su memoria, RAM, archivo de paginación y uso de CPU (y el de la gráfica si es NVIDIA).</li>
+  <li>Los enlaces de las respuestas se abren en tu navegador; el manual y los detalles de los modelos, en otra ventana de Miolo.</li>
+  <li>Al cerrar la ventana se para el modelo local y se libera la memoria.</li>
+</ul>
+<h3>Instalar</h3>
+<ul>
+  <li>Descarga <code>Miolo-…-windows-x64-setup.exe</code> de la página de <a href="https://github.com/mgestal/miolo/releases" target="_blank" rel="noopener">versiones de Miolo en GitHub</a> y ábrelo. Se instala sólo para tu usuario, sin pedir permisos de administrador. También hay una versión portátil (<code>…-portable.zip</code>): se descomprime y se abre <code>Miolo.exe</code>.</li>
+  <li>Como el programa no está firmado digitalmente (la firma es de pago), Windows puede avisar <i>«Windows protegió su PC»</i>: pulsa <span class="ui">Más información</span> → <span class="ui">Ejecutar de todas formas</span>.</li>
+  <li>Tus datos (sesiones, memoria, ajustes, claves y modelos descargados) se guardan en <code>%LOCALAPPDATA%\Miolo</code>. Al desinstalar Miolo se conservan; para borrarlos del todo, elimina esa carpeta.</li>
+</ul>
+</section>
+
+<!-- ============================================================ 14 -->
 <section id="faq">
-<h2><span class="n">13</span>Problemas frecuentes</h2>
+<h2><span class="n">14</span>Problemas frecuentes</h2>
 <details class="faq"><summary>«Saturado» o «demasiadas peticiones» (error 429)</summary>
 <p>Los modelos gratuitos se comparten con mucha gente y a veces se saturan o agotan su cupo diario. La aplicación ya reintenta sola con otro modelo; si aun así falla, pulsa <span class="ui">Reintentar</span> pasado un minuto, o <span class="ui">Probar con otro modelo</span>.</p></details>
 <details class="faq"><summary>Mi pregunta pone «En cola»</summary>

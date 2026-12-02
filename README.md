@@ -7,7 +7,12 @@
 - un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
 - **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI y Kilo. Cada proveedor es opcional y se activa poniendo su clave de API (Kilo no necesita clave: está siempre activo).
 
-> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+Se puede usar de dos formas, con el mismo código:
+
+- **Servidor** (Raspberry Pi u otro Linux): varios usuarios entran desde el navegador. Es la instalación que se describe más abajo.
+- **Aplicación de escritorio para Windows** 10/11: un instalador (`Miolo-…-windows-x64-setup.exe`) o una versión portátil, en [Releases](https://github.com/mgestal/miolo/releases). Una sola persona, sin contraseña, con su propia ventana; lleva dentro llama.cpp (gráfica Vulkan o sólo procesador) y descarga los modelos desde la propia aplicación. Ver [Versión de escritorio](#versión-de-escritorio-windows).
+
+> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 (or as a single-user Windows desktop app) plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
 
 ## Funciones
 
@@ -20,7 +25,8 @@
 - Chat con streaming, razonamiento visible (🧠), imágenes en los modelos de visión (👁), PDF a texto, carpetas con documentos e instrucciones, plantillas, búsqueda y modo oscuro.
 - Página **Detalles de los modelos** (`/modelos`): un catálogo de todos los modelos por proveedor (contexto, parámetros, razonamiento, visión y límites), que se actualiza solo.
 - Límites de cada proveedor visibles en la web, una cola cuando se alcanza el límite por minuto y un modelo de reserva si el elegido está saturado.
-- Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas de la Raspberry (RAM, temperatura, CPU).
+- Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas del equipo en el que se ejecuta (sistema, procesador, gráfica, RAM, uso de CPU y, según el equipo, temperatura o uso de la gráfica).
+- ⬇ Descarga de modelos locales desde la web: catálogo de GGUF de Hugging Face (0,8B a 35B) con una estimación de si cada uno irá fluido en ese equipo; la descarga se comprueba con SHA-256.
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
 - Respuestas con formato: tablas, listas, enlaces, código y fórmulas matemáticas en LaTeX (`$…$`, `$$…$$`), dibujadas con KaTeX.
@@ -40,6 +46,11 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | Fichero | Qué es |
 |---|---|
 | `app.py` | Servidor HTTP: login, API, proxy de streaming, control de llama-server y estadísticas |
+| `engine.py` | Arranque y parada de llama-server: servicio systemd (servidor) o proceso propio (escritorio), con detección de gráficas |
+| `hostinfo.py` | Datos del equipo (Linux/Raspberry, Windows, macOS): sistema, procesador, gráficas, memoria, uso de CPU, temperatura |
+| `catalog.py` | Catálogo de modelos descargables (tamaño y SHA-256 de cada GGUF), estimación de si caben y descargas |
+| `keystore.py` | Lectura y escritura de las claves de API (ficheros 600 en el servidor; cifradas con DPAPI en Windows) |
+| `pdftext.py` | Texto de los PDF: `pdftotext` si está, si no `pypdf` |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
 | `links.py` | Lectura de enlaces: descarga segura (solo IP públicas, también tras redirecciones), texto de HTML/PDF y recorte por relevancia |
@@ -49,7 +60,9 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `manual/` | Manual de usuario con capturas |
 | `icons/` | Icono de la aplicación (SVG, PNG, favicon) y manifiesto web |
 | `vendor/` | Librerías de terceros servidas por la propia web, sin CDN: [KaTeX](https://katex.org) 0.19.1 (licencia MIT, en `vendor/katex-0.19.1/LICENSE.txt`) para las fórmulas |
-| `deploy/` | Plantillas de los servicios systemd y de la configuración de Apache |
+| `deploy/raspberry/` | Plantillas de los servicios systemd, la configuración de Apache y la copia de seguridad del servidor |
+| `desktop/` | Versión de escritorio: `launcher.py` (ventana y arranque), `requirements.txt` y `windows/` (PyInstaller, instalador Inno Setup, icono) |
+| `.github/workflows/windows.yml` | Compila, prueba y publica la versión de Windows en GitHub |
 | `data/` | Se crea al arrancar y guarda usuarios, sesiones y uso. **No se versiona.** |
 
 ## Requisitos
@@ -65,7 +78,7 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 
 ## Instalación
 
-Los comandos suponen que el usuario que ejecutará el servicio es el usuario actual (`$USER`), que la web se instala en `/var/www/llm` y que llama.cpp y los modelos se ponen en `~/llm`. Si cambias alguna ruta, cámbiala también en los ficheros de `deploy/`.
+Los comandos suponen que el usuario que ejecutará el servicio es el usuario actual (`$USER`), que la web se instala en `/var/www/llm` y que llama.cpp y los modelos se ponen en `~/llm`. Si cambias alguna ruta, cámbiala también en los ficheros de `deploy/raspberry/`.
 
 ### 1. Paquetes del sistema
 
@@ -106,7 +119,7 @@ El servicio escribe en `/var/www/llm/data`, que se crea con permisos 700. Por es
 
 ```bash
 mkdir -p ~/.config/systemd/user ~/.config/llm-web
-cp /var/www/llm/deploy/llama-qwen.service /var/www/llm/deploy/llm-webui.service ~/.config/systemd/user/
+cp /var/www/llm/deploy/raspberry/llama-qwen.service /var/www/llm/deploy/raspberry/llm-webui.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now llm-webui.service
 ```
@@ -144,7 +157,7 @@ Después abre <http://localhost:8090/>.
 ```bash
 sudo apt install -y apache2
 sudo a2enmod proxy proxy_http headers
-sudo cp /var/www/llm/deploy/apache-miolo.conf /etc/apache2/conf-available/miolo.conf
+sudo cp /var/www/llm/deploy/raspberry/apache-miolo.conf /etc/apache2/conf-available/miolo.conf
 sudo a2enconf miolo
 sudo systemctl reload apache2
 ```
@@ -193,15 +206,35 @@ Crea un bot con [@BotFather](https://t.me/BotFather). Guarda el token en un fich
 
 ### 9. Copia de seguridad diaria (recomendada)
 
-`deploy/backup.sh` comprime la carpeta `data/` (usuarios, sesiones, carpetas, plantillas, ficheros subidos y registro de uso), conserva las copias de los últimos 15 días en `~/llm/backups` y, si tienes [rclone](https://rclone.org) configurado, las sube también a un remoto (Google Drive, por ejemplo) y comprueba que han llegado enteras. Si están los ficheros de Telegram, avisa del resultado. Las claves de los proveedores no se copian.
+`deploy/raspberry/backup.sh` comprime la carpeta `data/` (usuarios, sesiones, carpetas, plantillas, ficheros subidos y registro de uso), conserva las copias de los últimos 15 días en `~/llm/backups` y, si tienes [rclone](https://rclone.org) configurado, las sube también a un remoto (Google Drive, por ejemplo) y comprueba que han llegado enteras. Si están los ficheros de Telegram, avisa del resultado. Las claves de los proveedores no se copian.
 
 ```bash
 crontab -e
 # añade (ajusta el destino de rclone; vacío = sólo copia local):
-30 1 * * * RCLONE_DEST=GoogleDrive:Raspberry/Miolo /var/www/llm/deploy/backup.sh >> $HOME/llm/backups/backup.log 2>&1
+30 1 * * * RCLONE_DEST=GoogleDrive:Raspberry/Miolo /var/www/llm/deploy/raspberry/backup.sh >> $HOME/llm/backups/backup.log 2>&1
 ```
 
 Variables: `MIOLO_DATA`, `BACKUP_DIR`, `RETENTION_DAYS`, `RCLONE_DEST`, `TELEGRAM_TOKEN_FILE` y `TELEGRAM_CHAT_FILE` (los valores por defecto están al principio del script). Para restaurar: detén `llm-webui`, descomprime `miolo_data_FECHA.tar.gz` dentro de `/var/www/llm` (recrea `data/`) y vuelve a arrancarlo.
+
+## Versión de escritorio (Windows)
+
+Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada de lo anterior: descarga de [Releases](https://github.com/mgestal/miolo/releases) el instalador `Miolo-…-windows-x64-setup.exe` (se instala para tu usuario, sin permisos de administrador) o la versión portátil `…-portable.zip`. Como no está firmado, Windows puede mostrar «Windows protegió su PC»: «Más información» → «Ejecutar de todas formas».
+
+- **Un solo usuario, sin contraseña.** El servidor sólo escucha en `127.0.0.1`, comprueba la cabecera `Host` y exige un token aleatorio que el lanzador genera en cada arranque y sólo conoce su ventana (pywebview, con WebView2).
+- **Modelo local:** incluye llama.cpp en dos versiones (Vulkan y sólo procesador). Al arrancar se usa la de Vulkan si `llama-server --list-devices` encuentra alguna gráfica; se puede forzar en 🤖 Modelos. Los modelos se descargan desde la web (⬇ Descargar…).
+- **Claves:** se escriben en Menú → 🔑 Claves de servicios y se guardan cifradas con DPAPI (sólo las puede leer ese usuario de Windows en ese PC). Nunca se devuelven a la página.
+- **Datos:** `%LOCALAPPDATA%\Miolo` (`data`, `keys`, `models`, `miolo.log`). El desinstalador los conserva.
+
+### Compilarla
+
+La compila [GitHub Actions](.github/workflows/windows.yml) en un equipo Windows: instala `desktop/requirements.txt`, descarga llama.cpp (versión fijada y comprobada con SHA-256), empaqueta con PyInstaller (`desktop/windows/miolo.spec`), ejecuta un autotest (`Miolo.exe --selftest`: servidor, token, PDF, claves cifradas, descarga del modelo más pequeño, llama.cpp y una respuesta) y crea el instalador con Inno Setup (`desktop/windows/miolo.iss`). Al subir una etiqueta `v*` publica el instalador y el zip en Releases (como pre-release si la etiqueta lleva «-», p. ej. `v2.0.0-beta.1`).
+
+Para probarla sin compilar en cualquier sistema (con pywebview instalado y llama.cpp en `desktop/llama/cpu/`):
+
+```bash
+pip install -r desktop/requirements.txt
+MIOLO_LLAMA_DIR=/ruta/a/llama.cpp/build/bin python3 desktop/launcher.py
+```
 
 ## Configuración por variables de entorno
 
@@ -219,6 +252,10 @@ Se definen con líneas `Environment=` en `llm-webui.service`:
 | `INITIAL_USERS` | `admin:admin` | Usuarios creados en el primer arranque (`nombre:rol,…`) |
 | `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE`, `CLOUDFLARE_KEY_FILE`, `CLOUDFLARE_ACCOUNT_FILE`, `TAVILY_KEY_FILE` | `~/.config/llm-web/<proveedor>.key` (y `cloudflare.account`) | Ubicación de cada clave |
 | `TELEGRAM_TOKEN_FILE`, `TELEGRAM_CHAT_FILE` | (sin definir) | Activan los avisos por Telegram |
+| `MIOLO_KEY_DIR` | `~/.config/llm-web` | Carpeta de las claves |
+| `MIOLO_ENGINE` | `systemd` (`process` en escritorio) | Cómo se arranca llama-server: servicio systemd o proceso propio |
+| `MIOLO_LLAMA_DIR` | (sin definir) | Con `MIOLO_ENGINE=process`: carpeta con `llama-server` (o subcarpetas `vulkan/` y `cpu/`) |
+| `MIOLO_DESKTOP`, `MIOLO_DESKTOP_TOKEN` | (sin definir) | Los pone el lanzador de escritorio: un solo usuario y el token de la ventana |
 
 ## Actualizar
 
