@@ -1129,6 +1129,22 @@ def save_store(data):
     write_atomic(STORE, json.dumps(data, ensure_ascii=False))
 
 
+TOMB_DAYS = 60  # lo borrado se recuerda este tiempo para que la sincronización no lo vuelva a traer
+
+
+def tomb_add(d, kind, oid, owner, when=None):
+    """Anota en el almacén que se ha borrado algo (sesión, carpeta o plantilla)."""
+    lim = now_ms() - TOMB_DAYS * 86400_000
+    t = d.setdefault("deleted", {}).setdefault(kind, {})
+    for k in [k for k, v in t.items() if v.get("t", 0) < lim]:
+        del t[k]
+    t[oid] = {"t": max(int(when or now_ms()), t.get(oid, {}).get("t", 0)), "owner": owner}
+
+
+def tomb_clear(d, kind, oid):
+    (d.get("deleted") or {}).get(kind, {}).pop(oid, None)
+
+
 def session_summary(s):
     msgs = s.get("messages", [])
     tok = sum((m.get("stats") or {}).get("total") or 0 for m in msgs)  # total puede ser None (respuesta cortada)
@@ -1348,6 +1364,7 @@ def import_data(ctx, obj):
                 if cur is None or transfer.newer(x, cur):
                     x["owner"] = owner
                     cur_all[x["id"]] = x
+                    tomb_clear(d, kind, x["id"])
                     rep[kind] += 1
         # sesiones que apuntan a una carpeta que no existe aquí: «Sin carpeta»
         for x in d["sessions"].values():
@@ -1369,30 +1386,266 @@ def import_data(ctx, obj):
                         rep["memory"] += 1
                 elif x["text"].strip().lower() not in texts and len(m["items"]) < memory.MAX_ITEMS:
                     m["items"].append(x)
+                    m["deleted"].pop(x.get("id"), None)
                     texts.add(x["text"].strip().lower())
                     rep["memory"] += 1
             memory.save(user, m)
     keys = obj.get("keys") if isinstance(obj.get("keys"), dict) else {}
     if keys and export_keys_allowed(ctx):
-        for k in key_slots():
-            v = keys.get(k["id"])
-            if not isinstance(v, str) or not v.strip():
-                continue
-            if keystore.exists(k["file"]):  # combinar: no se pisa una clave que ya está puesta
-                try:
-                    same = keystore.read(k["file"]) == v.strip()
-                except Exception:
-                    same = False
-                if not same:
-                    rep["keys_kept"].append(k["name"])
-                continue
-            keystore.write(k["file"], v.strip())
-            rep["keys"] += 1
+        rep["keys"], rep["keys_kept"] = add_missing_keys(keys)
+    elif keys:
+        rep["keys_ignored"] = True
+    return rep
+
+
+def add_missing_keys(values):
+    """Añade las claves que falten; una clave que ya está puesta no se pisa. Devuelve (añadidas, nombres de las
+    que se han conservado por ser distintas)."""
+    added, kept = 0, []
+    for k in key_slots():
+        v = values.get(k["id"])
+        if not isinstance(v, str) or not v.strip() or len(v) > 4000:
+            continue
+        if keystore.exists(k["file"]):
+            try:
+                same = keystore.read(k["file"]) == v.strip()
+            except Exception:
+                same = False
+            if not same:
+                kept.append(k["name"])
+            continue
+        keystore.write(k["file"], v.strip())
+        added += 1
+    if added:
         _kf_cache.clear()
         for prov in providers.PROVIDERS.values():
             prov.cache["t"] = 0  # volver a pedir la lista de modelos con las claves nuevas
-    elif keys:
-        rep["keys_ignored"] = True
+    return added, kept
+
+
+def key_values():
+    out = {}
+    for k in key_slots():
+        try:
+            v = keystore.read(k["file"]) if keystore.exists(k["file"]) else None
+        except Exception:
+            v = None
+        if v:
+            out[k["id"]] = v
+    return out
+
+
+def sync_keys(b):
+    """Servidor: claves entre un equipo de escritorio (de un administrador) y la web. El equipo manda la huella
+    de las suyas («fps»); se le devuelven las que le faltan, las que faltan aquí y las que son distintas. Con
+    «add» manda las que faltan aquí, que sólo se añaden si siguen faltando."""
+    have = key_values()
+    names = {k["id"]: k["name"] for k in key_slots()}
+    out = {}
+    fps = b.get("fps")
+    if isinstance(fps, dict):
+        out["values"] = {k: v for k, v in have.items() if k not in fps}
+        out["missing"] = [k for k in fps if k in names and k not in have]
+        out["differ"] = [names[k] for k, fp in fps.items() if k in have and sync.key_fp(have[k]) != fp]
+    if isinstance(b.get("add"), dict):
+        out["added"], out["kept"] = add_missing_keys(b["add"])
+    return out
+
+
+# ---- sincronización de datos entre el escritorio y el servidor (sesiones, carpetas, plantillas y memoria)
+# Cada lado describe lo que tiene con su versión (fecha de cambio) y lo borrado; el escritorio decide qué bajar,
+# qué subir y qué borrar (sync.sync_data) y los dos aplican lo que les llega con las mismas reglas: se queda la
+# versión más reciente y nada borrado vuelve si no se cambió después de borrarlo.
+SYNC_KINDS = ("projects", "sessions", "templates", "memory")
+SYNC_ID = re.compile(r"^[0-9A-Za-z_-]{4,40}$")
+
+
+def obj_version(x):
+    return max(int(x.get("updated") or 0), int(x.get("created") or 0))
+
+
+def _visible(kind, x, user):
+    return x.get("owner") in ((user, "*") if kind == "templates" else (user,))
+
+
+def _file_bytes(fids, user):
+    n = 0
+    for fid in fids:
+        try:
+            meta = json.loads((FILES_DIR / (fid + ".json")).read_text(encoding="utf-8"))
+            if meta.get("owner") == user:
+                n += int(meta.get("size") or 0) * 4 // 3
+        except (OSError, ValueError):
+            pass
+    return n
+
+
+def local_sync_api(user):
+    """Escritorio: las operaciones de sincronización sobre este equipo, para sync.sync_data."""
+    return {"manifest": lambda kinds: data_manifest(user, kinds),
+            "get": lambda kind, ids: data_get(user, kind, ids),
+            "put": lambda kind, **kw: data_put(user, "admin", kind, **kw),
+            "key_fps": lambda: {k: sync.key_fp(v) for k, v in key_values().items()},
+            "key_values": lambda ids: {k: v for k, v in key_values().items() if k in ids},
+            "add_keys": add_missing_keys,
+            "new_id": lambda: uuid.uuid4().hex[:12]}
+
+
+def data_manifest(user, kinds):
+    with store_lock:
+        d = load_store()
+    tomb = d.get("deleted") or {}
+    out = {}
+    for kind in ("projects", "sessions", "templates"):
+        if kind not in kinds:
+            continue
+        items = {}
+        for oid, x in d.get(kind, {}).items():
+            if not _visible(kind, x, user):
+                continue
+            txt = json.dumps(x, ensure_ascii=False)
+            e = {"v": obj_version(x), "s": len(txt.encode()) + (_file_bytes(set(FILE_REF.findall(txt)), user)
+                                                               if kind == "sessions" else 0)}
+            if kind == "templates" and x.get("owner") == "*":
+                e["g"] = True
+            items[oid] = e
+        dels = {oid: v.get("t", 0) for oid, v in tomb.get(kind, {}).items()
+                if v.get("owner") in ((user, "*") if kind == "templates" else (user,))}
+        out[kind] = {"items": items, "deleted": dels}
+    if "memory" in kinds:
+        with memory.lock:
+            m = memory.load(user)
+        out["memory"] = {
+            "items": {x["id"]: {"v": obj_version(x), "s": len(json.dumps(x, ensure_ascii=False).encode()),
+                                "h": hashlib.sha256(memory._norm(x.get("text", "")).encode()).hexdigest()[:16]}
+                      for x in m["items"] if isinstance(x.get("id"), str)},
+            "deleted": dict(m["deleted"]),
+            "prefs": {"t": m.get("prefs_t") or 0, "suggest": m["suggest"], "dismissed": m["dismissed"]}}
+    return out
+
+
+def data_get(user, kind, ids):
+    ids = {str(i) for i in ids or []}
+    if kind == "memory":
+        with memory.lock:
+            m = memory.load(user)
+        return {"items": [x for x in m["items"] if x.get("id") in ids], "files": {}}
+    if kind not in SYNC_KINDS:
+        raise ValueError("tipo desconocido")
+    with store_lock:
+        d = load_store()
+    items = [x for oid, x in d.get(kind, {}).items() if oid in ids and _visible(kind, x, user)]
+    files = {}
+    if kind == "sessions":
+        for fid in set(FILE_REF.findall(json.dumps(items))):
+            meta, raw = load_file(fid, user)
+            if meta:
+                files[fid] = {"meta": meta, "data": base64.b64encode(raw).decode()}
+    return {"items": items, "files": files}
+
+
+def _put_files(user, files):
+    for fid, f in (files or {}).items():
+        if not FILE_ID.match(str(fid)) or not isinstance(f, dict) or (FILES_DIR / (fid + ".json")).exists():
+            continue
+        try:
+            raw = base64.b64decode(f.get("data") or "", validate=True)
+        except ValueError:
+            continue
+        m = f.get("meta") or {}
+        FILES_DIR.mkdir(parents=True, exist_ok=True)
+        (FILES_DIR / (fid + ".bin")).write_bytes(raw)
+        write_atomic(FILES_DIR / (fid + ".json"), json.dumps(
+            {"owner": user, "name": str(m.get("name") or "imagen")[:120], "type": str(m.get("type") or "application/octet-stream"),
+             "size": len(raw), "created": int(m.get("created") or now_ms())}))
+
+
+def data_put(user, role, kind, items=None, deleted=None, files=None, prefs=None):
+    """Aplica lo que llega de la otra parte. Devuelve cuántas cosas se han guardado y borrado de verdad."""
+    rep = {"saved": 0, "deleted": 0}
+    items = [x for x in (items or []) if isinstance(x, dict) and SYNC_ID.match(str(x.get("id") or ""))]
+    deleted = {str(k): int(v) for k, v in (deleted or {}).items() if SYNC_ID.match(str(k)) and isinstance(v, (int, float))}
+    if kind == "memory":
+        with memory.lock:
+            m = memory.load(user)
+            texts = {memory._norm(x.get("text", "")) for x in m["items"]}
+            for x in items:
+                text = memory.clean_text(x.get("text"))
+                if not text:
+                    continue
+                x = {"id": x["id"], "text": text, "on": bool(x.get("on", True)), "pin": bool(x.get("pin")),
+                     "local": bool(x.get("local")), "src": x.get("src") if x.get("src") in ("manual", "recordar", "sugerida") else "manual",
+                     "created": int(x.get("created") or 0), "updated": int(x.get("updated") or 0), "used": int(x.get("used") or 0)}
+                if m["deleted"].get(x["id"], 0) > obj_version(x):
+                    continue
+                i = next((i for i, y in enumerate(m["items"]) if y.get("id") == x["id"]), None)
+                if i is not None:
+                    if obj_version(x) > obj_version(m["items"][i]):
+                        x["used"] = max(x["used"], m["items"][i].get("used", 0))
+                        m["items"][i] = x
+                        rep["saved"] += 1
+                elif memory._norm(text) not in texts and len(m["items"]) < memory.MAX_ITEMS:
+                    m["items"].append(x)
+                    texts.add(memory._norm(text))
+                    m["deleted"].pop(x["id"], None)
+                    rep["saved"] += 1
+            for oid, t in deleted.items():
+                cur = next((y for y in m["items"] if y.get("id") == oid), None)
+                if cur and obj_version(cur) <= t:
+                    m["items"].remove(cur)
+                    rep["deleted"] += 1
+                if not cur or obj_version(cur) <= t:
+                    m["deleted"][oid] = max(t, m["deleted"].get(oid, 0))
+            if isinstance(prefs, dict):
+                dis = [x for x in prefs.get("dismissed") or [] if isinstance(x, str)]
+                m["dismissed"] = (m["dismissed"] + [x for x in dis if x not in m["dismissed"]])[-200:]
+                if int(prefs.get("t") or 0) > (m.get("prefs_t") or 0):
+                    m["suggest"], m["prefs_t"] = bool(prefs.get("suggest")), int(prefs["t"])
+            memory.prune_deleted(m)
+            memory.save(user, m)
+        return rep
+    if kind not in SYNC_KINDS:
+        raise ValueError("tipo desconocido")
+    if kind == "sessions":
+        _put_files(user, files)
+    with store_lock:
+        d = load_store()
+        objs = d.setdefault(kind, {})
+        tomb = d.get("deleted", {}).get(kind, {})
+        for x in items:
+            x = dict(x)
+            owner = "*" if kind == "templates" and x.get("owner") == "*" else user
+            if owner == "*" and role != "admin":
+                continue  # las plantillas compartidas sólo las cambia un administrador
+            cur = objs.get(x["id"])
+            if cur is not None and cur.get("owner") != owner:
+                continue
+            if tomb.get(x["id"], {}).get("t", 0) > obj_version(x):
+                continue  # se borró después de esta versión
+            if cur is None or obj_version(x) > obj_version(cur):
+                x["owner"] = owner
+                if kind == "sessions" and x.get("project_id") and \
+                        d.get("projects", {}).get(x["project_id"], {}).get("owner") != user:
+                    x["project_id"] = None
+                objs[x["id"]] = x
+                tomb_clear(d, kind, x["id"])
+                rep["saved"] += 1
+        for oid, t in deleted.items():
+            cur = objs.get(oid)
+            if cur is not None and (not _visible(kind, cur, user) or (cur.get("owner") == "*" and role != "admin")):
+                continue
+            if cur is not None and obj_version(cur) <= t:
+                del objs[oid]
+                rep["deleted"] += 1
+                if kind == "sessions":
+                    delete_files([im.get("id") for mm in cur.get("messages", []) for im in mm.get("images", [])])
+                if kind == "projects":
+                    for s in d.get("sessions", {}).values():
+                        if s.get("project_id") == oid:
+                            s["project_id"] = None
+            if cur is None or obj_version(cur) <= t:
+                tomb_add(d, kind, oid, cur.get("owner") if cur else user, t)
+        save_store(d)
     return rep
 
 
@@ -1673,8 +1926,19 @@ class Handler(BaseHTTPRequestHandler):
             desktop_adopt(d["user"])
             return self.send_json(sync.status())
         if p == ["api", "server", "sync"] and self.command == "POST":
-            threading.Thread(target=sync.sync_now, daemon=True).start()
-            return self.send_json({"ok": True})
+            b = self.body_json()
+            kinds = [k for k in (b.get("kinds") or []) if k in SYNC_KINDS]
+            threading.Thread(target=sync.sync_now, daemon=True).start()  # el uso, como siempre
+            if not kinds and not b.get("keys"):
+                return self.send_json({"ok": True})
+            try:
+                rep = sync.sync_data(local_sync_api(ctx["user"]), kinds, bool(b.get("keys")))
+            except PermissionError as e:
+                return self.err(403, str(e) if str(e) != "sesión caducada" else
+                                "El servidor ha cerrado la sesión de este equipo: vuelve a entrar.")
+            except (ConnectionError, RuntimeError, ValueError) as e:
+                return self.err(502, str(e))
+            return self.send_json({"ok": True, "report": rep})
         if p == ["api", "server", "logout"] and self.command == "POST":
             sync.forget() if self.body_json().get("forget") else sync.logout()
             return self.send_json(sync.status())
@@ -1769,6 +2033,28 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"records": out, "rx": rx})
         if p == ["api", "sync", "report"] and self.command == "GET":
             return self.send_json(usage_payload(dev["user"], dev["role"], self.query()))
+        if p == ["api", "sync", "data"] and self.command == "GET":  # qué hay (versiones y borrados)
+            kinds = [k for k in self.query().get("kinds", [""])[0].split(",") if k in SYNC_KINDS]
+            return self.send_json(data_manifest(dev["user"], kinds))
+        if p == ["api", "sync", "data", "get"] and self.command == "POST":
+            b = self.body_json()
+            try:
+                return self.send_json(data_get(dev["user"], str(b.get("kind")), (b.get("ids") or [])[:2000]))
+            except ValueError as e:
+                return self.err(400, str(e))
+        if p == ["api", "sync", "data", "put"] and self.command == "POST":
+            if int(self.headers.get("Content-Length") or 0) > 64_000_000:
+                return self.err(413, "Envío demasiado grande.")
+            b = self.body_json()
+            try:
+                return self.send_json(data_put(dev["user"], dev["role"], str(b.get("kind")), b.get("items"),
+                                               b.get("deleted"), b.get("files"), b.get("prefs")))
+            except ValueError as e:
+                return self.err(400, str(e))
+        if p == ["api", "sync", "keys"] and self.command == "POST":
+            if dev["role"] != "admin":
+                return self.err(403, "Sólo un administrador puede sincronizar las claves del servidor.")
+            return self.send_json(sync_keys(self.body_json()))
         return self.send_error(404)
 
     def account_routes(self, p):
@@ -2312,6 +2598,7 @@ class Handler(BaseHTTPRequestHandler):
                 if b.get("note"):
                     doc["note"] = True
                 docs.append(doc)
+                proj["updated"] = now_ms()
                 save_store(d)
             self.send_json({k: v for k, v in doc.items() if k != "text"}, 201)
         elif p == ["api", "templates"]:
@@ -2322,6 +2609,7 @@ class Handler(BaseHTTPRequestHandler):
             glob = bool(b.get("global")) and ctx["role"] == "admin"
             t = {"id": uuid.uuid4().hex[:10], "name": name, "text": text[:20000],
                  "owner": "*" if glob else ctx["user"], "author": ctx["user"], "created": now_ms()}
+            t["updated"] = t["created"]
             with store_lock:
                 d = load_store()
                 d.setdefault("templates", {})[t["id"]] = t
@@ -2431,6 +2719,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.err(400, "La carpeta ya tiene demasiado texto en documentos.")
                 doc.update(name=str(b.get("name") or doc["name"])[:120], text=text, chars=len(text),
                            tokens=round(len(text) / 3.5), updated=now_ms())
+                proj["updated"] = now_ms()
                 save_store(d)
             return self.send_json({k: v for k, v in doc.items() if k != "text"})
         if p == ["api", "memory"]:  # preferencias (sugerencias automáticas)
@@ -2441,16 +2730,24 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.err(400, str(e))
             return self.send_json(it) if it else self.err(404, "no existe")
-        if len(p) == 3 and p[1] == "templates":  # renombrar (mismos permisos que borrar)
-            name = str(self.body_json().get("name") or "").strip()[:80]
-            if not name:
-                return self.err(400, "Falta el nombre.")
+        if len(p) == 3 and p[1] == "templates":  # renombrar o cambiar el texto (mismos permisos que borrar)
+            b = self.body_json()
+            name = str(b.get("name") or "").strip()[:80] if "name" in b else None
+            text = str(b.get("text") or "").strip()[:20000] if "text" in b else None
+            if name == "" or text == "":
+                return self.err(400, "Falta el nombre o el texto.")
+            if name is None and text is None:
+                return self.err(400, "Nada que cambiar.")
             with store_lock:
                 d = load_store()
                 t = d.get("templates", {}).get(p[2])
                 if not t or not (t["owner"] == ctx["user"] or (t["owner"] == "*" and ctx["role"] == "admin")):
                     return self.err(404, "no existe")
-                t["name"] = name
+                if name is not None:
+                    t["name"] = name
+                if text is not None:
+                    t["text"] = text
+                t["updated"] = now_ms()
                 save_store(d)
             return self.send_json(t)
         if len(p) != 3 or p[1] not in ("projects", "sessions"):
@@ -2466,6 +2763,7 @@ class Handler(BaseHTTPRequestHandler):
                     obj["name"] = str(b["name"]).strip()[:80] or obj["name"]
                 if "instructions" in b:
                     obj["instructions"] = str(b["instructions"] or "")[:20000]
+                obj["updated"] = now_ms()
             else:
                 for k in ("title", "messages", "settings"):
                     if k in b:
@@ -2563,6 +2861,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not proj or proj.get("owner") != ctx["user"]:
                     return self.err(404, "no existe")
                 proj["docs"] = [x for x in proj.get("docs", []) if x["id"] != p[4]]
+                proj["updated"] = now_ms()
                 save_store(d)
             return self.send_json({"ok": True})
         if len(p) == 3 and p[1] == "templates":
@@ -2572,6 +2871,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not t or not (t["owner"] == ctx["user"] or (t["owner"] == "*" and ctx["role"] == "admin")):
                     return self.err(404, "no existe")
                 del d["templates"][p[2]]
+                tomb_add(d, "templates", p[2], t["owner"])
                 save_store(d)
             return self.send_json({"ok": True})
         if len(p) != 3 or p[1] not in ("projects", "sessions"):
@@ -2582,6 +2882,7 @@ class Handler(BaseHTTPRequestHandler):
             if not obj or obj.get("owner") != ctx["user"]:
                 return self.err(404, "no existe")
             del d[p[1]][p[2]]
+            tomb_add(d, p[1], p[2], ctx["user"])
             if p[1] == "sessions":  # sus imágenes adjuntas
                 delete_files([im.get("id") for m in obj.get("messages", []) for im in m.get("images", [])])
             if p[1] == "projects":  # sus sesiones pasan a "Sin carpeta"

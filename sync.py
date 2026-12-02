@@ -301,3 +301,163 @@ def remote(method, path, body=None, timeout=20):
     else:
         state.update(online=True, error=None)
     return code, d
+
+
+# ---- sesiones, carpetas, plantillas, memoria y claves (sólo cuando se pulsa «Sincronizar ahora»)
+DATA_KINDS = ("projects", "sessions", "templates", "memory")  # en este orden: las carpetas antes que sus sesiones
+BATCH_BYTES = 3_000_000
+data_lock = threading.Lock()
+
+
+def _base_file():
+    return CONF.with_name("sync_data.json")
+
+
+def _load_base():
+    """Versiones que quedaron iguales en los dos lados en la última sincronización (para ver qué ha cambiado en
+    cada lado desde entonces). Si cambia el servidor o el usuario, se empieza de cero."""
+    c = conf()
+    key = f"{c.get('url')}|{user()}"
+    try:
+        d = json.loads(_base_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    return d.get("base", {}) if d.get("key") == key else {}, key
+
+
+def _call(method, path, body=None):
+    code, d = remote(method, path, body, timeout=180)
+    if code == 401:
+        raise PermissionError("sesión caducada")
+    if code != 200:
+        raise RuntimeError(d.get("error") or f"el servidor respondió {code}")
+    return d
+
+
+def plan(kind, L, R, B, remote_admin=True):
+    """Qué hacer con cada elemento comparando lo local (L), lo del servidor (R) y la última sincronización (B).
+    Devuelve {pull, push, del_local, del_remote, conflicts}."""
+    Li, Ri, Ld, Rd = L.get("items", {}), R.get("items", {}), L.get("deleted", {}), R.get("deleted", {})
+    out = {"pull": [], "push": [], "del_local": {}, "del_remote": {}, "conflicts": []}
+    if kind == "memory":  # la misma nota con otro identificador (p. ej. escrita en los dos sitios): no duplicar
+        lh = {e.get("h") for e in Li.values()}
+        rh = {e.get("h") for e in Ri.values()}
+    for oid in set(Li) | set(Ri):
+        li, ri = Li.get(oid), Ri.get(oid)
+        if li and ri:
+            lv, rv = li["v"], ri["v"]
+            if lv == rv:
+                continue
+            b = B.get(oid)
+            if kind == "sessions" and b is not None and lv > b and rv > b:
+                out["conflicts"].append(oid)  # cambiada en los dos lados: se conservan las dos
+            elif lv > rv and not (li.get("g") and not remote_admin):
+                out["push"].append(oid)
+            elif rv > lv:
+                out["pull"].append(oid)
+        elif li:
+            if oid in Rd and Rd[oid] >= li["v"]:
+                out["del_local"][oid] = Rd[oid]
+            elif not (kind == "memory" and li.get("h") in rh) and not (li.get("g") and not remote_admin):
+                out["push"].append(oid)
+        else:
+            if oid in Ld and Ld[oid] >= ri["v"]:
+                if not (ri.get("g") and not remote_admin):
+                    out["del_remote"][oid] = Ld[oid]
+            elif not (kind == "memory" and ri.get("h") in lh):
+                out["pull"].append(oid)
+    return out
+
+
+def _batches(ids, sizes):
+    cur, n = [], 0
+    for i in ids:
+        s = sizes.get(i, 1000)
+        if cur and n + s > BATCH_BYTES:
+            yield cur
+            cur, n = [], 0
+        cur.append(i)
+        n += s
+    if cur:
+        yield cur
+
+
+def sync_data(local, kinds, keys=False):
+    """Sincroniza lo elegido con el servidor. «local» da las mismas operaciones sobre este equipo:
+    manifest(kinds), get(kind, ids), put(kind, items=, deleted=, files=, prefs=), key_fps(), key_values(ids),
+    add_keys(values) y new_id(). Devuelve un resumen por tipo."""
+    if not user():
+        raise ConnectionError("Este equipo no ha entrado en ningún servidor.")
+    if not data_lock.acquire(blocking=False):
+        raise RuntimeError("Ya hay una sincronización en marcha.")
+    try:
+        kinds = [k for k in DATA_KINDS if k in kinds]
+        rep = {}
+        base, key = _load_base()
+        admin = conf().get("role") == "admin"
+        if kinds:
+            q = urllib.parse.urlencode({"kinds": ",".join(kinds)})
+            R = _call("GET", "/api/sync/data?" + q)
+            L = local["manifest"](kinds)
+            for kind in kinds:
+                r = {"down": 0, "up": 0, "conflicts": 0}
+                Lk, Rk = L.get(kind, {}), R.get(kind, {})
+                p = plan(kind, Lk, Rk, base.get(kind, {}), admin)
+                rsz = {k: e.get("s", 1000) for k, e in Rk.get("items", {}).items()}
+                lsz = {k: e.get("s", 1000) for k, e in Lk.get("items", {}).items()}
+                for ids in _batches(p["pull"], rsz):
+                    got = _call("POST", "/api/sync/data/get", {"kind": kind, "ids": ids})
+                    r["down"] += local["put"](kind, items=got.get("items"), files=got.get("files"))["saved"]
+                for ids in _batches(p["push"], lsz):
+                    got = local["get"](kind, ids)
+                    r["up"] += _call("POST", "/api/sync/data/put", {"kind": kind, **got})["saved"]
+                if p["del_local"]:
+                    r["down"] += local["put"](kind, deleted=p["del_local"])["deleted"]
+                if p["del_remote"]:
+                    r["up"] += _call("POST", "/api/sync/data/put", {"kind": kind, "deleted": p["del_remote"]})["deleted"]
+                for oid in p["conflicts"]:  # la del servidor se guarda como copia; la de aquí sigue con su id
+                    theirs = _call("POST", "/api/sync/data/get", {"kind": kind, "ids": [oid]})
+                    mine = local["get"](kind, [oid])
+                    if not theirs.get("items") or not mine.get("items"):
+                        continue
+                    copy = dict(theirs["items"][0], id=local["new_id"]())
+                    copy["title"] = f"{copy.get('title') or 'Sesión'} (copia del servidor)"
+                    local["put"](kind, items=[copy], files=theirs.get("files"))
+                    m = dict(mine["items"][0])
+                    m["updated"] = max(Lk["items"][oid]["v"], Rk["items"][oid]["v"]) + 1
+                    local["put"](kind, items=[m])
+                    _call("POST", "/api/sync/data/put", {"kind": kind, "items": [m, copy],
+                                                         "files": {**mine.get("files", {}), **theirs.get("files", {})}})
+                    r["conflicts"] += 1
+                if kind == "memory":
+                    lp, rp = Lk.get("prefs") or {}, Rk.get("prefs") or {}
+                    merged = {"dismissed": list(dict.fromkeys((lp.get("dismissed") or []) + (rp.get("dismissed") or [])))[-200:]}
+                    newest = lp if (lp.get("t") or 0) >= (rp.get("t") or 0) else rp
+                    merged.update(t=newest.get("t") or 0, suggest=newest.get("suggest", True))
+                    local["put"](kind, prefs=merged)
+                    _call("POST", "/api/sync/data/put", {"kind": kind, "prefs": merged})
+                rep[kind] = r
+            # lo que ha quedado igual en los dos lados es la nueva base
+            R2 = _call("GET", "/api/sync/data?" + q)
+            L2 = local["manifest"](kinds)
+            for kind in kinds:
+                li, ri = L2.get(kind, {}).get("items", {}), R2.get(kind, {}).get("items", {})
+                base[kind] = {k: e["v"] for k, e in li.items() if k in ri and ri[k]["v"] == e["v"]}
+            tmp = _base_file().with_suffix(".tmp")
+            tmp.write_text(json.dumps({"key": key, "base": base}), encoding="utf-8")
+            tmp.replace(_base_file())
+        if keys:
+            if not admin:
+                raise PermissionError("Sólo un administrador del servidor puede sincronizar las claves.")
+            got = _call("POST", "/api/sync/keys", {"fps": local["key_fps"]()})
+            added_here, kept = local["add_keys"](got.get("values") or {})
+            missing = got.get("missing") or []
+            added_there = 0
+            if missing:
+                added_there = _call("POST", "/api/sync/keys", {"add": local["key_values"](missing)}).get("added", 0)
+            rep["keys"] = {"down": added_here, "up": added_there,
+                           "differ": sorted(set(got.get("differ") or []) | set(kept))}
+        state.update(online=True, error=None, last_ok=time.time())
+        return rep
+    finally:
+        data_lock.release()

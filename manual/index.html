@@ -379,7 +379,9 @@ details.faq > :last-child{margin-bottom:12px}
 <ul>
   <li>Escribe las instrucciones; se guardan solas.</li>
   <li><span class="ui">📋 Plantillas…</span>: elige una plantilla para usarla. Las marcadas con 🌐 son compartidas por el administrador.</li>
-  <li><span class="ui">💾 Guardar como plantilla</span> guarda el texto actual para reutilizarlo. Con una plantilla elegida aparecen <span class="ui">✎ Renombrar</span> y <span class="ui">🗑 Borrar plantilla</span>.</li>
+  <li><span class="ui">💾 Guardar como plantilla</span> guarda el texto actual para reutilizarlo.</li>
+  <li>Si eliges una plantilla tuya y cambias el texto, aparece <span class="ui">⟳ Actualizar «nombre»</span>: guarda esos cambios en la plantilla.</li>
+  <li><span class="ui">✎ Editar plantillas…</span> abre la lista de tus plantillas: en cada una puedes cambiar el nombre y el texto (<span class="ui">Guardar</span>) o borrarla. El administrador ve también las compartidas 🌐; lo que cambie en ellas lo verán todos.</li>
 </ul>
 
 <h3>Instrucciones y documentos de carpeta</h3>
@@ -499,7 +501,7 @@ details.faq > :last-child{margin-bottom:12px}
   <tr><td>Fijar el modelo por defecto y el archivo del modelo local</td><td></td><td>✔</td></tr>
   <tr><td>Contexto, hilos y auto-parada del modelo local</td><td>—</td><td>✔</td></tr>
   <tr><td>Eliminar modelos del disco</td><td>—</td><td>✔</td></tr>
-  <tr><td>Plantillas compartidas 🌐</td><td>Usarlas</td><td>Crear, renombrar y borrar</td></tr>
+  <tr><td>Plantillas compartidas 🌐</td><td>Usarlas</td><td>Crear, editar y borrar</td></tr>
   <tr><td>Ver el uso de todos, gestionar usuarios, conectarse como otro</td><td>—</td><td>✔</td></tr>
 </table></div>
 </section>
@@ -516,7 +518,16 @@ details.faq > :last-child{margin-bottom:12px}
   <li><b>Servidor y cuenta</b> (<span class="ui">Menú → ☁ Servidor y cuenta…</span>, opcional): si usas Miolo también en un servidor (por ejemplo, tu Raspberry), escribe su dirección (la misma que abres en el navegador, p. ej. <code>https://…/miolo</code>) y entra con tu usuario y contraseña de siempre. A partir de ahí:
     <ul>
       <li>El <b>uso</b> de este PC se guarda también en el servidor, y Miolo baja el de tus otros equipos que usan <b>las mismas claves</b>. Así los cupos que quedan (Gemini, Cloudflare, búsquedas, Kilo…) y las estadísticas de <span class="ui">Uso…</span> cuadran aunque uses Miolo a la vez en varios sitios. Las claves no se envían: sólo una huella que permite saber que son la misma sin poder recuperarlas.</li>
-      <li>Las <b>preguntas a la nube</b> siguen saliendo de este PC con sus propias claves, y tus sesiones, carpetas y memoria se quedan en él (para llevarlas de un sitio a otro, usa <a href="#exportar">Exportar / Importar configuración</a>).</li>
+      <li>Las <b>preguntas a la nube</b> siguen saliendo de este PC con sus propias claves.</li>
+      <li><span class="ui">Sincronizar ahora</span> abre un menú para elegir qué llevar al servidor y traer de él: <b>sesiones</b> (con sus imágenes), <b>carpetas</b> (con instrucciones y documentos), <b>plantillas</b> y <b>memoria</b>. El equipo recuerda lo que marcaste. Al sincronizar:
+        <ul>
+          <li>lo nuevo de cada lado pasa al otro y, si algo ha cambiado en los dos, se queda la versión más reciente;</li>
+          <li>lo que borres en un sitio se borra también en el otro (si no se ha vuelto a cambiar después);</li>
+          <li>si una misma sesión ha seguido en los dos sitios, se conservan las dos: la del servidor aparece como «Título (copia del servidor)»;</li>
+          <li>las plantillas compartidas 🌐 sólo las cambia un administrador; los demás las reciben;</li>
+          <li>si eres <b>administrador</b> del servidor, también puedes marcar <b>Claves de servicios</b>: sólo se añaden las que falten en cada lado y una clave ya puesta nunca se cambia (si son distintas, te lo dice). Viene desmarcada.</li>
+        </ul>
+        Al terminar muestra un resumen de lo recibido y lo enviado. El uso se sigue sincronizando solo; lo demás, sólo cuando lo pides. Para pasar datos sin servidor, usa <a href="#exportar">Exportar / Importar configuración</a>.</li>
       <li>Si el servidor no responde, Miolo sigue funcionando igual y envía el uso pendiente al recuperar la conexión.</li>
       <li>El servidor anota tu último inicio de sesión y tu uso de modelos, como en la web. La primera vez que entras con tu usuario en el PC, lo que ya había en Miolo pasa a ser tuyo; si otra persona entra después con su usuario, ve sólo lo suyo.</li>
       <li><span class="ui">Cerrar sesión</span> (en el menú o en esa ventana) desconecta el PC del servidor; <span class="ui">Olvidar servidor</span> borra también la dirección.</li>

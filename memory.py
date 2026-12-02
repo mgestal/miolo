@@ -53,7 +53,17 @@ def load(user):
     d.setdefault("items", [])
     d.setdefault("suggest", True)
     d.setdefault("dismissed", [])  # sugerencias rechazadas (para no volver a proponerlas)
+    d.setdefault("deleted", {})    # id -> fecha de borrado (para que la sincronización no la resucite)
+    d.setdefault("prefs_t", 0)     # cuándo se cambió «suggest» (gana el cambio más reciente al sincronizar)
     return d
+
+
+TOMB_DAYS = 60
+
+
+def prune_deleted(d):
+    lim = int(time.time() * 1000) - TOMB_DAYS * 86400_000
+    d["deleted"] = {k: t for k, t in d.get("deleted", {}).items() if t >= lim}
 
 
 def save(user, d):
@@ -177,6 +187,9 @@ def remove(user, iid):
         d = load(user)
         n = len(d["items"])
         d["items"] = [x for x in d["items"] if x["id"] != iid]
+        if len(d["items"]) < n:
+            d["deleted"][iid] = int(time.time() * 1000)
+            prune_deleted(d)
         save(user, d)
     return len(d["items"]) < n
 
@@ -186,6 +199,7 @@ def set_prefs(user, b):
         d = load(user)
         if "suggest" in b:
             d["suggest"] = bool(b["suggest"])
+            d["prefs_t"] = int(time.time() * 1000)
         save(user, d)
     return d
 

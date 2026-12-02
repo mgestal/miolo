@@ -251,6 +251,11 @@ h3.dsub{font-size:14px;margin:14px 0 4px}
 .tplbar{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
 .tplbar select{width:auto;max-width:280px}
 .tplbar button{padding:3px 9px;font-size:12.5px}
+.tplrow{padding:10px 0;border-bottom:1px solid var(--line)}
+.tnamebox{display:flex;gap:8px;align-items:center}
+.tplrow .tname{flex:1;min-width:0;max-width:420px}
+.tplrow .ttext{width:100%;box-sizing:border-box;margin-top:6px}
+#tplList{max-height:60vh;overflow:auto}
 code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}
 pre code{padding:0;background:none}
 .empty{color:var(--muted);text-align:center;margin-top:12vh}
@@ -564,7 +569,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       </span>
     </span>
   </div>
-  <div id="sysbox"><div class="tplbar"><select id="tplSel" title="Plantillas de instrucciones: elige una para usarla en esta sesión"><option value="">📋 Plantillas…</option></select><button type="button" id="tplSave" title="Guarda estas instrucciones como plantilla reutilizable">💾 Guardar como plantilla</button><button type="button" id="tplRen" hidden>✎ Renombrar</button><button type="button" id="tplDel" hidden>🗑 Borrar plantilla</button></div><textarea id="system" placeholder="Ej.: Eres un asistente experto en Python. Responde siempre en español y de forma concisa."></textarea><div id="sysFolderNote" class="small muted" hidden></div></div>
+  <div id="sysbox"><div class="tplbar"><select id="tplSel" title="Plantillas de instrucciones: elige una para usarla en esta sesión"><option value="">📋 Plantillas…</option></select><button type="button" id="tplSave" title="Guarda estas instrucciones como plantilla reutilizable">💾 Guardar como plantilla</button><button type="button" id="tplUpd" hidden title="Guarda los cambios de estas instrucciones en la plantilla elegida">⟳ Actualizar plantilla</button><button type="button" id="tplEdit" title="Editar, renombrar o borrar tus plantillas">✎ Editar plantillas…</button></div><textarea id="system" placeholder="Ej.: Eres un asistente experto en Python. Responde siempre en español y de forma concisa."></textarea><div id="sysFolderNote" class="small muted" hidden></div></div>
 
   <main id="main"><div class="wrap"><div id="printhead"></div><div id="chat"></div></div></main>
   <footer id="footer">
@@ -661,7 +666,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 </form></dialog>
 <dialog id="srvDlg" class="mid"><form method="dialog">
   <h2>☁ Servidor y cuenta</h2>
-  <p class="help" style="margin-top:0">Opcional. Con un servidor Miolo (por ejemplo, tu Raspberry) entras con tu usuario de siempre y el servidor guarda el uso de todos tus equipos: los cupos que quedan y las estadísticas cuadran aunque uses Miolo a la vez en varios sitios. Las preguntas, las sesiones y las claves no pasan por el servidor; de cada clave sólo se envía una huella que no permite recuperarla.</p>
+  <p class="help" style="margin-top:0">Opcional. Con un servidor Miolo (por ejemplo, tu Raspberry) entras con tu usuario de siempre y el servidor guarda el uso de todos tus equipos: los cupos que quedan y las estadísticas cuadran aunque uses Miolo a la vez en varios sitios. Las preguntas no pasan por el servidor y de cada clave sólo se envía una huella que no permite recuperarla. Con <b>Sincronizar ahora</b> puedes además llevar al servidor y traer de él tus sesiones, carpetas, plantillas y memoria (y, si eres administrador, las claves).</p>
   <div id="srvState" class="small"></div>
   <div id="srvLogin">
     <div class="row"><label for="sUrl">Dirección del servidor</label><input id="sUrl" type="url" placeholder="https://…/miolo" autocomplete="off" spellcheck="false"></div>
@@ -670,6 +675,26 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
   </div>
   <div class="ferr" id="sErr"></div>
   <div class="btns"><button type="button" id="sForget" class="ghost" hidden>Olvidar servidor</button><button type="button" id="sOut" class="danger" hidden>Cerrar sesión</button><button type="button" id="sNow" hidden>Sincronizar ahora</button><button value="close">Cerrar</button><button type="button" id="sIn" class="primary">Entrar</button></div>
+</form></dialog>
+<dialog id="tplDlg" class="mid"><form method="dialog">
+  <h2>📋 Plantillas de instrucciones</h2>
+  <p class="help" style="margin-top:0" id="tplHelp"></p>
+  <div id="tplList"></div>
+  <div class="ferr" id="tplErr"></div>
+  <div class="btns"><button value="close">Cerrar</button></div>
+</form></dialog>
+<dialog id="syncDlg" class="mid"><form method="dialog">
+  <h2>🔄 Sincronizar con el servidor</h2>
+  <p class="help" style="margin-top:0">Elige qué quieres sincronizar. Lo nuevo de cada lado pasa al otro; si algo ha cambiado en los dos, se queda la versión más reciente, y lo que borres en un sitio se borra también en el otro. Si una misma sesión ha seguido en los dos sitios, se conservan las dos (la del servidor, como «copia del servidor»).</p>
+  <div class="row"><label class="check"><input type="checkbox" class="synck" value="sessions"><span>Sesiones (con sus imágenes)</span></label></div>
+  <div class="row"><label class="check"><input type="checkbox" class="synck" value="projects"><span>Carpetas (con sus instrucciones y documentos)</span></label></div>
+  <div class="row"><label class="check"><input type="checkbox" class="synck" value="templates"><span>Plantillas de instrucciones</span></label></div>
+  <div class="row"><label class="check"><input type="checkbox" class="synck" value="memory"><span>Memoria personal</span></label></div>
+  <div class="row" id="syncKeysRow"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="syncKeys"><span>Claves de servicios <span class="small muted" style="font-weight:400">— sólo se añaden las que falten en cada lado; una clave ya puesta nunca se cambia. Viajan cifradas, con la sesión de este equipo.</span></span></label></div>
+  <div class="small muted">El uso de las claves se sincroniza siempre solo, cada pocos segundos.</div>
+  <div id="syncRes" class="small" style="margin-top:8px"></div>
+  <div class="ferr" id="syncErr"></div>
+  <div class="btns"><button value="close">Cerrar</button><button type="button" id="syncGo" class="primary">Sincronizar</button></div>
 </form></dialog>
 <dialog id="tgDlg" class="mid"><form method="dialog">
   <h2>🔔 Avisos por Telegram</h2>
@@ -1593,6 +1618,7 @@ async function newSession(title, fresh){
 }
 async function openSession(id){
   if (busy) controller?.abort();
+  $("tplSel").value = ""; $("tplUpd").hidden = true;
   cur = id ? await api("sessions/"+id) : null;
   if (cur?.error) cur = null;
   if (cur) selProject = cur.project_id || null;
@@ -2792,7 +2818,7 @@ function ago(t){ if (!t) return "nunca"; const s = Math.round(Date.now()/1000 - 
 async function openSrv(note){
   const s = await api("server");
   if (s.error) return uiAlert(s.error);
-  const inn = !!s.user;
+  const inn = !!s.user; srvRole = s.role || null;
   $("srvState").innerHTML = inn
     ? `Conectado a <b>${esc(s.url)}</b> como <b>${esc(s.user)}</b> (equipo «${esc(s.device || "")}»).<br>` +
       (s.online === false ? `<span class="off">⚠ ${esc(s.error || "Sin conexión")}</span>` : `<span class="on">✓ Última sincronización: ${ago(s.last_ok)}</span>`) +
@@ -2819,7 +2845,45 @@ $("sOut").onclick = async () => {
   await api("server/logout", "POST", {}); location.reload();
 };
 $("sForget").onclick = async () => { await api("server/logout", "POST", {forget: true}); openSrv(); };
-$("sNow").onclick = async () => { await api("server/sync", "POST", {}); setTimeout(openSrv, 2500); };
+let srvRole = null;
+$("sNow").onclick = () => {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem("syncKinds") || "null"); } catch(e){}
+  document.querySelectorAll(".synck").forEach(c => c.checked = saved ? saved.includes(c.value) : true);
+  $("syncKeys").checked = false; $("syncKeysRow").hidden = srvRole !== "admin";
+  $("syncRes").textContent = ""; $("syncErr").textContent = ""; $("syncGo").disabled = false;
+  $("syncDlg").showModal();
+};
+$("syncGo").onclick = async () => {
+  const kinds = [...document.querySelectorAll(".synck")].filter(c => c.checked).map(c => c.value);
+  const keys = srvRole === "admin" && $("syncKeys").checked;
+  try { localStorage.setItem("syncKinds", JSON.stringify(kinds)); } catch(e){}
+  if (busy) return $("syncErr").textContent = "Espera a que termine la respuesta en curso.";
+  $("syncErr").textContent = ""; $("syncRes").textContent = "Sincronizando…"; $("syncGo").disabled = true;
+  try {
+    const r = await api("server/sync", "POST", {kinds, keys});
+    if (r.error){ $("syncRes").textContent = ""; $("syncErr").textContent = r.error; return; }
+    $("syncRes").innerHTML = syncReport(r.report || {}, kinds, keys);
+    const sid = cur?.id;
+    await Promise.all([loadTree(), loadTemplates(), loadMem()]);
+    if (sid && !busy) await openSession(sid).catch(() => openSession(null));
+    openSrv();
+  } finally { $("syncGo").disabled = false; }
+};
+function syncReport(rep, kinds, keys){
+  const names = {sessions: ["sesión", "sesiones"], projects: ["carpeta", "carpetas"], templates: ["plantilla", "plantillas"], memory: ["nota", "notas"], keys: ["clave", "claves"]};
+  const n = (k, x) => `${fmtN(x)} ${names[k][x === 1 ? 0 : 1]}`;
+  const lines = [];
+  for (const k of [...kinds, ...(keys ? ["keys"] : [])]){
+    const r = rep[k]; if (!r) continue;
+    const parts = [], a = x => x === 1 ? "a" : "as";
+    if (r.down) parts.push(`${n(k, r.down)} recibid${a(r.down)}, actualizad${a(r.down)} o borrad${a(r.down)} aquí`);
+    if (r.up) parts.push(`${n(k, r.up)} enviad${a(r.up)} o borrad${a(r.up)} en el servidor`);
+    if (r.conflicts) parts.push(`${n(k, r.conflicts)} cambiad${a(r.conflicts)} en los dos sitios (se conservan las dos versiones)`);
+    if (r.differ?.length) parts.push(`distintas en cada lado, sin tocar: ${esc(r.differ.join(", "))}`);
+    lines.push(`<b>${names[k][1][0].toUpperCase() + names[k][1].slice(1)}</b>: ${parts.length ? parts.join("; ") : "ya estaban iguales"}`);
+  }
+  return `${I("check")} Sincronizado.<br>` + lines.join("<br>");
+}
 
 /* ---------- exportar / importar la configuración ---------- */
 let xMode = null;
@@ -3141,15 +3205,22 @@ async function loadTemplates(){
   templates = r;
   $("tplSel").innerHTML = `<option value="">📋 Plantillas…</option>` +
     (templates.length ? templates.map(t => `<option value="${t.id}" title="${esc(t.text.slice(0, 300))}">${t.owner === "*" ? "🌐 " : ""}${esc(t.name)}</option>`).join("") : `<option disabled>(aún no hay plantillas)</option>`);
-  $("tplDel").hidden = $("tplRen").hidden = true;
+  updTplBtns();
 }
+const tplEditable = t => !!t && (t.owner !== "*" || me?.role === "admin");
+function updTplBtns(){  // «Actualizar plantilla» sólo si las instrucciones salen de una plantilla tuya y han cambiado
+  const t = templates.find(x => x.id === $("tplSel").value), txt = $("system").value.trim();
+  $("tplUpd").hidden = !tplEditable(t) || !txt || txt === t.text;
+  if (t) $("tplUpd").textContent = `⟳ Actualizar «${t.name.length > 24 ? t.name.slice(0, 23) + "…" : t.name}»`;
+}
+$("system").addEventListener("input", updTplBtns);
 $("tplSel").onchange = async () => {
   const t = templates.find(x => x.id === $("tplSel").value);
-  $("tplDel").hidden = $("tplRen").hidden = !t || !(t.owner !== "*" || me.role === "admin");
+  updTplBtns();
   if (!t) return;
   const cur_ = $("system").value.trim();
-  if (cur_ && cur_ !== t.text && !await uiConfirm(`¿Sustituir las instrucciones actuales por la plantilla «${t.name}»?`, "Sustituir")) { $("tplSel").value = ""; $("tplDel").hidden = $("tplRen").hidden = true; return; }
-  $("system").value = t.text; saveSettingsSoon();
+  if (cur_ && cur_ !== t.text && !await uiConfirm(`¿Sustituir las instrucciones actuales por la plantilla «${t.name}»?`, "Sustituir")) { $("tplSel").value = ""; updTplBtns(); return; }
+  $("system").value = t.text; saveSettingsSoon(); updTplBtns();
 };
 $("tplSave").onclick = async () => {
   const text = $("system").value.trim();
@@ -3158,21 +3229,46 @@ $("tplSave").onclick = async () => {
   const global = me.role === "admin" && await uiConfirm(`¿Compartir «${name}» con todos los usuarios?\n\n«Compartir» = la verán todos (🌐). «Cancelar» = sólo para ti.`, "Compartir");
   const r = await api("templates", "POST", {name, text, global});
   if (r.error) return uiAlert(r.error);
-  await loadTemplates(); $("tplSel").value = r.id; $("tplDel").hidden = $("tplRen").hidden = false;
+  await loadTemplates(); $("tplSel").value = r.id; updTplBtns();
 };
-$("tplRen").onclick = async () => {
-  const t = templates.find(x => x.id === $("tplSel").value); if (!t) return;
-  const name = (await uiPrompt("Nuevo nombre de la plantilla:", t.name))?.trim();
-  if (!name || name === t.name) return;
-  const r = await api("templates/" + t.id, "PUT", {name});
+$("tplUpd").onclick = async () => {
+  const t = templates.find(x => x.id === $("tplSel").value), text = $("system").value.trim();
+  if (!tplEditable(t) || !text) return;
+  if (!await uiConfirm(`¿Guardar estas instrucciones en la plantilla «${t.name}»?${t.owner === "*" ? " Es compartida: cambiará para todos." : ""}`, "Actualizar")) return;
+  const r = await api("templates/" + t.id, "PUT", {text});
   if (r.error) return uiAlert(r.error);
-  await loadTemplates(); $("tplSel").value = t.id; $("tplDel").hidden = $("tplRen").hidden = false;
+  await loadTemplates(); $("tplSel").value = t.id; updTplBtns();
 };
-$("tplDel").onclick = async () => {
-  const t = templates.find(x => x.id === $("tplSel").value); if (!t) return;
-  if (!await uiConfirm(`¿Borrar la plantilla «${t.name}»?${t.owner === "*" ? " Es compartida: desaparecerá para todos." : ""}`, "Borrar", true)) return;
-  await api("templates/" + t.id, "DELETE"); await loadTemplates();
-};
+$("tplEdit").onclick = () => { renderTplList(); $("tplDlg").showModal(); };
+function renderTplList(){
+  const mine = templates.filter(tplEditable);
+  $("tplHelp").textContent = me?.role === "admin" ? "Puedes cambiar el nombre y el texto de tus plantillas y de las compartidas (🌐), o borrarlas. Lo que cambies en una compartida lo verán todos."
+    : "Puedes cambiar el nombre y el texto de tus plantillas, o borrarlas. Las compartidas (🌐) sólo las cambia un administrador.";
+  $("tplErr").textContent = "";
+  $("tplList").innerHTML = mine.length ? mine.map(t => `<div class="tplrow" data-id="${t.id}">
+      <div class="tnamebox"><input class="tname" maxlength="80" value="${esc(t.name)}" aria-label="Nombre de la plantilla">${t.owner === "*" ? '<span title="Compartida con todos">🌐</span>' : ""}</div>
+      <textarea class="ttext" rows="4" maxlength="20000" aria-label="Texto de la plantilla">${esc(t.text)}</textarea>
+      <div class="btns" style="justify-content:flex-start;margin-top:4px"><button type="button" class="primary tsave">Guardar</button><button type="button" class="danger tdel">Borrar</button><span class="small muted tmsg"></span></div>
+    </div>`).join("") : `<p class="muted">Aún no tienes plantillas. Escribe unas instrucciones y pulsa «💾 Guardar como plantilla».</p>`;
+}
+$("tplList").addEventListener("click", async e => {
+  const row = e.target.closest(".tplrow"); if (!row) return;
+  const t = templates.find(x => x.id === row.dataset.id); if (!t) return;
+  if (e.target.closest(".tsave")){
+    const name = row.querySelector(".tname").value.trim(), text = row.querySelector(".ttext").value.trim();
+    if (!name || !text) return $("tplErr").textContent = "La plantilla necesita un nombre y un texto.";
+    const r = await api("templates/" + t.id, "PUT", {name, text});
+    if (r.error) return $("tplErr").textContent = r.error;
+    $("tplErr").textContent = ""; Object.assign(t, r);
+    const sel = $("tplSel").value; await loadTemplates(); $("tplSel").value = sel; updTplBtns();
+    row.querySelector(".tmsg").textContent = "Guardada.";
+  } else if (e.target.closest(".tdel")){
+    if (!await uiConfirm(`¿Borrar la plantilla «${t.name}»?${t.owner === "*" ? " Es compartida: desaparecerá para todos." : ""}`, "Borrar", true)) return;
+    const r = await api("templates/" + t.id, "DELETE");
+    if (r.error) return $("tplErr").textContent = r.error;
+    const sel = $("tplSel").value; await loadTemplates(); $("tplSel").value = templates.some(x => x.id === sel) ? sel : ""; updTplBtns(); renderTplList();
+  }
+});
 
 /* ---------- tema: auto (sistema) / claro / oscuro, guardado en este navegador ---------- */
 function setTheme(t){

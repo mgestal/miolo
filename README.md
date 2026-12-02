@@ -53,7 +53,7 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `catalog.py` | Catálogo de modelos descargables (tamaño y SHA-256 de cada GGUF), estimación de si caben y descargas |
 | `keystore.py` | Lectura y escritura de las claves de API (ficheros 600 en el servidor; cifradas con DPAPI en Windows) |
 | `pdftext.py` | Texto de los PDF: `pdftotext` si está, si no `pypdf` |
-| `sync.py` | Escritorio: conexión con un servidor Miolo para centralizar el uso (cola sin conexión, huellas de las claves) |
+| `sync.py` | Escritorio: conexión con un servidor Miolo para centralizar el uso (cola sin conexión, huellas de las claves) y sincronizar sesiones, carpetas, plantillas, memoria y claves |
 | `transfer.py` | Exportar/importar la configuración en un fichero cifrado con contraseña (scrypt + SHAKE-256 + HMAC-SHA256) |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
@@ -229,6 +229,7 @@ Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada d
 
 - **Sin cuentas locales.** El servidor sólo escucha en `127.0.0.1`, comprueba la cabecera `Host` y exige un token aleatorio que el lanzador genera en cada arranque y sólo conoce su ventana (pywebview, con WebView2).
 - **Servidor de uso (opcional):** en Menú → ☁ Servidor y cuenta se escribe la dirección de un servidor Miolo (no va en el código) y se entra con una cuenta de ese servidor. El PC sube su registro de uso (`/api/sync/usage`) y baja el de los otros equipos que usan las mismas claves, identificadas sólo por una huella HMAC-SHA256, para que los cupos y las estadísticas cuadren. Las preguntas siguen saliendo del PC con sus claves. El servidor guarda el último inicio de sesión de cada usuario; del token de cada equipo sólo guarda su SHA-256 (`data/devices.json`). Exige `https://` salvo en la red local o Tailscale.
+- **Sincronizar datos (bajo demanda):** «Sincronizar ahora» abre un menú con casillas (sesiones, carpetas, plantillas, memoria y, para administradores, claves). El PC compara las versiones (`GET /api/sync/data`), baja y sube por partes lo que haya cambiado (`/api/sync/data/get` y `/put`) y aplica las mismas reglas en los dos lados: gana la versión más reciente, lo borrado se recuerda 60 días para que no vuelva, y una sesión cambiada en los dos sitios se conserva dos veces («copia del servidor»). Las claves (`/api/sync/keys`, sólo administradores) sólo se añaden donde falten.
 - **Modelo local:** incluye llama.cpp en dos versiones (Vulkan y sólo procesador). Al arrancar se usa la de Vulkan si `llama-server --list-devices` encuentra alguna gráfica; se puede forzar en 🤖 Modelos. Los modelos se descargan desde la web (⬇ Descargar…).
 - **Claves:** se escriben en Menú → 🔑 Claves de servicios y se guardan cifradas con DPAPI (sólo las puede leer ese usuario de Windows en ese PC). Nunca se devuelven a la página.
 - **Avisos:** «Avisar al terminar» usa el propio Windows (botón de la barra de tareas que parpadea y notificación del sistema), porque WebView2 no deja a la página pedir permiso de notificaciones.
