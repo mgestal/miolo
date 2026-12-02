@@ -20,6 +20,7 @@ import statistics
 import threading
 import time
 
+import keystore
 import providers
 
 PROFILES = [
@@ -134,7 +135,7 @@ def aa_load(data_dir, key_file):
 def aa_fetch():
     """Descarga el catálogo (todas las páginas). Nunca registra la clave."""
     try:
-        key = AA["key_file"].read_text().strip() if AA["key_file"] and AA["key_file"].exists() else None
+        key = keystore.read(AA["key_file"]) if AA["key_file"] else None
         if not key:
             return
         import urllib.request
@@ -170,7 +171,7 @@ def aa_fetch():
 def aa_refresh():
     """Descarga en segundo plano si los datos tienen más de un día (o no hay)."""
     d = AA["data"]
-    if AA["busy"] or not AA["key_file"] or not AA["key_file"].exists():
+    if AA["busy"] or not AA["key_file"] or not keystore.exists(AA["key_file"]):
         return
     if d and time.time() - d["t"] / 1000 < AA_TTL:
         return
@@ -230,7 +231,7 @@ def aa_score(prov_id, mid, name=""):
 def aa_info():
     d = AA["data"]
     if not d:
-        return {"available": False, "error": AA["error"], "has_key": bool(AA["key_file"] and AA["key_file"].exists())}
+        return {"available": False, "error": AA["error"], "has_key": bool(AA["key_file"] and keystore.exists(AA["key_file"]))}
     iis = [m["ii"] for m in d["models"] if m.get("ii") is not None and m["ii"] >= AA_MIN_II]
     return {"available": True, "updated": d["t"], "scored": len(iis), "total": len(d["models"]),
             "min": round(min(iis)), "max": round(max(iis)), "qmin": aa_to_q(min(iis)), "qmax": aa_to_q(max(iis)),
@@ -539,7 +540,7 @@ def plan(prof, a, n=5):
     loc = Ctx.local()
     if loc.get("ready") and not a["vision"] and a["need_ctx"] <= (loc.get("ctx") or 0):
         out.append({"local": True, "pid": "local", "id": loc.get("file"), "key": "local", "name": loc.get("name"),
-                    "provider": "Raspberry Pi", "reason": "último recurso: el modelo local"})
+                    "provider": loc.get("host") or "este equipo", "reason": "último recurso: el modelo local"})
     return out
 
 

@@ -30,7 +30,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.danger{background:var(--danger);border-color:var(--danger);color:#fff}
 button.ghost{border-color:transparent;background:none;padding:2px 6px;color:var(--muted)}
 button.ghost:hover{color:var(--text);background:var(--line)}
-input[type=number],input[type=text],input[type=search],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+input[type=number],input[type=text],input[type=search],input[type=password],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 .muted{color:var(--muted)}.small{font-size:12.5px}
 mark{background:var(--mark);color:inherit;border-radius:2px}
 
@@ -219,6 +219,20 @@ pre{background:var(--code);padding:10px;border-radius:6px;overflow-x:auto}
 #docsList{margin:6px 0 10px}
 dialog.mid{width:min(620px,96vw)}
 #cfgDlg{width:min(960px,96vw)}
+.kf{display:flex;gap:6px}.kf input{flex:1;min-width:0}
+#keyState{font-size:12.5px;margin-left:6px}#keyState.on{color:var(--ok)}
+#profBtn.hasupd::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:2px}
+#mUpd{color:var(--accent);font-weight:600}
+.udev{display:flex;align-items:center;gap:4px;margin-top:3px;white-space:nowrap}.udev .ic{width:13px;height:13px}.udev button{padding:0 5px;min-height:0;font-size:12px}
+#srvState{margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}#srvState:empty{display:none}
+#srvState .on{color:var(--ok)}#srvState .off{color:var(--danger)}
+.dlrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.dlrow .dn{font-weight:600}.dlrow .dd2{font-size:12.5px;color:var(--muted)}.dlrow .dbar{grid-column:1/-1}
+.fit{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:1px}
+.fit.fluido{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.fit.lento{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.fit.no{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
+.fit.rec{background:var(--accent);color:#fff}
 #cfgDlg .cfgcols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 30px}
 #cfgDlg .cfgR{border-left:1px solid var(--line);padding-left:30px}
 #cfgDlg .cfgsub{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
@@ -463,8 +477,12 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <label for="lPass">Contraseña</label><input id="lPass" name="password" type="password" autocomplete="current-password" required>
     <div class="ferr" id="lErr"></div>
     <button type="submit" class="primary">Entrar</button>
-    <p class="lhint muted">Pide tu usuario a quien administra esta Raspberry.</p>
+    <p class="lhint muted">Pide tu usuario a quien administra este equipo.</p>
   </form>
+  <div id="deskForm" class="lbox" hidden>
+    <div class="lhead"><img class="llogo" src="icons/icon.svg" alt="" width="76" height="76"><h2>Miolo</h2></div>
+    <p>Esta es la versión de escritorio de Miolo. Ábrela desde su icono (menú Inicio o escritorio): por seguridad, sólo responde a su propia ventana.</p>
+  </div>
   <form id="mustForm" class="lbox" hidden>
     <h2>Cambia tu contraseña</h2>
     <p>Es tu primer acceso o el administrador ha restablecido tu contraseña. Elige una nueva para continuar.</p>
@@ -500,11 +518,17 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <button id="cfgBtn" title="Elegir el modelo (local o en la nube) y ver sus detalles"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg><span>Modelos</span></button>
     <span class="dd" id="profDd"><button id="profBtn" title="Perfil"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span id="profName"></span> ▾</button>
       <span class="menu">
+        <button id="mUpd" hidden><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span id="mUpdTxt">Nueva versión</span></button>
         <button id="mMem"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg>Mi memoria…</button>
+        <button id="mKeys" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves de servicios…</button>
+        <button id="mSrv" hidden><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg>Servidor y cuenta…</button>
         <button id="mPw"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Cambiar contraseña</button>
         <button id="mManual"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Manual</button>
         <button id="mUsage"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Uso…</button>
         <button id="mUsers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>Usuarios…</button>
+        <button id="mTg" hidden><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Avisos por Telegram…</button>
+        <button id="mExp"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Exportar configuración…</button>
+        <button id="mImp"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Importar configuración…</button>
         <button id="mAs"><svg class="ic" aria-hidden="true"><use href="#i-login"/></svg>Conectarse como…</button>
         <button id="mBack"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Volver a mi usuario</button>
         <div class="themesel" title="Apariencia de la web en este navegador">
@@ -571,26 +595,30 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
         <div id="cfgFindRes" hidden></div></div>
       <div class="seg">
         <label id="srcAutoLbl" title="Miolo elige el modelo en cada pregunta"><input type="radio" name="cfgSrc" value="auto"> <svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg> Miolo automático</label>
-        <label title="El modelo de la Raspberry: nada sale de casa"><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local</label>
+        <label title="El modelo de este equipo: las preguntas no salen de él"><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local</label>
         <label id="srcOrLbl" title="Eliges tú un modelo gratuito concreto de un proveedor en la nube"><input type="radio" name="cfgSrc" value="cloud"> <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg> Nube gratis</label>
       </div>
       <div id="srcAuto" hidden role="radiogroup" aria-label="Perfil automático"></div>
       <div id="autoPrev" hidden></div>
       <div class="help" id="srcAutoHelp" hidden>Miolo elige en cada pregunta el modelo gratuito más adecuado según lo que preguntas (código, razonamiento, imágenes, longitud), lo que queda de cada cupo y la velocidad medida. Si el elegido falla, prueba con el siguiente. Debajo de cada respuesta verás qué modelo contestó y por qué.</div>
-      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
+      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDl" class="adminonly" title="Descargar modelos de Hugging Face (con lo que cabe en este equipo)"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar…</button><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
+      <div class="help" id="cfgNoModels" hidden>Todavía no hay ningún modelo local. Pulsa <b>Descargar…</b> para elegir uno según la memoria de este equipo.</div>
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
         <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Actualizar lista</button></div>
         <div class="help" id="cfgRemoteInfo" style="margin-top:4px"></div>
         <div id="cfgLimits" class="limbox" hidden></div>
-        <div class="help">☁ Gratuitos y ejecutados en la nube: las preguntas salen de la Raspberry.</div></div>
+        <div class="help">☁ Gratuitos y ejecutados en la nube: las preguntas salen de este equipo.</div></div>
       <div class="help" id="cfgShared">Cada usuario elige su modelo: el cambio sólo te afecta a ti. Los límites de cada proveedor sí se comparten entre todos. El modelo local es uno solo para todos: si otra persona le está preguntando, tu pregunta espera a que termine.</div>
       <label class="check adminonly" id="cfgDefaultLbl" style="font-weight:400;margin-top:4px;white-space:normal;align-items:flex-start"><input type="checkbox" id="cfgDefault"> Usarlo también como modelo por defecto (para quien no haya elegido el suyo)</label>
       <div class="help adminonly" id="cfgDefaultInfo"></div>
-      <span class="help localonly adminonly">Archivos .gguf de la carpeta de modelos del servidor (<code>MODELS_DIR</code>). Copia ahí otros modelos para que aparezcan.</span></div>
+      <span class="help localonly adminonly" id="cfgModelsHelp">Archivos .gguf de la carpeta de modelos del servidor (<code>MODELS_DIR</code>). Descárgalos con <b>Descargar…</b> o copia ahí otros para que aparezcan.</span></div>
     <div class="row localonly adminonly"><label for="cfgCtx">Tamaño de contexto (tokens)</label><select id="cfgCtx"></select>
       <span class="help">Más contexto = conversaciones más largas pero más RAM por cada 1.000 tokens: Qwen3-4B ≈ 150 MB, Qwen3.5-4B ≈ 35 MB.</span></div>
     <div class="row localonly adminonly"><label for="cfgThreads">Hilos de CPU</label><input type="number" id="cfgThreads" min="1" max="4">
-      <span class="help">4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.</span></div>
+      <span class="help" id="cfgThreadsHelp">4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.</span></div>
+    <div class="row localonly adminonly" id="cfgBackendRow" hidden><label for="cfgBackend">Dónde se ejecuta el modelo</label><select id="cfgBackend">
+        <option value="auto">Automático (la gráfica si se puede usar)</option><option value="vulkan">Tarjeta gráfica (Vulkan)</option><option value="cpu">Sólo el procesador</option></select>
+      <span class="help" id="cfgBackendHelp"></span></div>
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
     </div>
     </div><div class="cfgR">
@@ -621,6 +649,58 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
   </form>
 </dialog>
 
+<dialog id="keysDlg" class="mid"><form method="dialog">
+  <h2>🔑 Claves de servicios</h2>
+  <p class="help" style="margin-top:0">Todas son <b>gratuitas</b> y opcionales: con ellas aparecen los modelos en la nube, Miolo automático, el dictado, la voz, las imágenes y la búsqueda web. <span id="keysWhere"></span></p>
+  <div class="row"><label for="keySel">Servicio <span id="keyState"></span></label><select id="keySel"></select></div>
+  <p class="help" id="keyHelp" style="margin-top:-6px"></p>
+  <div class="kf"><input id="keyVal" type="password" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave" aria-label="Clave">
+    <button type="button" class="primary" id="keySave">Guardar</button><button type="button" class="danger" id="keyDel">Borrar</button></div>
+  <div class="btns"><button value="close">Cerrar</button></div>
+</form></dialog>
+<dialog id="srvDlg" class="mid"><form method="dialog">
+  <h2>☁ Servidor y cuenta</h2>
+  <p class="help" style="margin-top:0">Opcional. Con un servidor Miolo (por ejemplo, tu Raspberry) entras con tu usuario de siempre y el servidor guarda el uso de todos tus equipos: los cupos que quedan y las estadísticas cuadran aunque uses Miolo a la vez en varios sitios. Las preguntas, las sesiones y las claves no pasan por el servidor; de cada clave sólo se envía una huella que no permite recuperarla.</p>
+  <div id="srvState" class="small"></div>
+  <div id="srvLogin">
+    <div class="row"><label for="sUrl">Dirección del servidor</label><input id="sUrl" type="url" placeholder="https://…/miolo" autocomplete="off" spellcheck="false"></div>
+    <div class="row"><label for="sUser">Usuario</label><input id="sUser" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+    <div class="row"><label for="sPass">Contraseña</label><input id="sPass" type="password" autocomplete="current-password"></div>
+  </div>
+  <div class="ferr" id="sErr"></div>
+  <div class="btns"><button type="button" id="sForget" class="ghost" hidden>Olvidar servidor</button><button type="button" id="sOut" class="danger" hidden>Cerrar sesión</button><button type="button" id="sNow" hidden>Sincronizar ahora</button><button value="close">Cerrar</button><button type="button" id="sIn" class="primary">Entrar</button></div>
+</form></dialog>
+<dialog id="tgDlg" class="mid"><form method="dialog">
+  <h2>🔔 Avisos por Telegram</h2>
+  <p class="help" style="margin-top:0">Miolo te avisa por Telegram de cada inicio de sesión (también desde Miolo de escritorio) y de los bloqueos por demasiados intentos fallidos. Es opcional y gratuito.</p>
+  <div id="tgState" class="small" style="margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px"></div>
+  <ol class="help" style="padding-left:18px;margin:0 0 10px">
+    <li>En Telegram, escribe a <b>@BotFather</b>, envíale <code>/newbot</code> y sigue los pasos: te dará el <b>token</b> del bot.</li>
+    <li>Pégalo aquí y pulsa <b>Guardar token</b>.</li>
+    <li>Abre tu bot en Telegram y pulsa <b>Iniciar</b> (o escríbele algo). Después pulsa <b>Buscar mi chat</b>.</li>
+  </ol>
+  <div class="row"><label for="tgToken">Token del bot</label><div class="kf"><input id="tgToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA…"><button type="button" id="tgSaveTok" class="primary">Guardar token</button></div></div>
+  <div class="row"><label for="tgChat">Chat al que se envían los avisos</label><div class="kf"><input id="tgChat" autocomplete="off" spellcheck="false" placeholder="número del chat"><button type="button" id="tgFind">Buscar mi chat</button><button type="button" id="tgSaveChat" class="primary">Guardar chat</button></div></div>
+  <p class="help" style="margin-top:-4px">El token se guarda sólo en el servidor (fichero que sólo puede leer Miolo) y no se vuelve a mostrar.</p>
+  <div class="ferr" id="tgErr"></div>
+  <div class="btns"><button type="button" id="tgDel" class="danger">Quitar avisos</button><button type="button" id="tgTest">Enviar prueba</button><button value="close">Cerrar</button></div>
+</form></dialog>
+<dialog id="xferDlg" class="mid"><form method="dialog">
+  <h2 id="xTitle"></h2>
+  <p class="help" id="xHelp" style="margin-top:0"></p>
+  <div class="row" id="xFileRow"><label for="xFile">Fichero</label><input id="xFile" type="file" accept=".miolo"></div>
+  <div class="row"><label for="xPw">Contraseña del fichero</label><input id="xPw" type="password" autocomplete="new-password"></div>
+  <div class="row" id="xPw2Row"><label for="xPw2">Repite la contraseña</label><input id="xPw2" type="password" autocomplete="new-password"></div>
+  <div class="ferr" id="xErr"></div>
+  <div class="btns"><button value="cancel" formnovalidate>Cancelar</button><button type="button" class="primary" id="xGo"></button></div>
+</form></dialog>
+<dialog id="dlDlg" class="wide"><form method="dialog">
+  <h2>⬇ Descargar modelos</h2>
+  <p class="help" style="margin-top:0" id="dlHost"></p>
+  <div id="dlList"></div>
+  <p class="help">Se descargan de Hugging Face y se comprueba que el archivo llega entero (suma SHA-256). La etiqueta de cada modelo es una estimación según la memoria de la gráfica y la RAM.</p>
+  <div class="btns"><button value="close" class="primary">Cerrar</button></div>
+</form></dialog>
 <dialog id="pwDlg">
   <form method="dialog" id="pwForm">
     <h2>Cambiar contraseña de <span id="pwUser"></span></h2>
@@ -640,7 +720,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <div id="memList"></div>
     <div class="memadd">
       <textarea id="memText" rows="2" maxlength="600" placeholder="Un dato por nota. Ej.: Me llamo Ana y vivo en Lugo · Prefiero respuestas breves y en gallego"></textarea>
-      <div class="opts"><label title="Se envía en todas las preguntas, tenga que ver o no"><input type="checkbox" id="memPin"> 📌 Siempre</label><label title="Dato sensible: sólo se envía a modelos locales (de la Raspberry)"><input type="checkbox" id="memLocal"> 🔒 Sólo modelos locales</label><button type="button" id="memAddBtn" class="primary">Añadir nota</button></div>
+      <div class="opts"><label title="Se envía en todas las preguntas, tenga que ver o no"><input type="checkbox" id="memPin"> 📌 Siempre</label><label title="Dato sensible: sólo se envía a modelos locales (los de este equipo)"><input type="checkbox" id="memLocal"> 🔒 Sólo modelos locales</label><button type="button" id="memAddBtn" class="primary">Añadir nota</button></div>
     </div>
     <label class="small" style="display:block;margin-top:12px" title="Tras responder un modelo en la nube, un modelo rápido revisa tu pregunta y, si cuentas algo de ti (nombre, familia, gustos…), te propone guardarlo. Nunca se guarda nada sin que lo confirmes."><input type="checkbox" id="memSuggest"> Sugerirme notas cuando cuente algo de mí en una pregunta (sólo con modelos en la nube; siempre pide confirmación)</label>
     <div class="ferr" id="memErr"></div>
@@ -675,6 +755,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       <label id="uUserL">Usuario <select id="uUser"></select></label>
     </div>
     <div id="uDayBar" hidden><b id="uDayTxt"></b><button type="button" id="uDayBack" class="ghost">← Volver al periodo</button></div>
+    <p class="help" id="uSrc" style="margin:0 0 6px" hidden></p>
     <div class="usum" id="uSum"></div>
     <div class="ulegend" id="uLegend"></div>
     <div id="uChart"></div>
@@ -746,7 +827,7 @@ const uiPrompt = (msg, def="") => uiDialog({msg, input:def});
 async function api(path, method="GET", body){
   const r = await fetch("api/"+path, {method, headers: {"X-LLM":"1", ...(body ? {"Content-Type":"application/json"} : {})}, body: body ? JSON.stringify(body) : undefined});
   let d; try { d = await r.json(); } catch(e){ d = {error: r.statusText || "Error"}; }
-  if (r.status===401 && path!=="login"){ showLogin(); throw new Error("login"); }
+  if (r.status===401 && path!=="login"){ showLogin(d.desktop); throw new Error("login"); }
   if (r.status===403 && d.error==="must_change"){ showMust(); throw new Error("must_change"); }
   return d;
 }
@@ -871,6 +952,9 @@ function meter(frac, warnAt=.75, critAt=.9){
 }
 const kv = (k,v,title="") => `<div class="kv" title="${esc(title)}"><span class="muted">${k}</span><span>${v}</span></div>`;
 const modelName = f => (f||"").replace(/\.gguf$/i,"").replace(/[-_.](I?Q\d\w*|BF16|F16|F32)$/i,"");
+// el equipo en el que se ejecuta Miolo: «Raspberry», «PC», «Mac»… (sale de /api/status)
+const hostShort = () => ({raspberry:"Raspberry", pc:"PC", mac:"Mac"})[st.host?.kind] || "equipo";
+const hostWhere = () => st.host?.short || "este equipo";
 
 /* ---------- estado del modelo e info ---------- */
 let loadingSince = null;
@@ -885,12 +969,12 @@ async function refresh(){
   const dot=$("dot"), s=$("status"), p=$("power"); s.title = "";
   $("micBtn").hidden = $("imgBtn").hidden = !st.media?.cloudflare;
   $("webBtn").hidden = !st.web?.available; setWebBtn($("webBtn").classList.contains("on"));
-  // «modelo · proveedor» (en local, la Raspberry hace de proveedor)
+  // «modelo · proveedor» (en local, el propio equipo hace de proveedor)
   $("mtitle").textContent = st.auto ? st.auto.name + " · automático"
-    : (isRemote() ? remoteName() + " · " + provName() : modelName(st.model?.file) + " · Raspberry");
+    : (isRemote() ? remoteName() + " · " + provName() : (st.model?.file_size ? modelName(st.model?.file) : "Sin modelo") + " · " + hostShort());
   $("mtitle").title = st.auto ? `${st.auto.name}: ${st.auto.desc}` + (st.auto_last ? `\nÚltima respuesta: ${st.auto_last.name} (${st.auto_last.provider})` : "") : $("mtitle").textContent;
   if (isRemote()){
-    dot.className="dot ok hide"; s.innerHTML = st.auto ? I("spark") + " Elige el modelo en cada pregunta" : I("cloud") + " En la nube";  // en la nube el punto no aporta: el estado real va junto al nombre s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en la Raspberry`;
+    dot.className="dot ok hide"; s.innerHTML = st.auto ? I("spark") + " Elige el modelo en cada pregunta" : I("cloud") + " En la nube";  // en la nube el punto no aporta: el estado real va junto al nombre s.title = `El modelo se ejecuta en ${provName()}: sin consumo de memoria ni CPU en ${hostWhere()}`;
   } else if (st.service==="active" && st.ready){
     dot.className="dot ok";
     s.textContent = `Listo · ${fmtB(st.proc.memory)} RAM` + (st.idle_left_s!=null ? ` · auto-parada en ${Math.ceil(st.idle_left_s/60)} min` : "");
@@ -902,7 +986,7 @@ async function refresh(){
     tickLoading();
   }
   else if (st.service==="deactivating"){ dot.className="dot warn"; s.textContent="Deteniendo…"; }
-  else if (st.service==="failed"){ dot.className="dot"; s.textContent="Error al arrancar (revisa 🤖 Modelos)"; }
+  else if (st.service==="failed"){ dot.className="dot"; s.textContent = "Error al arrancar" + (st.proc?.error ? ": " + st.proc.error : " (revisa 🤖 Modelos)"); s.title = st.proc?.log || ""; }
   else { dot.className="dot"; s.textContent="Detenido (sin consumo)"; }
   if (isRemote() || !((st.service==="active"||st.service==="activating") && !st.ready)) loadingSince = null;
   const on = st.service==="active"||st.service==="activating";
@@ -919,9 +1003,6 @@ function renderInfo(){
   if (!$("info").classList.contains("open")) return;
   const m = st.model||{}, pr = st.proc||{}, sy = st.system||{}, c = st.counters, cfg = st.config||{};
   const memUsed = sy.mem_total - sy.mem_available;
-  const thr = sy.throttled;
-  const thrTxt = thr==null ? "–" : (thr & 0x5) ? "⚠️ ahora" : (thr & 0x50000) ? "⚠️ ha ocurrido" : "No";
-  const t = sy.cpu_temp_c;
   $("infoGrid").innerHTML = `
   <div class="card"><h3>Modelo</h3>
     ${kv("Archivo", esc(m.file||"–"))}
@@ -933,10 +1014,11 @@ function renderInfo(){
     ${kv("Vocabulario", fmtN(m.n_vocab))}
     ${kv("Dimensión embeddings", fmtN(m.n_embd))}
     ${kv("Hilos CPU", cfg.threads ?? "–")}
-    ${kv("Motor", esc(m.build ? "llama.cpp "+m.build : "llama.cpp"))}
+    ${kv("Motor", esc((m.build ? "llama.cpp "+m.build : "llama.cpp") + (st.engine?.backend ? " · " + ({vulkan:"gráfica (Vulkan)", metal:"gráfica (Metal)", cpu:"procesador"})[st.engine.backend] : "")))}
   </div>
   <div class="card"><h3>Proceso del modelo</h3>
     ${kv("Estado", esc(st.service) + (st.ready?" · listo":""))}
+    ${pr.error ? kv("Error", esc(pr.error)) + `<pre class="small" style="white-space:pre-wrap;max-height:160px;overflow:auto;margin:4px 0 0">${esc(pr.log || "")}</pre>` : ""}
     ${kv("RAM actual", fmtB(pr.memory))}
     ${sy.mem_total && pr.memory ? meter(pr.memory/sy.mem_total, .5, .7) : ""}
     ${kv("RAM pico", fmtB(pr.memory_peak))}
@@ -946,16 +1028,29 @@ function renderInfo(){
     ${c ? kv("Tokens procesados (prompt)", fmtN(c.prompt_tokens), "Acumulado desde que se arrancó el modelo") : ""}
     ${c ? kv("Tokens generados", fmtN(c.predicted_tokens), "Acumulado desde que se arrancó el modelo") : ""}
   </div>
-  <div class="card"><h3>Raspberry Pi</h3>
+  ${hostCard(sy)}`;
+}
+/* tarjeta con los datos del equipo en el que se ejecuta Miolo (sólo lo que ese sistema ofrece) */
+function hostCard(sy){
+  const h = st.host || {}, memUsed = sy.mem_total - sy.mem_available, t = sy.cpu_temp_c, thr = sy.throttled;
+  const thrTxt = thr==null ? null : (thr & 0x5) ? "⚠️ ahora" : (thr & 0x50000) ? "⚠️ ha ocurrido" : "No";
+  const gpus = (h.gpus || []).map(g => esc(g.name) + (g.vram ? ` · ${fmtB(g.vram)}` : "") + (g.kind==="integrated" ? " (integrada)" : g.kind==="unified" ? " (memoria unificada)" : "")).join("<br>");
+  const live = (sy.gpu || [])[0];
+  const opt = (cond, html) => cond ? html : "";
+  return `<div class="card"><h3>${esc(h.name || "Equipo")}</h3>
+    ${opt(h.os, kv("Sistema", esc(h.os)))}
+    ${opt(h.cpu, kv("Procesador", esc(h.cpu) + (h.threads ? ` · ${h.threads} hilos` : "")))}
+    ${opt(gpus, kv("Gráfica", gpus))}
     ${kv("RAM usada", `${fmtB(memUsed)} / ${fmtB(sy.mem_total)}`)}
     ${meter(memUsed/sy.mem_total)}
     ${kv("RAM disponible", fmtB(sy.mem_available))}
-    ${kv("Swap usada", `${fmtB(sy.swap_used)} / ${fmtB(sy.swap_total)}`)}
-    ${kv("Temperatura CPU", t!=null ? t+" °C" : "–")}
-    ${t!=null ? meter(t/85, .7, .94) : ""}
-    ${kv("Frecuencia CPU", sy.cpu_freq_mhz ? sy.cpu_freq_mhz+" MHz" : "–")}
-    ${kv("Carga (1/5/15 min)", sy.load ? sy.load.map(x=>x.toFixed(2)).join(" / ")+` · ${sy.ncpu} núcleos` : "–")}
-    ${kv("Throttling / subtensión", thrTxt, "vcgencmd get_throttled")}
+    ${opt(sy.swap_total, kv(st.host?.kind==="pc" ? "Archivo de paginación usado" : "Swap usada", `${fmtB(sy.swap_used)} / ${fmtB(sy.swap_total)}`))}
+    ${opt(sy.cpu_pct!=null, kv("Uso de CPU", sy.cpu_pct + " %"))}
+    ${opt(t!=null, kv("Temperatura CPU", t+" °C") + meter(t/85, .7, .94))}
+    ${opt(sy.cpu_freq_mhz, kv("Frecuencia CPU", sy.cpu_freq_mhz+" MHz"))}
+    ${opt(sy.load, kv("Carga (1/5/15 min)", (sy.load||[]).map(x=>x.toFixed(2)).join(" / ")+` · ${sy.ncpu} núcleos`))}
+    ${opt(thrTxt, kv("Throttling / subtensión", thrTxt, "vcgencmd get_throttled"))}
+    ${opt(live, kv("Uso de la gráfica", `${live?.util ?? "–"} %` + (live?.mem_total ? ` · ${fmtB(live.mem_used)} / ${fmtB(live.mem_total)}` : "") + (live?.temp!=null ? ` · ${live.temp} °C` : "")))}
     ${kv("Disco libre (modelos)", `${fmtB(sy.disk_free)} / ${fmtB(sy.disk_total)}`)}
   </div>`;
 }
@@ -975,12 +1070,17 @@ async function renderCharts(){
   const warn = getComputedStyle(document.documentElement).getPropertyValue("--warn").trim();
   const ok = getComputedStyle(document.documentElement).getPropertyValue("--ok").trim();
   const card = (title, now, svg, lo, hi) => `<div class="card chart"><h3>${title}</h3><div class="now">${now}</div>${svg}<div class="range"><span>hace ${mins} min</span><span>${lo} – ${hi}</span></div></div>`;
-  const temps = h.map(x=>x.temp), loads = h.map(x=>x.load);
+  const has = k => h.some(x => x[k] != null);
+  const temps = h.map(x=>x.temp).filter(x => x != null), loads = h.map(x=>x.load ?? 0), cpus = h.map(x=>x.cpu ?? 0);
+  const gpuTotal = (st.system?.gpu || [])[0]?.mem_total;
   $("charts").innerHTML =
-    card("Temperatura CPU", (last.temp??"–")+" °C", spark(temps, 85, warn), Math.min(...temps)+"°", Math.max(...temps)+"°") +
+    (temps.length ? card("Temperatura CPU", (last.temp??"–")+" °C", spark(h.map(x=>x.temp), 85, warn), Math.min(...temps)+"°", Math.max(...temps)+"°") : "") +
     card("RAM del sistema", fmtB(last.mem_used), spark(h.map(x=>x.mem_used), total, acc), "0", fmtB(total)) +
     card("RAM del modelo", fmtB(last.proc_mem), spark(h.map(x=>x.proc_mem), total, ok), "0", fmtB(Math.max(...h.map(x=>x.proc_mem)))) +
-    card("Carga CPU (1 min)", last.load.toFixed(2), spark(loads, Math.max(4, ...loads), acc), "0", Math.max(4, ...loads).toFixed(1));
+    (has("load") ? card("Carga CPU (1 min)", (last.load ?? 0).toFixed(2), spark(loads, Math.max(4, ...loads), acc), "0", Math.max(4, ...loads).toFixed(1))
+                 : card("Uso de CPU", (last.cpu ?? "–") + " %", spark(cpus, 100, acc), "0", "100 %")) +
+    (has("gpu") ? card("Uso de la gráfica", (last.gpu ?? "–") + " %", spark(h.map(x=>x.gpu ?? 0), 100, ok), "0", "100 %") : "") +
+    (has("gpu_mem") && gpuTotal ? card("Memoria de la gráfica", fmtB(last.gpu_mem), spark(h.map(x=>x.gpu_mem ?? 0), gpuTotal, warn), "0", fmtB(gpuTotal)) : "");
 }
 function lastStats(){
   for (const m of (cur?.messages || []).slice().reverse()){ if (m.clear) return null; if (m.stats?.total) return m.stats; }
@@ -1009,7 +1109,9 @@ $("power").onclick = async () => {
   const on = st.service==="active"||st.service==="activating";
   if (on && busy) controller?.abort();
   $("power").disabled = true; $("status").textContent = on ? "Deteniendo…" : "Arrancando…";
-  await api(on ? "stop" : "start", "POST"); refresh();
+  const r = await api(on ? "stop" : "start", "POST");
+  if (r.error && !on) await uiAlert(r.error);
+  refresh();
 };
 $("infoBtn").onclick = () => { $("info").classList.toggle("open"); $("infoBtn").textContent = $("info").classList.contains("open") ? "Info ▴" : "Info ▾"; renderInfo(); renderCharts(); };
 $("noticeBtn").onclick = async () => { $("notice").classList.remove("show"); $("status").textContent="Reiniciando…"; await api("restart","POST"); refresh(); };
@@ -1039,9 +1141,19 @@ async function openCfg(msg=""){
   showSrc(); showRemoteInfo();
   $("cfgCtx").innerHTML = c.ctx_options.map(n => `<option value="${n}" ${n===c.config.ctx?"selected":""}>${fmtN(n)}</option>`).join("");
   $("cfgThreads").max = c.ncpu; $("cfgThreads").value = c.config.threads;
+  $("cfgThreadsHelp").textContent = st.desktop ? `Este equipo tiene ${c.ncpu} hilos. Con la gráfica importan poco; sin ella, usa más o menos la mitad para no ralentizar el resto del equipo.` : "4 = máxima velocidad; menos hilos dejan CPU libre para otros servicios.";
+  const eng = st.engine || {}, av = eng.available || {};
+  cfgBackendOk = eng.kind === "process" && !!av.vulkan;
+  if (av.vulkan){
+    const devs = av.vulkan.devices || [];
+    $("cfgBackend").value = c.config.backend || "auto";
+    $("cfgBackendHelp").textContent = devs.length ? "Gráficas que puede usar llama.cpp: " + devs.map(x => `${x.name} (${fmtB(x.mem)})`).join(", ") + ". Si el modelo da errores o va raro con la gráfica, prueba «Sólo el procesador»."
+      : "llama.cpp no encuentra ninguna gráfica compatible con Vulkan (o falta actualizar su controlador): se usará el procesador.";
+  }
   $("cfgIdle").value = c.config.idle_minutes;
   $("cfgStats").checked = !document.body.classList.contains("hide-stats");
-  $("cfgNotify").checked = lsGet("notifyDone") === "1" && window.Notification?.permission === "granted";
+  $("cfgNotify").checked = lsGet("notifyDone") === "1" && (nativeNotify() || window.Notification?.permission === "granted");
+  if (nativeNotify()) $("cfgNotifyHelp").textContent = "Si Miolo está en segundo plano o minimizado, parpadea su botón en la barra de tareas y Windows muestra una notificación. Se guarda en este equipo.";
   const isAdmin = me?.role==="admin";
   $("cfgSave").hidden = false;
   $("cfgTitle").textContent = "Modelos";
@@ -1247,7 +1359,14 @@ function updateCfgDel(){
     if (me?.role !== "admin") el.hidden = true; else if (!el.classList.contains("localonly")) el.hidden = false;
   });
   $("cfgApply").hidden = !local || me?.role !== "admin";                      // reiniciar: sólo en local y sólo el admin (afecta a todos)
+  const none = !(cfgData?.models.length);
+  $("cfgModel").hidden = none;
+  if (none) $("cfgDel").hidden = true;
+  $("cfgNoModels").hidden = !local || !none;
+  if (!cfgBackendOk) $("cfgBackendRow").hidden = true;  // sólo en el escritorio con la versión de gráfica de llama.cpp
+  if (me?.desktop) ["cfgShared","cfgDefaultLbl","cfgDefaultInfo","cfgModelsHelp"].forEach(id => $(id).hidden = true);  // un solo usuario
 }
+let cfgBackendOk = false;
 $("cfgModel").addEventListener("change", updateCfgDel);
 $("cfgDel").onclick = async () => {
   if (cfgSrc()!=="local") return;
@@ -1270,10 +1389,11 @@ $("cfgDlg").addEventListener("close", async () => {
   const admin = me?.role==="admin";
   const choice = cfgSrc()==="local" ? {active:"local", ...(admin ? {model: $("cfgModel").value} : {})}
     : cfgSrc()==="auto" ? {active: document.querySelector("input[name=cfgAuto]:checked")?.value || "auto:auto"} : {active: $("cfgRemote").value};
-  const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked} : {};
+  const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked,
+                         ...($("cfgBackendRow").hidden ? {} : {backend: $("cfgBackend").value})} : {};
   const r = await api("config","PUT",{...choice, ...extra, apply: v==="apply"});
   if (r.error){ await uiAlert("Error: "+r.error); return; }
-  if (r.stopped_local) await uiAlert("Ya nadie tiene elegido el modelo local, así que se ha detenido para liberar memoria en la Raspberry.");
+  if (r.stopped_local) await uiAlert(`Ya nadie tiene elegido el modelo local, así que se ha detenido para liberar memoria en ${hostWhere()}.`);
   refresh();
 });
 
@@ -1653,7 +1773,7 @@ function statsHtml(s, speakable, rating){
   } else if (s.model && s.remote){
     const auto = s.selected === "openrouter/free" && !s.fallback_from, fb = s.fallback_from, pn = s.cloud || "OpenRouter";
     p.push(`<span class="mname" title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">${I("cloud")}${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}<span class="mn">${esc(orName(s.model))}</span></span>`);
-  } else if (s.model) p.push(`<span class="mname" title="Modelo local de la Raspberry">${I("home")}${esc(s.model)}</span>`);
+  } else if (s.model) p.push(`<span class="mname" title="Modelo local (${esc(hostWhere())})">${I("home")}${esc(s.model)}</span>`);
   if (s.memory) p.push(`<span class="memchip" title="${esc(memTip(s.memory))}">${I("brain")}${s.memory.n}</span>`);
   if (s.prompt!=null) p.push(`<span title="Tokens de entrada (pregunta, historial e instrucciones)${s.cached ? `; ${fmtN(s.cached)} reutilizados de la caché, que no se recalculan` : ""}">Entrada <b>${fmtN(s.prompt)}</b>${s.cached ? "*" : ""}</span>`);
   if (s.completion!=null) p.push(`Salida <b>${fmtN(s.completion)}</b>` + (s.reasoning ? ` (${fmtN(s.reasoning)} razonando)` : ""));
@@ -1814,8 +1934,9 @@ function renderCfUsage(u){
     `Lo cuenta esta web con lo que informa Cloudflare; no incluye usos de la clave desde fuera.`;
 }
 /* ---------- aviso al terminar una respuesta ---------- */
+const nativeNotify = () => !!window.pywebview?.api?.notify;  // escritorio: avisa el propio Miolo (Windows)
 $("cfgNotify").addEventListener("change", async e => {
-  if (!e.target.checked) return;
+  if (!e.target.checked || nativeNotify()) return;
   if (!window.Notification){ e.target.checked = false; $("cfgNotifyHelp").textContent = "Este navegador no admite notificaciones (en iPhone, primero instala Miolo en la pantalla de inicio)."; return; }
   const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
   if (p !== "granted"){ e.target.checked = false; $("cfgNotifyHelp").textContent = "El navegador tiene bloqueadas las notificaciones de esta web: actívalas en los permisos del sitio (el candado de la barra de direcciones) y vuelve a marcar la casilla."; }
@@ -1823,25 +1944,28 @@ $("cfgNotify").addEventListener("change", async e => {
 const BASE_TITLE = "Miolo";
 let doneFlash = null;
 function notifyDone(sess, msg){
-  if (!document.hidden) return;  // la estás viendo: no hace falta avisar
+  if (!document.hidden && !(nativeNotify() && !document.hasFocus())) return;  // la estás viendo: no hace falta avisar
   const ok = !msg.error && !msg.stats?.stopped;
   document.title = (ok ? "✓ Respuesta lista" : "⚠️ Error") + " · " + BASE_TITLE;
   clearInterval(doneFlash);
   let on = true; doneFlash = setInterval(() => { on = !on; document.title = on ? (ok ? "✓ Respuesta lista" : "⚠️ Error") + " · " + BASE_TITLE : BASE_TITLE; }, 1500);
-  if (lsGet("notifyDone") !== "1" || window.Notification?.permission !== "granted") return;
   const title = ok ? `Miolo: respuesta lista en «${sess.title}»` : `Miolo: error en «${sess.title}»`;
-  const opts = {body: (msg.content || "").replace(/[#*`>\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 140), icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "miolo-" + sess.id, data: {session: sess.id}};
+  const text = (msg.content || "").replace(/[#*`>\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 140);
+  if (nativeNotify()){ if (lsGet("notifyDone") === "1") window.pywebview.api.notify(title, text).catch(() => {}); return; }
+  if (lsGet("notifyDone") !== "1" || window.Notification?.permission !== "granted") return;
+  const opts = {body: text, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "miolo-" + sess.id, data: {session: sess.id}};
   // en móviles sólo funcionan las notificaciones del service worker
   (navigator.serviceWorker?.ready || Promise.reject()).then(r => r.showNotification(title, opts))
     .catch(() => { try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); if (cur?.id !== sess.id) openSession(sess.id); n.close(); }; } catch(e){} });
 }
+window.addEventListener("focus", () => { if (doneFlash){ clearInterval(doneFlash); doneFlash = null; document.title = BASE_TITLE; } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden){ clearInterval(doneFlash); doneFlash = null; document.title = BASE_TITLE; } });
 navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.open && me && cur?.id !== e.data.open) openSession(e.data.open); });
 
 /* ---------- aplicación instalable (PWA) y «Compartir con Miolo» ---------- */
 let installEvt = null;
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("mInstall").hidden = false; });
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("mInstall").hidden = !!me?.desktop; });
 window.addEventListener("appinstalled", () => { installEvt = null; $("mInstall").hidden = true; });
 async function takeShared(){
   if (!new URLSearchParams(location.search).has("share")) return;
@@ -2522,8 +2646,10 @@ async function memSuggest(box, q){
 
 /* ---------- usuarios: login, perfil, administración ---------- */
 let me = null, timersOn = false;
-function showLogin(){
-  me = null; $("login").classList.add("show"); $("loginForm").hidden = false; $("mustForm").hidden = true;
+function showLogin(desktop=false){
+  me = null; $("login").classList.add("show"); $("mustForm").hidden = true;
+  $("loginForm").hidden = !!desktop; $("deskForm").hidden = !desktop;
+  if (desktop) return;
   $("lPass").value = ""; setTimeout(() => $("lUser").focus(), 50);
 }
 function showMust(){
@@ -2545,18 +2671,261 @@ $("mustForm").onsubmit = async e => {
   boot();
 };
 $("mustLogout").onclick = () => logout();
-async function logout(){ try{ await api("logout","POST"); }catch(e){} location.reload(); }
+async function logout(){
+  try{ await api(me?.desktop ? "server/logout" : "logout", "POST", me?.desktop ? {} : undefined); }catch(e){}
+  location.reload();
+}
 
 function applyRole(){
   $("profName").textContent = me.as ? `${me.real} → ${me.as}` : me.user;
   $("mUsers").hidden = me.role!=="admin";
+  $("mTg").hidden = me.role!=="admin" || !!me.desktop || !!me.as;
   $("mAs").hidden = !(me.real_role==="admin" && !me.as);
   $("mBack").hidden = !me.as;
   $("impbar").classList.toggle("show", !!me.as);
   $("impUser").textContent = me.as || ""; $("impReal").textContent = me.real;
   $("cfgBtn").innerHTML = I("bot") + "<span>Modelos</span>";
   $("noticeBtn").hidden = me.role!=="admin";
+  if (me.desktop){  // versión de escritorio: sin contraseñas propias; la cuenta, si la hay, es la del servidor
+    const su = me.server?.user;
+    $("profName").textContent = su || "Menú"; $("profBtn").title = su ? `Conectado al servidor como ${su}` : "Memoria, claves, uso, manual y apariencia";
+    ["mPw","mUsers","mAs","mBack","mInstall"].forEach(id => $(id).hidden = true);
+    $("mLogout").hidden = !su;
+    $("mKeys").hidden = false; $("mSrv").hidden = false;
+    document.body.classList.add("desktop");
+  }
 }
+
+/* ---------- versión de escritorio: claves de los servicios ---------- */
+$("mKeys").onclick = () => { $("profDd").classList.remove("open"); openKeys(); };
+let keySlots = [];
+async function openKeys(sel){
+  const ks = await api("keys");
+  if (!Array.isArray(ks)) return uiAlert(ks.error || "No se pudieron leer las claves.");
+  keySlots = ks;
+  $("keysWhere").textContent = st.host?.kind === "pc" ? "Se guardan sólo en este equipo, cifradas con tu cuenta de Windows, y no se vuelven a mostrar."
+    : "Se guardan sólo en este equipo, en un archivo que sólo puede leer tu usuario, y no se vuelven a mostrar.";
+  const prev = sel || $("keySel").value;
+  $("keySel").innerHTML = ks.map(k => `<option value="${esc(k.id)}">${esc(k.name)} — ${k.set ? "✓ registrada" : "sin registrar"}</option>`).join("");
+  if (prev && ks.some(k => k.id === prev)) $("keySel").value = prev;
+  showKey();
+  if (!$("keysDlg").open) $("keysDlg").showModal();
+}
+function showKey(){
+  const k = keySlots.find(x => x.id === $("keySel").value); if (!k) return;
+  $("keyState").textContent = k.set ? "✓ registrada" : "sin registrar"; $("keyState").className = k.set ? "on" : "muted";
+  $("keyHelp").innerHTML = esc(k.help) + (k.url ? ` <a href="${esc(k.url)}" target="_blank" rel="noopener noreferrer">Conseguirla gratis ↗</a>` : "");
+  $("keyVal").type = k.secret ? "password" : "text"; $("keyVal").value = "";
+  $("keyVal").placeholder = k.set ? "Pega otra para cambiarla" : "Pega aquí la clave";
+  $("keyDel").disabled = !k.set;
+}
+$("keySel").onchange = showKey;
+$("keyVal").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); $("keySave").click(); } });
+$("keySave").onclick = async () => {
+  const id = $("keySel").value, v = $("keyVal").value.trim();
+  if (!v) return $("keyVal").focus();
+  const r = await api("keys/" + encodeURIComponent(id), "PUT", {value: v});
+  $("keyVal").value = "";
+  if (r.error) return uiAlert(r.error);
+  await openKeys(id); refresh(); loadOrNames?.();
+};
+$("keyDel").onclick = async () => {
+  const id = $("keySel").value, k = keySlots.find(x => x.id === id);
+  if (!await uiConfirm(`¿Borrar la clave de ${k?.name || id} de este equipo?`, "Borrar", true)) return;
+  const r = await api("keys/" + encodeURIComponent(id), "DELETE");
+  if (r.error) return uiAlert(r.error);
+  await openKeys(id); refresh(); loadOrNames?.();
+};
+
+/* ---------- avisos por Telegram (servidor, administrador) ---------- */
+$("mTg").onclick = () => { $("profDd").classList.remove("open"); openTg(); };
+async function openTg(){
+  const t = await api("telegram");
+  if (t.error && !("token_set" in t)) return uiAlert(t.error);
+  $("tgState").innerHTML = t.token_set
+    ? (t.error ? `⚠ ${esc(t.error)}` : `✓ Bot <b>@${esc(t.bot || "?")}</b>`) + (t.chat != null ? ` · avisos al chat <b>${esc(String(t.chat))}</b>` : ` · <span style="color:var(--danger)">falta el chat</span>`)
+    : "Sin configurar: no se envía ningún aviso.";
+  $("tgToken").value = ""; $("tgToken").placeholder = t.token_set ? "Pega otro para cambiarlo" : "123456789:AA…";
+  if (t.chat != null && !$("tgChat").value) $("tgChat").value = String(t.chat);
+  $("tgDel").disabled = !t.token_set && t.chat == null; $("tgTest").disabled = !(t.token_set && t.chat != null);
+  $("tgFind").disabled = !t.token_set;
+  if (!$("tgDlg").open){ $("tgErr").textContent = ""; $("tgDlg").showModal(); }
+}
+async function tgDo(path, method, body, okMsg){
+  $("tgErr").textContent = "…";
+  const r = await api(path, method, body);
+  $("tgErr").textContent = r.error || okMsg || "";
+  await openTg(); return r;
+}
+$("tgSaveTok").onclick = () => $("tgToken").value.trim() ? tgDo("telegram", "POST", {token: $("tgToken").value.trim()}, "Token guardado.") : $("tgToken").focus();
+$("tgSaveChat").onclick = () => $("tgChat").value.trim() ? tgDo("telegram", "POST", {chat: $("tgChat").value.trim()}, "Chat guardado.") : $("tgChat").focus();
+$("tgFind").onclick = async () => {
+  $("tgErr").textContent = "…";
+  const r = await api("telegram/find-chat", "POST", {});
+  if (r.error) return $("tgErr").textContent = r.error;
+  $("tgChat").value = String(r.chat);
+  $("tgErr").textContent = `Encontrado: ${r.name || r.chat}. Pulsa «Guardar chat».`;
+};
+$("tgTest").onclick = () => tgDo("telegram/test", "POST", {}, "Mensaje de prueba enviado: mira Telegram.");
+$("tgDel").onclick = async () => { if (await uiConfirm("¿Quitar el token y el chat? Miolo dejará de enviar avisos.", "Quitar", true)){ $("tgChat").value = ""; tgDo("telegram", "DELETE", undefined, "Avisos desactivados."); } };
+
+/* ---------- versión de escritorio: aviso de versión nueva ---------- */
+async function checkUpdate(){
+  if (!me?.desktop) return;
+  try {
+    const u = await api("update");
+    if (!u.newer) return;
+    $("mUpd").hidden = false; $("mUpdTxt").textContent = `Nueva versión ${u.latest} disponible`;
+    $("mUpd").title = `Tienes la ${u.current}. Abre la página de descarga en el navegador.`;
+    $("mUpd").onclick = () => { $("profDd").classList.remove("open"); window.open(u.url, "_blank"); };
+    $("profBtn").classList.add("hasupd");
+  } catch(e){}
+}
+
+/* ---------- versión de escritorio: servidor y cuenta ---------- */
+$("mSrv").onclick = () => { $("profDd").classList.remove("open"); openSrv(); };
+function ago(t){ if (!t) return "nunca"; const s = Math.round(Date.now()/1000 - t); return s < 60 ? "hace un momento" : s < 3600 ? `hace ${Math.round(s/60)} min` : `hace ${Math.round(s/3600)} h`; }
+async function openSrv(note){
+  const s = await api("server");
+  if (s.error) return uiAlert(s.error);
+  const inn = !!s.user;
+  $("srvState").innerHTML = inn
+    ? `Conectado a <b>${esc(s.url)}</b> como <b>${esc(s.user)}</b> (equipo «${esc(s.device || "")}»).<br>` +
+      (s.online === false ? `<span class="off">⚠ ${esc(s.error || "Sin conexión")}</span>` : `<span class="on">✓ Última sincronización: ${ago(s.last_ok)}</span>`) +
+      (s.pending ? ` · ${fmtN(s.pending)} registros de uso pendientes de enviar` : "")
+    : (note ? esc(note) : "");
+  $("srvLogin").hidden = inn && !s.expired;
+  if (!inn || s.expired){ $("sUrl").value = s.url || ""; $("sUser").value = s.user || ""; $("sPass").value = ""; }
+  $("sIn").hidden = inn && !s.expired; $("sOut").hidden = !inn; $("sNow").hidden = !inn || s.expired;
+  $("sForget").hidden = inn || !s.url; $("sErr").textContent = "";
+  if (!$("srvDlg").open) $("srvDlg").showModal();
+  if (!inn) setTimeout(() => ($("sUrl").value ? $("sUser").value ? $("sPass") : $("sUser") : $("sUrl")).focus(), 50);
+}
+$("sIn").onclick = async () => {
+  $("sErr").textContent = ""; $("sIn").disabled = true;
+  try {
+    const r = await api("server/login", "POST", {url: $("sUrl").value.trim(), username: $("sUser").value.trim(), password: $("sPass").value});
+    if (r.error){ $("sErr").textContent = r.error; $("sPass").value = ""; return; }
+    $("srvDlg").close(); location.reload();  // ahora eres ese usuario: recargar sesiones, carpetas y memoria
+  } finally { $("sIn").disabled = false; }
+};
+$("sPass").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); $("sIn").click(); } });
+$("sOut").onclick = async () => {
+  if (!await uiConfirm("¿Cerrar la sesión con el servidor? Tus sesiones siguen en este equipo y volverán al entrar otra vez con tu usuario.", "Cerrar sesión", true)) return;
+  await api("server/logout", "POST", {}); location.reload();
+};
+$("sForget").onclick = async () => { await api("server/logout", "POST", {forget: true}); openSrv(); };
+$("sNow").onclick = async () => { await api("server/sync", "POST", {}); setTimeout(openSrv, 2500); };
+
+/* ---------- exportar / importar la configuración ---------- */
+let xMode = null;
+const hasNativeFiles = () => !!window.pywebview?.api?.save_dialog;
+$("mExp").onclick = () => { $("profDd").classList.remove("open"); openXfer("export"); };
+$("mImp").onclick = () => { $("profDd").classList.remove("open"); openXfer("import"); };
+function openXfer(mode){
+  xMode = mode;
+  const keys = me.desktop ? "las claves de los servicios de este equipo, " : me.role === "admin" && !me.as ? "las claves de los servicios de esta web, " : "";
+  $("xTitle").textContent = mode === "export" ? "Exportar configuración" : "Importar configuración";
+  $("xHelp").textContent = mode === "export"
+    ? `Guarda en un fichero cifrado ${keys}tu memoria, tus carpetas (con sus documentos), tus sesiones (con sus imágenes) y tus plantillas. Elige una contraseña de al menos 8 caracteres: sin ella no se puede abrir, ni siquiera para recuperarla.`
+    : `Añade lo que hay en el fichero a lo que ya tienes: no se borra nada; si algo existe en los dos sitios, se queda la versión más reciente. ${keys ? "Las claves sólo se ponen en los servicios que aún no tienen clave aquí." : "Las claves de servicios que lleve el fichero no se importan aquí."}`;
+  $("xFileRow").hidden = mode === "export" || hasNativeFiles();
+  $("xPw2Row").hidden = mode !== "export";
+  $("xGo").textContent = mode === "export" ? (hasNativeFiles() ? "Elegir dónde guardar…" : "Exportar") : (hasNativeFiles() ? "Elegir fichero e importar…" : "Importar");
+  ["xPw","xPw2"].forEach(id => $(id).value = ""); $("xFile").value = ""; $("xErr").textContent = "";
+  $("xferDlg").showModal(); setTimeout(() => $("xPw").focus(), 50);
+}
+const fileB64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
+$("xGo").onclick = async () => {
+  const pw = $("xPw").value; $("xErr").textContent = "";
+  const fail = m => { $("xErr").textContent = m; };
+  if (xMode === "export"){
+    if (pw.length < 8) return fail("La contraseña debe tener al menos 8 caracteres.");
+    if (pw !== $("xPw2").value) return fail("Las contraseñas no coinciden.");
+  } else if (!pw) return fail("Escribe la contraseña del fichero.");
+  $("xGo").disabled = true;
+  try {
+    if (xMode === "export"){
+      const name = `miolo-${me.user}-${new Date().toISOString().slice(0,10)}.miolo`;
+      if (hasNativeFiles()){
+        const path = await window.pywebview.api.save_dialog(name); if (!path) return;
+        const r = await api("export", "POST", {password: pw, path});
+        if (r.error) return fail(r.error);
+        $("xferDlg").close(); return uiAlert(`Configuración guardada en ${r.path} (${fmtB(r.size)}).`);
+      }
+      const r = await fetch("api/export", {method:"POST", headers:{"X-LLM":"1","Content-Type":"application/json"}, body: JSON.stringify({password: pw})});
+      if (!r.ok){ const d = await r.json().catch(() => ({})); return fail(d.error || "No se pudo exportar."); }
+      const blob = await r.blob(), a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      $("xferDlg").close(); return;
+    }
+    let body;
+    if (hasNativeFiles()){
+      const path = await window.pywebview.api.open_dialog(); if (!path) return;
+      body = {password: pw, path};
+    } else {
+      const f = $("xFile").files[0]; if (!f) return fail("Elige el fichero .miolo.");
+      body = {password: pw, data: await fileB64(f)};
+    }
+    $("xErr").textContent = "Importando…";
+    const r = await api("import", "POST", body);
+    if (r.error) return fail(r.error);
+    $("xferDlg").close();
+    const n = (v, one, many) => `${fmtN(v)} ${v === 1 ? one : many}`;
+    let msg = `Importado${r.from?.host ? ` (exportado en ${r.from.host}${r.from.user ? `, usuario ${r.from.user}` : ""})` : ""}: ` +
+      [n(r.sessions, "sesión", "sesiones"), n(r.projects, "carpeta", "carpetas"), n(r.templates, "plantilla", "plantillas"),
+       n(r.memory, "dato de memoria", "datos de memoria"), n(r.files, "imagen", "imágenes"), n(r.keys, "clave", "claves")].join(", ") + ".";
+    if (r.keys_kept?.length) msg += `\n\nNo se cambiaron estas claves porque ya había otra puesta: ${r.keys_kept.join(", ")}. Si quieres usar la del fichero, bórrala antes en «Claves de servicios» e importa otra vez.`;
+    if (r.keys_ignored) msg += "\n\nLas claves de servicios del fichero no se han importado (en el servidor sólo puede hacerlo el administrador).";
+    await uiAlert(msg); location.reload();
+  } catch(e){ if (e.message !== "login") fail("No se pudo completar: " + e.message); }
+  finally { $("xGo").disabled = false; }
+};
+
+/* ---------- descargar modelos locales ---------- */
+let dlTimer = null;
+$("cfgDl").onclick = () => openDownloads();
+async function openDownloads(){
+  await renderDownloads();
+  if (!$("dlDlg").open) $("dlDlg").showModal();
+}
+async function renderDownloads(){
+  const d = await api("downloads");
+  if (!d.models) return uiAlert(d.error || "No se pudo leer el catálogo.");
+  const h = d.host || {}, g = (h.gpus || []).filter(x => x.kind !== "integrated" || !(h.gpus || []).some(y => y.kind === "dedicated"));
+  $("dlHost").innerHTML = `Este equipo: <b>${esc(h.name || "")}</b> · ${fmtB(h.ram_total)} de RAM` +
+    (g.length ? " · " + g.map(x => esc(x.name) + (x.vram ? ` (${fmtB(x.vram)})` : "")).join(", ") : " · sin gráfica dedicada") +
+    `<br>Carpeta de modelos: <code>${esc(d.models_dir)}</code>`;
+  const label = {fluido: "Irá fluido", lento: "Irá lento", no: "No cabe"};
+  let active = false;
+  $("dlList").innerHTML = d.models.map(m => {
+    const j = m.job, running = j && (j.state === "descargando" || j.state === "comprobando");
+    active ||= running;
+    const pct = j && j.total ? j.done / j.total : 0;
+    const btn = m.installed ? `<span class="muted small">✓ Descargado</span>`
+      : running ? `<button type="button" data-cancel="${esc(m.id)}">Cancelar</button>`
+      : `<button type="button" class="${m.fit === "no" ? "" : "primary"}" data-dl="${esc(m.id)}" ${m.fit === "no" ? 'title="Probablemente no cabe en la memoria de este equipo"' : ""}>${I("download")} Descargar · ${fmtB(m.size)}</button>`;
+    const prog = running ? `<div class="dbar">${meter(pct, 2, 2)}<span class="small muted">${j.state === "comprobando" ? "Comprobando el archivo…" : `${fmtB(j.done)} de ${fmtB(j.total)} · ${Math.floor(pct*100)} %` + (j.speed ? ` · ${fmtB(j.speed)}/s` : "")}</span></div>`
+      : j && j.state === "error" ? `<div class="dbar small" style="color:var(--danger)">${esc(j.error)}</div>` : "";
+    return `<div class="dlrow"><div><span class="dn">${esc(m.name)}</span>
+        <span class="fit ${m.recommended ? "rec" : m.fit}" title="${esc(m.why)}">${m.recommended ? "Recomendado" : label[m.fit]}</span>
+        <div class="dd2">${esc(m.params)} parámetros · ${esc(m.desc)}</div><div class="dd2">${esc(m.why)} <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Ficha ↗</a></div></div>
+      <div>${btn}</div>${prog}</div>`;
+  }).join("");
+  clearTimeout(dlTimer);
+  if (active && $("dlDlg").open) dlTimer = setTimeout(renderDownloads, 1000);
+  return d;
+}
+$("dlList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-dl],button[data-cancel]"); if (!b) return;
+  b.disabled = true;
+  const r = b.dataset.dl ? await api("downloads/" + b.dataset.dl, "POST") : await api("downloads/" + b.dataset.cancel, "DELETE");
+  if (r.error) await uiAlert(r.error);
+  renderDownloads();
+});
+$("dlDlg").addEventListener("close", () => { clearTimeout(dlTimer); if ($("cfgDlg").open) openCfg(); });
 $("mInstall").onclick = async () => { $("profDd").classList.remove("open"); if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("mInstall").hidden = true; };
 $("profBtn").onclick = e => { e.stopPropagation(); $("profDd").classList.toggle("open"); };
 document.addEventListener("click", () => $("profDd").classList.remove("open"));
@@ -2602,6 +2971,9 @@ async function loadUsage(){
   }
   usage = r;
   $("uUserL").hidden = !r.admin;
+  $("uSrc").hidden = !(r.offline || r.server);
+  $("uSrc").textContent = r.offline ? "⚠ Sin conexión con el servidor: sólo se ve el uso de este equipo."
+    : r.server ? "Uso de todos tus equipos, según el servidor." : "";
   renderUsage();
 }
 function usageLabel(row){ return row.source === "local" ? "🏠 " + modelName(row.model) : "☁ " + orName(row.model); }
@@ -2794,7 +3166,7 @@ setTheme(lsGet("theme") || "auto");
 async function loadUsers(){
   usersList = await api("users");
   $("usersBody").innerHTML = usersList.map(u => `<tr data-u="${esc(u.username)}">
-    <td><b>${esc(u.username)}</b>${u.username===me.real ? ' <span class="muted small">(tú)</span>' : ""}${u.must_change ? ' <span class="muted small" title="Debe cambiar la contraseña al entrar">🔑</span>' : ""}</td>
+    <td><b>${esc(u.username)}</b>${u.username===me.real ? ' <span class="muted small">(tú)</span>' : ""}${u.must_change ? ' <span class="muted small" title="Debe cambiar la contraseña al entrar">🔑</span>' : ""}${(u.devices || []).map(d => `<div class="udev small" title="Miolo de escritorio conectado a este servidor&#10;Conectado: ${fmtDate(d.created)}&#10;Último uso: ${d.seen ? fmtDate(d.seen) : "–"}">${I("monitor")} ${esc(d.name || "Equipo")} <span class="muted">${lastSeenText(d.seen)}</span> <button type="button" class="ghost" data-a="dev" data-dev="${esc(d.id)}" title="Desconectar este equipo: tendrá que volver a entrar con la contraseña">✕</button></div>`).join("")}</td>
     <td><span class="badge ${u.role}">${u.role==="admin" ? "admin" : "usuario"}</span></td>
     <td>${u.sessions}</td>
     <td class="small" style="white-space:normal;min-width:140px;max-width:210px" title="${u.own_model ? "Elegido por el usuario" : "No ha elegido: usa el modelo por defecto"}">${u.model === "local" ? "🏠 Local" : "☁ " + esc(orName((u.model || "").replace(/^[a-z]{2}:/, "")))}${u.own_model ? "" : '<br><span class="muted">(por defecto)</span>'}</td>
@@ -2820,6 +3192,10 @@ $("usersBody").addEventListener("click", async e => {
     if (pw===null) return;
     r = await api("users/"+encodeURIComponent(name), "PUT", {password: pw || name});
     if (!r.error) $("uErr").textContent = `Contraseña de ${name} restablecida.`;
+  } else if (a==="dev"){
+    const d = (u.devices || []).find(x => x.id === e.target.dataset.dev);
+    if (!await uiConfirm(`¿Desconectar el equipo «${d?.name || ""}» de ${name}? Tendrá que volver a entrar con su contraseña en Miolo de escritorio.`, "Desconectar", true)) return;
+    r = await api("users/"+encodeURIComponent(name)+"/devices/"+encodeURIComponent(e.target.dataset.dev), "DELETE");
   } else if (a==="del"){
     $("duName").textContent = name; $("duCount").textContent = u.sessions;
     $("delUserDlg").returnValue = ""; $("delUserDlg").showModal();
@@ -2859,11 +3235,25 @@ function resetView(){
   cur = null; attachments = []; renderChips(); $("search").value = ""; selProject = null;
 }
 
+/* ---------- versión de escritorio: enlaces ---------- */
+// En la ventana de Miolo (pywebview) los enlaces externos se abren en el navegador del sistema y las páginas
+// propias (manual, detalles de los modelos, imágenes) en otra ventana de Miolo.
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[href]");
+  if (!a || !window.pywebview?.api?.open_url) return;
+  const url = new URL(a.getAttribute("href"), location.href);
+  if (a.target !== "_blank" && url.origin === location.origin) return;
+  e.preventDefault();
+  window.pywebview.api.open_url(url.href);
+}, true);
+const _open = window.open;
+window.open = (u, t, f) => window.pywebview?.api?.open_url ? (window.pywebview.api.open_url(new URL(u, location.href).href), null) : _open.call(window, u, t, f);
+
 /* ---------- arranque ---------- */
 async function boot(){
   let r, m;
   try { r = await fetch("api/me", {headers:{"X-LLM":"1"}}); m = await r.json(); } catch(e){ $("status").textContent="Sin conexión con la interfaz"; return; }
-  if (r.status===401 || !m.user){ showLogin(); return; }
+  if (r.status===401 || !m.user){ showLogin(m?.desktop); return; }
   me = m;
   if (me.must_change){ showMust(); return; }
   $("login").classList.remove("show");
@@ -2873,6 +3263,9 @@ async function boot(){
   const last = lsGet("session."+me.user);
   if (last && tree.sessions.some(s => s.id===last)) await openSession(last); else { cur = null; openSession(null); }
   takeShared();
+  checkUpdate();
+  if (me.desktop && me.server?.url && (!me.server.user || me.server.expired))
+    openSrv(me.server.expired ? "" : "Entra con tu usuario del servidor para que el uso se sume al de tus otros equipos (o cierra esta ventana para seguir sin conexión).");
   if (!timersOn){ timersOn = true; setInterval(() => { if (me) refresh(); }, 3000); setInterval(() => { if (me) renderCharts(); }, 5000); }
 }
 boot();

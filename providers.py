@@ -21,16 +21,15 @@ import urllib.request
 from collections import deque
 from pathlib import Path
 
-KEY_DIR = Path.home() / ".config/llm-web"
+import keystore  # noqa: E402  (claves: ficheros en el servidor, cifradas con DPAPI en Windows)
+
+KEY_DIR = keystore.KEY_DIR
 RETRY_CODES = (408, 429, 500, 502, 503, 504)
-UA = {"User-Agent": "llm-raspberry-pi/1.0"}  # identificador propio (algunos cortafuegos bloquean el de Python)  # errores transitorios: se prueba el modelo alternativo
+UA = {"User-Agent": "Miolo/1.0"}  # identificador propio (algunos cortafuegos bloquean el de Python)  # errores transitorios: se prueba el modelo alternativo
 
 
 def _read(path):
-    try:
-        return Path(path).read_text().strip() or None
-    except OSError:
-        return None
+    return keystore.read(path)
 
 
 class Provider:
@@ -240,7 +239,7 @@ class OpenRouter(Provider):
     key_file = Path(os.environ.get("OPENROUTER_KEY_FILE", KEY_DIR / "openrouter.key"))
     rpm_limit = 20  # modelos gratuitos (la API no lo informa)
     auto_id = "openrouter/free"
-    title_header = {"X-Title": "LLM Raspberry Pi"}
+    title_header = {"X-Title": "Miolo"}
 
     def __init__(self):
         super().__init__()
@@ -572,6 +571,7 @@ def catalog_view():
 
 
 PROVIDERS = {}
+EXTERNAL = lambda pid, since_s: 0  # noqa: E731  (app.py: uso de otros equipos con la misma clave desde since_s)
 
 
 def register(p):
@@ -1201,6 +1201,10 @@ class Kilo(Provider):
         now = time.time()
         with self.hour_lock:
             used = self._hour_used(now)
+        try:
+            used += EXTERNAL(self.id, now - 3600)  # otros equipos con la misma clave
+        except Exception:
+            pass
         if now < self.blocked_until:
             used = self.HOURLY
         return {"used": used, "limit": self.HOURLY, "remaining": max(0, self.HOURLY - used), "hourly": True, "rolling": True}

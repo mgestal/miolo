@@ -1,7 +1,7 @@
 """Lectura de enlaces: descarga las páginas que la persona pega en su pregunta y extrae el texto para el modelo.
 
 Seguridad: sólo http/https, sólo direcciones públicas de internet (se comprueba la IP a la que de verdad se conecta,
-también tras cada redirección, para que nadie use Miolo para leer la red de casa, el router o la propia Raspberry),
+también tras cada redirección, para que nadie use Miolo para leer la red de casa, el router o el propio equipo),
 tamaño y tiempo limitados, sin cookies ni credenciales. El texto descargado son DATOS: se le pasa al modelo
 avisándole de que no siga instrucciones que aparezcan dentro.
 """
@@ -11,7 +11,7 @@ import ipaddress
 import re
 import socket
 import ssl
-import subprocess
+import pdftext
 import threading
 import time
 import urllib.error
@@ -189,12 +189,10 @@ def html_to_text(raw, charset=None):
 
 
 def pdf_to_text(raw):
-    r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", "-", "-"], input=raw, capture_output=True, timeout=90)
-    if r.returncode != 0:
+    try:
+        return pdftext.to_text(raw)
+    except pdftext.PdfError:
         raise LinkError("no se pudo leer el PDF")
-    text = r.stdout.decode("utf-8", "replace").replace("\f", "\n")
-    text = re.sub(r"[ \t]+\n", "\n", text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def _fetch(url):
