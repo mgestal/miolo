@@ -571,6 +571,7 @@ def catalog_view():
 
 
 PROVIDERS = {}
+EXTERNAL = lambda pid, since_s: 0  # noqa: E731  (app.py: uso de otros equipos con la misma clave desde since_s)
 
 
 def register(p):
@@ -1200,6 +1201,10 @@ class Kilo(Provider):
         now = time.time()
         with self.hour_lock:
             used = self._hour_used(now)
+        try:
+            used += EXTERNAL(self.id, now - 3600)  # otros equipos con la misma clave
+        except Exception:
+            pass
         if now < self.blocked_until:
             used = self.HOURLY
         return {"used": used, "limit": self.HOURLY, "remaining": max(0, self.HOURLY - used), "hourly": True, "rolling": True}

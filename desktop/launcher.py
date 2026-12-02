@@ -86,6 +86,28 @@ class Api:
         elif url.startswith(("https://", "http://")):
             webbrowser.open(url)
 
+    # Exportar / importar la configuración: la ventana nativa de Windows para elegir el fichero. Devuelve la ruta
+    # (la página se la pasa al servidor local, que es quien lee o escribe el fichero) o None si se cancela.
+    @staticmethod
+    def _dialog(kind, name=""):
+        import webview
+        fd = getattr(webview, "FileDialog", None)
+        mode = getattr(fd, kind) if fd else getattr(webview, kind + "_DIALOG")
+        res = webview.windows[0].create_file_dialog(mode, save_filename=name,
+                                                    file_types=("Configuración de Miolo (*.miolo)", "Todos (*.*)"))
+        if not res:
+            return None
+        return res if isinstance(res, str) else res[0]
+
+    def save_dialog(self, name):
+        path = self._dialog("SAVE", str(name))
+        if path and not path.lower().endswith(".miolo"):
+            path += ".miolo"
+        return path
+
+    def open_dialog(self):
+        return self._dialog("OPEN")
+
 
 def run_window(url, base_url, storage):
     import webview
@@ -176,6 +198,18 @@ def selftest(app, port, token, out_file):
         pdf = _tiny_pdf("Hola Miolo")
         txt = pdftext.to_text(pdf)
         step("leer PDF", "Hola Miolo" in txt, txt[:80])
+        code, body = call("api/memory", "POST", {"text": "Dato de prueba del autotest"})
+        xf = Path(out_file).with_name("selftest.miolo")
+        code, body = call("api/export", "POST", {"password": "autotest-123", "path": str(xf)})
+        step("exportar configuración cifrada", code == 200 and xf.exists() and b"autotest" not in xf.read_bytes(),
+             body.decode()[:200])
+        code, body = call("api/import", "POST", {"password": "autotest-123", "path": str(xf)})
+        step("importar configuración", code == 200 and json.loads(body).get("memory") == 0, body.decode()[:200])
+        code, body = call("api/import", "POST", {"password": "otra-cosa-1", "path": str(xf)})
+        step("contraseña mala rechazada", code == 400, body.decode()[:200])
+        xf.unlink(missing_ok=True)
+        code, body = call("api/server", cookie=True)
+        step("servidor sin configurar", code == 200 and json.loads(body).get("user") is None, body.decode()[:200])
         code, body = call("api/downloads")
         step("catálogo de modelos", code == 200 and len(json.loads(body)["models"]) >= 5)
         step("gráficas que ve llama.cpp", True, app.LOCAL.info())

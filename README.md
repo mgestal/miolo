@@ -29,6 +29,7 @@ Se puede usar de dos formas, con el mismo código:
 - ⬇ Descarga de modelos locales desde la web: catálogo de GGUF de Hugging Face (0,8B a 35B) con una estimación de si cada uno irá fluido en ese equipo; la descarga se comprueba con SHA-256.
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
+- 📦 **Exportar / importar la configuración** (memoria, carpetas, sesiones con sus imágenes, plantillas y, según quién exporte, las claves) en un fichero cifrado con contraseña; al importar se combina con lo que ya hay.
 - Respuestas con formato: tablas, listas, enlaces, código y fórmulas matemáticas en LaTeX (`$…$`, `$$…$$`), dibujadas con KaTeX.
 - Copiar la respuesta entera, «Reintentar» cuando un modelo falla y copia de seguridad diaria de los datos (local y con rclone).
 - 🌐 Búsqueda en internet para cualquier modelo (Tavily, 1.000 búsquedas gratis al mes): la respuesta cita las fuentes.
@@ -51,6 +52,8 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `catalog.py` | Catálogo de modelos descargables (tamaño y SHA-256 de cada GGUF), estimación de si caben y descargas |
 | `keystore.py` | Lectura y escritura de las claves de API (ficheros 600 en el servidor; cifradas con DPAPI en Windows) |
 | `pdftext.py` | Texto de los PDF: `pdftotext` si está, si no `pypdf` |
+| `sync.py` | Escritorio: conexión con un servidor Miolo para centralizar el uso (cola sin conexión, huellas de las claves) |
+| `transfer.py` | Exportar/importar la configuración en un fichero cifrado con contraseña (scrypt + SHAKE-256 + HMAC-SHA256) |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
 | `links.py` | Lectura de enlaces: descarga segura (solo IP públicas, también tras redirecciones), texto de HTML/PDF y recorte por relevancia |
@@ -220,7 +223,8 @@ Variables: `MIOLO_DATA`, `BACKUP_DIR`, `RETENTION_DAYS`, `RCLONE_DEST`, `TELEGRA
 
 Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada de lo anterior: descarga de [Releases](https://github.com/mgestal/miolo/releases) el instalador `Miolo-…-windows-x64-setup.exe` (se instala para tu usuario, sin permisos de administrador) o la versión portátil `…-portable.zip`. Como no está firmado, Windows puede mostrar «Windows protegió su PC»: «Más información» → «Ejecutar de todas formas».
 
-- **Un solo usuario, sin contraseña.** El servidor sólo escucha en `127.0.0.1`, comprueba la cabecera `Host` y exige un token aleatorio que el lanzador genera en cada arranque y sólo conoce su ventana (pywebview, con WebView2).
+- **Sin cuentas locales.** El servidor sólo escucha en `127.0.0.1`, comprueba la cabecera `Host` y exige un token aleatorio que el lanzador genera en cada arranque y sólo conoce su ventana (pywebview, con WebView2).
+- **Servidor de uso (opcional):** en Menú → ☁ Servidor y cuenta se escribe la dirección de un servidor Miolo (no va en el código) y se entra con una cuenta de ese servidor. El PC sube su registro de uso (`/api/sync/usage`) y baja el de los otros equipos que usan las mismas claves, identificadas sólo por una huella HMAC-SHA256, para que los cupos y las estadísticas cuadren. Las preguntas siguen saliendo del PC con sus claves. El servidor guarda el último inicio de sesión de cada usuario; del token de cada equipo sólo guarda su SHA-256 (`data/devices.json`). Exige `https://` salvo en la red local o Tailscale.
 - **Modelo local:** incluye llama.cpp en dos versiones (Vulkan y sólo procesador). Al arrancar se usa la de Vulkan si `llama-server --list-devices` encuentra alguna gráfica; se puede forzar en 🤖 Modelos. Los modelos se descargan desde la web (⬇ Descargar…).
 - **Claves:** se escriben en Menú → 🔑 Claves de servicios y se guardan cifradas con DPAPI (sólo las puede leer ese usuario de Windows en ese PC). Nunca se devuelven a la página.
 - **Datos:** `%LOCALAPPDATA%\Miolo` (`data`, `keys`, `models`, `miolo.log`). El desinstalador los conserva.

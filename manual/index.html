@@ -427,6 +427,13 @@ details.faq > :last-child{margin-bottom:12px}
   <li><span class="ui">Más ▾ → ⬇ Exportar a Markdown</span>: descarga la conversación como archivo <code>.md</code> (texto con formato, se abre con cualquier editor).</li>
   <li><span class="ui">Más ▾ → 🖨 Imprimir / PDF</span>: abre la impresión del navegador; elige «Guardar como PDF» para obtener un PDF.</li>
 </ul>
+<h3>Exportar e importar toda tu configuración</h3>
+<p>Para llevarte Miolo a otro equipo (por ejemplo, de la Raspberry a tu PC con Windows, o al revés) o guardar una copia:</p>
+<ul>
+  <li><span class="ui">Menú de usuario → Exportar configuración…</span> guarda en un fichero <code>.miolo</code> tu <b>memoria</b>, tus <b>carpetas</b> (con sus documentos e instrucciones), tus <b>sesiones</b> (con sus imágenes) y tus <b>plantillas</b>. En la versión de escritorio también lleva las <b>claves de servicios</b> de ese equipo; en el servidor, sólo si exporta el administrador (son las claves de toda la web).</li>
+  <li>El fichero va <b>cifrado</b> con una contraseña que eliges al exportar (al menos 8 caracteres). Sin ella no se puede abrir ni recuperar, así que apúntala.</li>
+  <li><span class="ui">Menú de usuario → Importar configuración…</span> <b>añade</b> lo que hay en el fichero a lo que ya tienes, sin borrar nada. Si una sesión, carpeta, plantilla o dato de memoria está en los dos sitios, se queda la versión más reciente. Las claves sólo se ponen en los servicios que todavía no tienen clave; si ya había otra, se conserva y Miolo te lo indica.</li>
+</ul>
 </section>
 
 <!-- ============================================================ 10 -->
@@ -500,10 +507,18 @@ details.faq > :last-child{margin-bottom:12px}
 <h2><span class="n">13</span>Versión de escritorio (Windows)</h2>
 <p>Miolo también se puede instalar en un PC con <b>Windows 10 u 11</b> (64 bits) como una aplicación normal: icono en el menú Inicio, su propia ventana y nada más que instalar. Es la misma aplicación que la del servidor, con estas diferencias:</p>
 <ul>
-  <li><b>Una sola persona, sin contraseña.</b> No hay cuentas, ni «Conectarse como…», ni administración de usuarios. En lugar de tu nombre, arriba a la derecha aparece <span class="ui">Menú</span>.</li>
+  <li><b>Sin contraseña propia.</b> No hay cuentas locales, ni «Conectarse como…», ni administración de usuarios. Arriba a la derecha aparece <span class="ui">Menú</span> o, si has entrado en un servidor, tu nombre de usuario.</li>
   <li><b>Sólo responde a su propia ventana.</b> Escucha únicamente en el propio PC y cada vez que se abre crea una llave aleatoria que sólo conoce su ventana: ni otros equipos de la red ni las páginas web que visites pueden usarlo.</li>
   <li><b>Modelos locales</b>: se descargan desde <span class="ui">🤖 Modelos → ⬇ Descargar…</span>. Miolo lleva dentro llama.cpp en dos versiones: una que usa la <b>tarjeta gráfica</b> (Vulkan: NVIDIA, AMD e Intel) y otra que usa sólo el <b>procesador</b>. Elige sola la de gráfica si encuentra una compatible; en <span class="ui">🤖 Modelos → Dónde se ejecuta el modelo</span> se puede forzar una u otra (útil si con la gráfica da errores).</li>
-  <li><b>Claves de servicios</b> (<span class="ui">Menú → 🔑 Claves de servicios…</span>): las de OpenRouter, Gemini, Groq, NVIDIA, Cloudflare, Tavily y Artificial Analysis se pegan ahí. Todas son gratuitas y opcionales. Se guardan cifradas con tu cuenta de Windows y no se vuelven a mostrar: sólo se ve si están configuradas.</li>
+  <li><b>Claves de servicios</b> (<span class="ui">Menú → 🔑 Claves de servicios…</span>): elige el servicio en la lista (cada uno indica si ya está <i>registrada</i>), pega la clave y pulsa <span class="ui">Guardar</span>; <span class="ui">Borrar</span> la quita. Sirven OpenRouter, Gemini, Groq, NVIDIA, Cloudflare, Tavily y Artificial Analysis; todas son gratuitas y opcionales. Se guardan cifradas con tu cuenta de Windows y no se vuelven a mostrar.</li>
+  <li><b>Servidor y cuenta</b> (<span class="ui">Menú → ☁ Servidor y cuenta…</span>, opcional): si usas Miolo también en un servidor (por ejemplo, tu Raspberry), escribe su dirección (la misma que abres en el navegador, p. ej. <code>https://…/miolo</code>) y entra con tu usuario y contraseña de siempre. A partir de ahí:
+    <ul>
+      <li>El <b>uso</b> de este PC se guarda también en el servidor, y Miolo baja el de tus otros equipos que usan <b>las mismas claves</b>. Así los cupos que quedan (Gemini, Cloudflare, búsquedas, Kilo…) y las estadísticas de <span class="ui">Uso…</span> cuadran aunque uses Miolo a la vez en varios sitios. Las claves no se envían: sólo una huella que permite saber que son la misma sin poder recuperarlas.</li>
+      <li>Las <b>preguntas a la nube</b> siguen saliendo de este PC con sus propias claves, y tus sesiones, carpetas y memoria se quedan en él (para llevarlas de un sitio a otro, usa <a href="#exportar">Exportar / Importar configuración</a>).</li>
+      <li>Si el servidor no responde, Miolo sigue funcionando igual y envía el uso pendiente al recuperar la conexión.</li>
+      <li>El servidor anota tu último inicio de sesión y tu uso de modelos, como en la web. La primera vez que entras con tu usuario en el PC, lo que ya había en Miolo pasa a ser tuyo; si otra persona entra después con su usuario, ve sólo lo suyo.</li>
+      <li><span class="ui">Cerrar sesión</span> (en el menú o en esa ventana) desconecta el PC del servidor; <span class="ui">Olvidar servidor</span> borra también la dirección.</li>
+    </ul></li>
   <li><b>Info ▾</b> muestra los datos del PC: modelo del equipo, Windows, procesador, gráficas con su memoria, RAM, archivo de paginación y uso de CPU (y el de la gráfica si es NVIDIA).</li>
   <li>Los enlaces de las respuestas se abren en tu navegador; el manual y los detalles de los modelos, en otra ventana de Miolo.</li>
   <li>Al cerrar la ventana se para el modelo local y se libera la memoria.</li>

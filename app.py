@@ -39,6 +39,8 @@ import engine  # noqa: E402  (arrancar y parar llama-server)
 import hostinfo  # noqa: E402  (datos del equipo)
 import keystore  # noqa: E402  (claves de los servicios en la nube)
 import pdftext  # noqa: E402
+import sync  # noqa: E402  (escritorio: uso centralizado en un servidor Miolo)
+import transfer  # noqa: E402  (exportar/importar la configuración)
 
 BASE = Path(__file__).resolve().parent
 # Versión de escritorio (desktop/launcher.py): un solo usuario, sin contraseña. El lanzador genera un token
@@ -385,6 +387,7 @@ import router  # noqa: E402  (Miolo automático: elige el modelo para cada pregu
 import memory  # noqa: E402  (memoria personal de cada usuario)
 import links  # noqa: E402  (lectura de los enlaces que se pegan en la pregunta)
 providers.init(DATA_DIR)
+providers.EXTERNAL = lambda pid, since_s: len(foreign_recs(pid, since_s * 1000))  # p. ej. Kilo (cupo por hora)
 
 
 def usage_records(last=20000):
@@ -482,30 +485,77 @@ def modelname_local(f):
 
 
 def local_daily_count(pid, model, tz):
-    """Peticiones de hoy a ese proveedor/modelo según el registro de esta web (día en la zona del proveedor)."""
+    """Peticiones de hoy a ese proveedor/modelo con la clave actual (día en la zona del proveedor), contando también
+    las de los demás equipos que usan la misma clave."""
     try:
         from zoneinfo import ZoneInfo
         z = ZoneInfo(tz)
     except Exception:
         z = None
     import datetime as _dt
-    today = _dt.datetime.now(z).date()
-    n = 0
+    start = _dt.datetime.now(z).replace(hour=0, minute=0, second=0, microsecond=0)
+    return sum(1 for r in quota_recs(pid, start.timestamp() * 1000) if r.get("selected") == model)
+
+
+# ------------------------------------------- cupos compartidos entre equipos (huella de la clave)
+_kf_cache = {}
+
+
+def cloud_kf(pid):
+    """Huella de la clave que usa ahora este equipo para ese servicio («web» = búsqueda, «cf» = Cloudflare…)."""
+    hit = _kf_cache.get(pid)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    try:
+        if pid == "web":
+            secret = web_key()
+        else:
+            prov = providers.by_id(pid)
+            secret = prov.key() if prov else None
+    except Exception:
+        secret = None
+    kf = sync.key_fp(secret)
+    _kf_cache[pid] = (time.time(), kf)
+    return kf
+
+
+def all_kfs():
+    return {cloud_kf(p.id) for p in providers.PROVIDERS.values()} | {cloud_kf("web")}
+
+
+def foreign_recs(pid, since_ms):
+    """Uso de OTROS equipos con la misma clave: en el servidor, lo que han subido; en el escritorio, lo bajado."""
+    kf = cloud_kf(pid)
+    if not kf:
+        return []
+    if DESKTOP:
+        return sync.foreign(pid, kf, since_ms)
+    return [r for r in _log_tail() if r.get("did") and r.get("cloud") == pid and r.get("kf") == kf
+            and r.get("t", 0) >= since_ms]
+
+
+def quota_recs(pid, since_ms):
+    """Registros que gastan cupo de la clave actual de ese servicio desde since_ms: los de este equipo y los de los
+    demás equipos con la misma clave (los de otros equipos con otra clave no cuentan)."""
+    kf = cloud_kf(pid)
+    own = [r for r in _log_tail() if not r.get("did") and r.get("t", 0) >= since_ms
+           and r.get("cloud", "or" if r.get("source") == "remote" else None) == pid]
+    return own + (foreign_recs(pid, since_ms) if kf else [])
+
+
+def _log_tail(n=30000):
     try:
         with usage_lock:
-            lines = USAGE_LOG.read_text().splitlines()[-5000:]
+            lines = USAGE_LOG.read_text(encoding="utf-8").splitlines()[-n:]
     except OSError:
-        return 0
+        return []
+    out = []
     for ln in lines:
         try:
-            r = json.loads(ln)
+            out.append(json.loads(ln))
         except ValueError:
-            continue
-        if r.get("cloud", "or" if r.get("source") == "remote" else None) != pid or r.get("selected") != model:
-            continue
-        if _dt.datetime.fromtimestamp(r["t"] / 1000, z).date() == today:
-            n += 1
-    return n
+            pass
+    return out
 
 
 USAGE_LOG = DATA_DIR / "usage.jsonl"
@@ -513,11 +563,15 @@ usage_lock = threading.Lock()
 
 
 def log_usage(rec):
+    if rec.get("cloud") and rec.get("source") == "remote" and "kf" not in rec:
+        rec["kf"] = cloud_kf(rec["cloud"])  # huella de la clave usada (para sumar el cupo entre equipos)
     try:
-        with usage_lock, open(USAGE_LOG, "a") as f:
+        with usage_lock, open(USAGE_LOG, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     except OSError as e:
         print("usage log:", e)
+    if DESKTOP:
+        sync.enqueue(rec)
 
 
 def usage_report(user, days):
@@ -544,6 +598,20 @@ def usage_report(user, days):
         a["prompt"] += r.get("prompt") or 0
         a["completion"] += r.get("completion") or 0
     return [{"date": d, "model": m, "source": src, "user": u, **v} for (d, m, src, u), v in sorted(agg.items())]
+
+
+def usage_payload(me_user, role, q):
+    try:
+        days = max(1, min(366, int(q.get("days", ["30"])[0])))
+    except ValueError:
+        days = 30
+    if role == "admin":  # el admin ve a todos (o filtra); el resto, sólo lo suyo
+        user = q.get("user", [""])[0] or None
+    else:
+        user = me_user
+    return {"days": days, "user": user, "admin": role == "admin",
+            "users": sorted(load_users()) if role == "admin" else [me_user],
+            "rows": usage_report(user, days), "names": all_remote_names()}
 
 
 TEMP_MAX = 2.0  # rango admitido por OpenRouter y razonable en llama.cpp
@@ -648,6 +716,45 @@ def new_user(password, role):
     return {"role": role, "salt": salt, "hash": h, "must_change": True, "created": now_ms()}
 
 
+def desktop_user():
+    """Escritorio: el usuario del servidor con el que se ha entrado o, si no, el usuario local."""
+    name = sync.user() if DESKTOP else None
+    return name if name and USERNAME_RE.match(name) else DESKTOP_USER
+
+
+def desktop_adopt(user):
+    """Primera vez que se entra con una cuenta en este equipo: se queda con lo que había sin cuenta (sesiones,
+    carpetas, plantillas, imágenes, memoria y modelo elegido). Si ya tenía cosas suyas, no se toca nada."""
+    with users_lock:
+        u = load_users()
+        if user not in u:
+            u[user] = dict(new_user(secrets.token_urlsafe(24), "admin"), must_change=False)
+            save_users(u)
+    with store_lock:
+        d = load_store()
+        if any(x.get("owner") == user for k in ("projects", "sessions") for x in d.get(k, {}).values()):
+            return
+        for kind in ("projects", "sessions", "templates"):
+            for x in d.get(kind, {}).values():
+                if x.get("owner") == DESKTOP_USER:
+                    x["owner"] = user
+        save_store(d)
+    for f in FILES_DIR.glob("*.json") if FILES_DIR.exists() else []:
+        try:
+            meta = json.loads(f.read_text())
+            if meta.get("owner") == DESKTOP_USER:
+                write_atomic(f, json.dumps(dict(meta, owner=user)))
+        except (OSError, ValueError):
+            pass
+    with memory.lock:
+        src, dst = memory._path(DESKTOP_USER), memory._path(user)
+        if src.exists() and not dst.exists():
+            src.replace(dst)
+    um = load_user_models()
+    if DESKTOP_USER in um and user not in um:
+        set_user_model(user, um[DESKTOP_USER])
+
+
 def ensure_initial_data():
     """Crea los usuarios iniciales (contraseña = nombre) y asigna al primer admin lo que no tenga dueño."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -696,6 +803,47 @@ def too_many_fails(key, limit):
 
 def admins(u):
     return [n for n, x in u.items() if x["role"] == "admin"]
+
+
+# Equipos con Miolo de escritorio conectados a este servidor (sólo guardan aquí su uso). Del token sólo se guarda
+# su SHA-256: {sha256(token): {"user", "id", "name", "created", "seen"}}.
+DEVICES = DATA_DIR / "devices.json"
+devices_lock = threading.Lock()
+sync_batches = deque(maxlen=5000)  # lotes ya recibidos (por si un equipo reintenta el mismo envío)
+SYNC_FIELDS = {"t": int, "source": str, "cloud": str, "kind": str, "selected": str, "model": str, "provider": str,
+               "prompt": int, "completion": int, "ok": bool, "amount": (int, float), "neurons": (int, float),
+               "error": str, "auto": str, "kf": str, "ttft": int, "dur": int, "id": str}
+
+
+def load_devices():
+    try:
+        return json.loads(DEVICES.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_devices(d):
+    write_atomic(DEVICES, json.dumps(d, indent=1))
+    chmod600(DEVICES)
+
+
+def clean_sync_record(r):
+    """Registro de uso subido por un equipo: sólo campos conocidos, con su tipo y tamaño razonables."""
+    if not isinstance(r, dict):
+        return None
+    out = {}
+    for k, typ in SYNC_FIELDS.items():
+        v = r.get(k)
+        if v is None or isinstance(v, bool) and typ is not bool:
+            continue
+        if isinstance(v, typ):
+            out[k] = v[:200] if isinstance(v, str) else v
+    t = out.get("t")
+    if not t or not (now_ms() - 40 * 86400_000 < t < now_ms() + 86400_000):
+        return None
+    if out.get("source") not in ("local", "remote"):
+        return None
+    return out
 
 
 # ------------------------------------------------------------ avisos Telegram
@@ -804,24 +952,9 @@ def log_media(ctx, kind, model, ok, amount=1, error=None, neurons=None):
 
 
 def cf_neurons_today():
-    """Neuronas de Cloudflare gastadas desde las 00:00 UTC por esta web (todas las personas)."""
-    start = (time.time() // 86400) * 86400
-    total = 0.0
-    try:
-        with usage_lock:
-            lines = USAGE_LOG.read_text().splitlines()
-    except OSError:
-        return 0
-    for ln in reversed(lines):
-        try:
-            r = json.loads(ln)
-        except ValueError:
-            continue
-        if r.get("t", 0) / 1000 < start:
-            break
-        if r.get("cloud") == "cf":
-            total += r.get("neurons") or 0
-    return round(total)
+    """Neuronas de Cloudflare gastadas desde las 00:00 UTC con la clave actual (todas las personas y equipos)."""
+    start = (time.time() // 86400) * 86400 * 1000
+    return round(sum(r.get("neurons") or 0 for r in quota_recs("cf", start)))
 
 
 # ------------------------------------------------------------------ búsqueda en internet (Tavily)
@@ -877,25 +1010,10 @@ def web_search(query, n=5):
 
 
 def web_used_month():
-    """Búsquedas hechas desde esta web en el mes en curso (Tavily renueva el cupo el día 1)."""
+    """Búsquedas del mes en curso con la clave actual, de todos los equipos (Tavily renueva el cupo el día 1)."""
     t = time.gmtime()
-    start = calendar.timegm((t.tm_year, t.tm_mon, 1, 0, 0, 0))
-    n = 0
-    try:
-        with usage_lock:
-            lines = USAGE_LOG.read_text().splitlines()
-    except OSError:
-        return 0
-    for ln in reversed(lines):
-        try:
-            r = json.loads(ln)
-        except ValueError:
-            continue
-        if r.get("t", 0) / 1000 < start:
-            break
-        if r.get("cloud") == "web" and r.get("ok"):
-            n += 1
-    return n
+    start = calendar.timegm((t.tm_year, t.tm_mon, 1, 0, 0, 0)) * 1000
+    return sum(1 for r in quota_recs("web", start) if r.get("ok"))
 
 
 def decode_data_url(data, max_bytes):
@@ -1021,6 +1139,138 @@ def key_slots():
     return out
 
 
+# ------------------------------------------------------- exportar / importar la configuración
+FILE_REF = re.compile(r"(?<![0-9a-f])[0-9a-f]{24}(?![0-9a-f])")
+
+
+def export_keys_allowed(ctx):
+    """Claves de los proveedores: en el escritorio son del equipo; en el servidor, de toda la web (sólo el admin)."""
+    return DESKTOP or (ctx["role"] == "admin" and not ctx.get("as"))
+
+
+def export_data(ctx):
+    user = ctx["user"]
+    with store_lock:
+        d = load_store()
+    projects = [x for x in d.get("projects", {}).values() if x.get("owner") == user]
+    sessions = [x for x in d.get("sessions", {}).values() if x.get("owner") == user]
+    templates = [x for x in d.get("templates", {}).values()
+                 if x.get("owner") == user or (x.get("owner") == "*" and ctx["role"] == "admin")]
+    files = {}
+    for fid in set(FILE_REF.findall(json.dumps([projects, sessions]))):
+        meta, raw = load_file(fid, user)
+        if meta:
+            files[fid] = {"meta": meta, "data": base64.b64encode(raw).decode()}
+    keys = {}
+    if export_keys_allowed(ctx):
+        for k in key_slots():
+            try:
+                v = keystore.read(k["file"])
+            except Exception:
+                v = None
+            if v:
+                keys[k["id"]] = v
+    with memory.lock:
+        mem = memory.load(user)
+    return {"format": transfer.FORMAT, "version": transfer.VERSION, "created": now_ms(),
+            "app": "escritorio" if DESKTOP else "servidor", "host": hostinfo.label(), "user": user,
+            "keys": keys, "memory": mem, "projects": projects, "sessions": sessions, "templates": templates,
+            "files": files}
+
+
+def import_data(ctx, obj):
+    """Combina lo importado con lo que hay: añade lo nuevo y, si algo ya existe, se queda la versión más reciente."""
+    user, rep = ctx["user"], {"projects": 0, "sessions": 0, "templates": 0, "memory": 0, "files": 0, "keys": 0,
+                              "keys_kept": []}
+    lists = {k: [x for x in (obj.get(k) or []) if isinstance(x, dict) and isinstance(x.get("id"), str)]
+             for k in ("projects", "sessions", "templates")}
+    # imágenes: se copian; si ese identificador ya es de otra persona, se les da uno nuevo
+    fmap = {}
+    for fid, f in (obj.get("files") or {}).items():
+        if not FILE_REF.fullmatch(str(fid)) or not isinstance(f, dict):
+            continue
+        meta, _ = load_file(fid, user)
+        if meta:
+            continue
+        try:
+            raw = base64.b64decode(f.get("data") or "", validate=True)
+        except ValueError:
+            continue
+        m = f.get("meta") or {}
+        new = save_file(user, str(m.get("name") or "imagen"), str(m.get("type") or "application/octet-stream"), raw)
+        fmap[fid] = new
+        rep["files"] += 1
+    if fmap:
+        for k in ("projects", "sessions"):
+            txt = json.dumps(lists[k], ensure_ascii=False)
+            txt = FILE_REF.sub(lambda m: fmap.get(m.group(0), m.group(0)), txt)
+            lists[k] = json.loads(txt)
+    with store_lock:
+        d = load_store()
+        idmap = {}
+        for kind in ("projects", "sessions", "templates"):
+            cur_all = d.setdefault(kind, {})
+            for x in lists[kind]:
+                x = dict(x)
+                if kind == "sessions" and x.get("project_id") in idmap:
+                    x["project_id"] = idmap[x["project_id"]]
+                owner = "*" if kind == "templates" and x.get("owner") == "*" and ctx["role"] == "admin" else user
+                cur = cur_all.get(x["id"])
+                if cur is not None and cur.get("owner") != owner:  # mismo id de otra persona: copia con id nuevo
+                    new = uuid.uuid4().hex[:len(x["id"])] if len(x["id"]) >= 8 else uuid.uuid4().hex[:12]
+                    idmap[x["id"]] = new
+                    x["id"], cur = new, None
+                if cur is None or transfer.newer(x, cur):
+                    x["owner"] = owner
+                    cur_all[x["id"]] = x
+                    rep[kind] += 1
+        # sesiones que apuntan a una carpeta que no existe aquí: «Sin carpeta»
+        for x in d["sessions"].values():
+            if x.get("owner") == user and x.get("project_id") and x["project_id"] not in d.get("projects", {}):
+                x["project_id"] = None
+        save_store(d)
+    mem_in = obj.get("memory") if isinstance(obj.get("memory"), dict) else {}
+    items = [x for x in (mem_in.get("items") or []) if isinstance(x, dict) and isinstance(x.get("text"), str)]
+    if items:
+        with memory.lock:
+            m = memory.load(user)
+            by_id = {x.get("id"): i for i, x in enumerate(m["items"])}
+            texts = {x.get("text", "").strip().lower() for x in m["items"]}
+            for x in items:
+                i = by_id.get(x.get("id"))
+                if i is not None:
+                    if transfer.newer(x, m["items"][i]):
+                        m["items"][i] = x
+                        rep["memory"] += 1
+                elif x["text"].strip().lower() not in texts and len(m["items"]) < memory.MAX_ITEMS:
+                    m["items"].append(x)
+                    texts.add(x["text"].strip().lower())
+                    rep["memory"] += 1
+            memory.save(user, m)
+    keys = obj.get("keys") if isinstance(obj.get("keys"), dict) else {}
+    if keys and export_keys_allowed(ctx):
+        for k in key_slots():
+            v = keys.get(k["id"])
+            if not isinstance(v, str) or not v.strip():
+                continue
+            if keystore.exists(k["file"]):  # combinar: no se pisa una clave que ya está puesta
+                try:
+                    same = keystore.read(k["file"]) == v.strip()
+                except Exception:
+                    same = False
+                if not same:
+                    rep["keys_kept"].append(k["name"])
+                continue
+            keystore.write(k["file"], v.strip())
+            rep["keys"] += 1
+        _kf_cache.clear()
+        for prov in providers.PROVIDERS.values():
+            prov.cache["t"] = 0  # volver a pedir la lista de modelos con las claves nuevas
+    elif keys:
+        rep["keys_ignored"] = True
+    return rep
+
+
 # ------------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "LLMWeb/4.0"
@@ -1094,7 +1344,8 @@ class Handler(BaseHTTPRequestHandler):
         if DESKTOP:
             if not (DESKTOP_TOKEN and hmac.compare_digest(tok, DESKTOP_TOKEN)):
                 return None
-            return {"token": tok, "real": DESKTOP_USER, "real_role": "admin", "user": DESKTOP_USER, "role": "admin",
+            name = desktop_user()
+            return {"token": tok, "real": name, "real_role": "admin", "user": name, "role": "admin",
                     "as": None, "must_change": False}
         with auth_lock:
             a = load_auth().get(tok)
@@ -1112,7 +1363,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def me(self, ctx):
         return {"user": ctx["user"], "role": ctx["role"], "real": ctx["real"], "real_role": ctx["real_role"],
-                "as": ctx["as"], "must_change": ctx["must_change"], "desktop": DESKTOP}
+                "as": ctx["as"], "must_change": ctx["must_change"], "desktop": DESKTOP,
+                "server": sync.status() if DESKTOP else None}
 
     def gate(self, admin=False):
         """Devuelve el contexto o responde con el error adecuado (y devuelve None)."""
@@ -1235,6 +1487,165 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     # -------- rutas de cuenta (no pasan por gate completo)
+    # -------- exportar / importar la configuración (fichero cifrado con contraseña)
+    def export_route(self, ctx):
+        b = self.body_json()
+        try:
+            blob = transfer.encrypt(export_data(ctx), str(b.get("password") or ""))
+        except transfer.TransferError as e:
+            return self.err(400, str(e))
+        if DESKTOP and b.get("path"):  # escritorio: la ventana de «Guardar como» la abre el lanzador
+            try:
+                Path(str(b["path"])).write_bytes(blob)
+            except OSError as e:
+                return self.err(400, f"No se pudo guardar el fichero: {e.strerror or e}")
+            return self.send_json({"ok": True, "path": str(b["path"]), "size": len(blob)})
+        name = f"miolo-{ctx['user']}-{time.strftime('%Y%m%d-%H%M')}.miolo"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+        self.send_header("Content-Length", str(len(blob)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(blob)
+
+    def import_route(self, ctx):
+        if int(self.headers.get("Content-Length") or 0) > 400 * 2**20:
+            return self.err(413, "El fichero es demasiado grande.")
+        b = self.body_json()
+        try:
+            if DESKTOP and b.get("path"):
+                raw = Path(str(b["path"])).read_bytes()
+            else:
+                raw = base64.b64decode(str(b.get("data") or ""), validate=True)
+        except (OSError, ValueError):
+            return self.err(400, "No se pudo leer el fichero.")
+        try:
+            obj = transfer.decrypt(raw, str(b.get("password") or ""))
+        except transfer.TransferError as e:
+            return self.err(400, str(e))
+        r = import_data(ctx, obj)
+        r["from"] = {k: obj.get(k) for k in ("app", "host", "user", "created")}
+        return self.send_json(r)
+
+    # -------- escritorio: conexión con un servidor Miolo (cuenta y uso centralizado)
+    def server_routes(self, p):
+        ctx = self.auth()
+        if not ctx:
+            return self.err(401, "login")
+        if self.command != "GET" and self.headers.get("X-LLM") != "1":
+            return self.err(403, "petición no permitida")
+        if p == ["api", "server"] and self.command == "GET":
+            return self.send_json(sync.status())
+        if p == ["api", "server", "login"] and self.command == "POST":
+            b = self.body_json()
+            host = hostinfo.host_info()
+            try:
+                d = sync.login(b.get("url"), str(b.get("username", "")).strip().lower(), str(b.get("password", "")),
+                               host.get("hostname") or host.get("name") or "PC")
+            except (ValueError, ConnectionError) as e:
+                return self.err(400, str(e))
+            desktop_adopt(d["user"])
+            return self.send_json(sync.status())
+        if p == ["api", "server", "sync"] and self.command == "POST":
+            threading.Thread(target=sync.sync_now, daemon=True).start()
+            return self.send_json({"ok": True})
+        if p == ["api", "server", "logout"] and self.command == "POST":
+            sync.forget() if self.body_json().get("forget") else sync.logout()
+            return self.send_json(sync.status())
+        return self.send_error(404)
+
+    # -------- servidor de uso para Miolo de escritorio (sólo en el servidor, no en el escritorio)
+    def device_auth(self):
+        h = self.headers.get("Authorization") or ""
+        if not h.startswith("Miolo-Device "):
+            return None
+        key = hashlib.sha256(h[len("Miolo-Device "):].strip().encode()).hexdigest()
+        u = load_users()
+        with devices_lock:
+            d = load_devices()
+            dev = d.get(key)
+            if not dev or dev["user"] not in u:
+                return None
+            if now_ms() - dev.get("seen", 0) > 60_000:
+                dev["seen"] = now_ms()
+                save_devices(d)
+        touch_seen(dev["user"])
+        return dict(dev, key=key, role=u[dev["user"]]["role"])
+
+    def device_routes(self, p):
+        if p == ["api", "device", "login"] and self.command == "POST":
+            ip = self.client_ip()
+            b = self.body_json()
+            name = str(b.get("username", "")).strip().lower()
+            if too_many_fails("ip:" + ip, 8) or too_many_fails("user:" + name, 10):
+                return self.err(429, "Demasiados intentos fallidos. Espera 15 minutos.")
+            u = load_users()
+            if name not in u or not check_pw(u[name], str(b.get("password", ""))):
+                login_fails.setdefault("ip:" + ip, []).append(time.time())
+                login_fails.setdefault("user:" + name, []).append(time.time())
+                time.sleep(1)
+                return self.err(401, "Usuario o contraseña incorrectos.")
+            if u[name].get("must_change"):
+                return self.err(403, "Antes tienes que cambiar tu contraseña: entra una vez en la web de Miolo.")
+            dev_id = re.sub(r"[^0-9a-f]", "", str(b.get("device_id", "")))[:32] or uuid.uuid4().hex
+            dev_name = re.sub(r"\s+", " ", str(b.get("device_name") or "Equipo")).strip()[:60]
+            tok = secrets.token_urlsafe(32)
+            with devices_lock:
+                d = {k: v for k, v in load_devices().items() if v.get("id") != dev_id}  # un token por equipo
+                d[hashlib.sha256(tok.encode()).hexdigest()] = {"user": name, "id": dev_id, "name": dev_name,
+                                                               "created": now_ms(), "seen": now_ms()}
+                save_devices(d)
+            touch_seen(name, login=True)
+            if not name.startswith(TG_SKIP_PREFIX):
+                notify(f"🔐 Miolo: inicio de sesión desde Miolo de escritorio\nUsuario: {name} ({u[name]['role']})\n"
+                       f"Equipo: {dev_name}\nIP: {self.display_ip()}\n{time.strftime('%d/%m/%Y %H:%M')}")
+            return self.send_json({"token": tok, "user": name, "role": u[name]["role"]})
+        dev = self.device_auth()
+        if not dev:
+            return self.err(401, "login")
+        if p == ["api", "device", "logout"] and self.command == "POST":
+            with devices_lock:
+                d = load_devices()
+                d.pop(dev["key"], None)
+                save_devices(d)
+            return self.send_json({"ok": True})
+        if p == ["api", "sync", "usage"] and self.command == "POST":
+            if int(self.headers.get("Content-Length") or 0) > 4_000_000:
+                return self.err(413, "Envío demasiado grande.")
+            b = self.body_json()
+            batch = str(b.get("batch") or "")[:64]
+            if batch and (dev["id"], batch) in sync_batches:
+                return self.send_json({"ok": True, "dup": True})
+            recs = [x for x in map(clean_sync_record, (b.get("records") or [])[:1000]) if x]
+            rx = now_ms()
+            with usage_lock, open(USAGE_LOG, "a", encoding="utf-8") as f:
+                for r in recs:
+                    r.update(user=dev["user"], did=dev["id"], dev=dev["name"], rx=rx)
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            if batch:
+                sync_batches.append((dev["id"], batch))
+            return self.send_json({"ok": True, "n": len(recs)})
+        if p == ["api", "sync", "usage"] and self.command == "GET":
+            q = self.query()
+            kfs = {k for k in q.get("kf", [""])[0].split(",") if k}
+            try:
+                since = int(q.get("since", ["0"])[0])
+            except ValueError:
+                since = 0
+            limit = now_ms() - 35 * 86400_000
+            out, rx = [], since
+            for r in _log_tail(60000):
+                got = r.get("rx") or r.get("t", 0)
+                if r.get("kf") in kfs and r.get("did") != dev["id"] and got > since and r.get("t", 0) >= limit:
+                    out.append({k: r.get(k) for k in ("t", "cloud", "kind", "selected", "ok", "neurons", "amount", "kf")}
+                               | {"id": r.get("id") or f"s{r.get('t')}-{r.get('cloud')}-{r.get('selected')}"})
+                rx = max(rx, got)
+            return self.send_json({"records": out, "rx": rx})
+        if p == ["api", "sync", "report"] and self.command == "GET":
+            return self.send_json(usage_payload(dev["user"], dev["role"], self.query()))
+        return self.send_error(404)
+
     def account_routes(self, p):
         if DESKTOP:  # sin cuentas: sólo «quién soy»
             if p == ["api", "me"]:
@@ -1242,6 +1653,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(self.me(ctx)) if ctx else self.send_json({"error": "login", "desktop": True}, 401)
             if p in (["api", "login"], ["api", "logout"], ["api", "password"]):
                 return self.err(404, "No hay cuentas en la versión de escritorio.")
+            if p[:2] == ["api", "server"]:
+                return self.server_routes(p)
             return False
         if p == ["api", "login"] and self.command == "POST":
             ip = self.client_ip()
@@ -1420,6 +1833,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if p == ["api", "ping"]:
             return self.send_json({"ok": True, "app": "miolo"})
+        if not DESKTOP and p[:2] in (["api", "device"], ["api", "sync"]):
+            return self.device_routes(p)
         if self.command == "GET" and (not p or p == ["index.html"]):
             return self.serve_index()
         if self.command == "GET" and p and p[0] == "manual":
@@ -1519,18 +1934,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"log": LOCAL.last_log(60) if hasattr(LOCAL, "last_log") else ""})
         elif p == ["api", "usage"]:
             q = self.query()
-            try:
-                days = max(1, min(366, int(q.get("days", ["30"])[0])))
-            except ValueError:
-                days = 30
-            if ctx["role"] == "admin":  # el admin ve a todos (o filtra); el resto, sólo lo suyo
-                user = q.get("user", [""])[0] or None
-            else:
-                user = ctx["user"]
-            self.send_json({"days": days, "user": user, "admin": ctx["role"] == "admin",
-                            "users": sorted(load_users()) if ctx["role"] == "admin" else [ctx["user"]],
-                            "rows": usage_report(user, days),
-                            "names": all_remote_names()})
+            if DESKTOP and sync.user():  # conectado a un servidor: el uso de todos sus equipos, como en la web
+                try:
+                    code, d = sync.remote("GET", "/api/sync/report?" + urllib.parse.urlencode(
+                        {"days": q.get("days", ["30"])[0], "user": q.get("user", [""])[0]}))
+                    if code == 200:
+                        d["names"] = {**d.get("names", {}), **all_remote_names()}
+                        d["server"] = sync.conf().get("url")
+                        return self.send_json(d)
+                except ConnectionError:
+                    pass
+                d = usage_payload(ctx["user"], "user", q)
+                d["offline"] = True  # sin conexión: sólo lo de este equipo
+                return self.send_json(d)
+            self.send_json(usage_payload(ctx["user"], ctx["role"], q))
         elif p == ["api", "config"]:
             models = list_models()
             for m in models:
@@ -1651,6 +2068,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def app_POST(self, p, ctx):
         global last_activity
+        if p == ["api", "export"]:
+            return self.export_route(ctx)
+        if p == ["api", "import"]:
+            return self.import_route(ctx)
         if p in (["api", "start"], ["api", "stop"], ["api", "restart"]):
             last_activity = time.time()
             rc, out = LOCAL.stop() if p[1] == "stop" else local_start(p[1])
@@ -1782,6 +2203,7 @@ class Handler(BaseHTTPRequestHandler):
             if not val or len(val) > 4000 or any(c.isspace() for c in val):
                 return self.err(400, "La clave no es válida (no puede llevar espacios).")
             keystore.write(slot["file"], val)
+            _kf_cache.clear()
             for prov in providers.PROVIDERS.values():  # que vuelvan a pedir la lista de modelos con la clave nueva
                 prov.cache["t"] = 0
             return self.send_json({"ok": True, "set": True})
@@ -1937,6 +2359,7 @@ class Handler(BaseHTTPRequestHandler):
             if not slot:
                 return self.err(404, "no existe")
             keystore.delete(slot["file"])
+            _kf_cache.clear()
             return self.send_json({"ok": True, "set": False})
         if len(p) == 3 and p[:2] == ["api", "downloads"]:
             return self.send_json({"ok": catalog.cancel(p[2])})
@@ -2687,6 +3110,9 @@ def start_server(host=HOST, port=PORT):
         write_env(load_config())
     ensure_initial_data()
     threading.Thread(target=background, daemon=True).start()
+    if DESKTOP:
+        sync.kfs_fn = all_kfs
+        sync.init(DATA_DIR)
     ThreadingHTTPServer.daemon_threads = True
     return ThreadingHTTPServer((host, port), Handler)
 
