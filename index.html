@@ -221,6 +221,9 @@ dialog.mid{width:min(620px,96vw)}
 #cfgDlg{width:min(960px,96vw)}
 .kf{display:flex;gap:6px}.kf input{flex:1;min-width:0}
 #keyState{font-size:12.5px;margin-left:6px}#keyState.on{color:var(--ok)}
+#profBtn.hasupd::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:2px}
+#mUpd{color:var(--accent);font-weight:600}
+.udev{display:flex;align-items:center;gap:4px;margin-top:3px;white-space:nowrap}.udev .ic{width:13px;height:13px}.udev button{padding:0 5px;min-height:0;font-size:12px}
 #srvState{margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}#srvState:empty{display:none}
 #srvState .on{color:var(--ok)}#srvState .off{color:var(--danger)}
 .dlrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
@@ -515,6 +518,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <button id="cfgBtn" title="Elegir el modelo (local o en la nube) y ver sus detalles"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg><span>Modelos</span></button>
     <span class="dd" id="profDd"><button id="profBtn" title="Perfil"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span id="profName"></span> ▾</button>
       <span class="menu">
+        <button id="mUpd" hidden><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span id="mUpdTxt">Nueva versión</span></button>
         <button id="mMem"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg>Mi memoria…</button>
         <button id="mKeys" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves de servicios…</button>
         <button id="mSrv" hidden><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg>Servidor y cuenta…</button>
@@ -522,8 +526,9 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
         <button id="mManual"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Manual</button>
         <button id="mUsage"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Uso…</button>
         <button id="mUsers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>Usuarios…</button>
+        <button id="mTg" hidden><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Avisos por Telegram…</button>
         <button id="mExp"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Exportar configuración…</button>
-        <button id="mImp"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg>Importar configuración…</button>
+        <button id="mImp"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Importar configuración…</button>
         <button id="mAs"><svg class="ic" aria-hidden="true"><use href="#i-login"/></svg>Conectarse como…</button>
         <button id="mBack"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Volver a mi usuario</button>
         <div class="themesel" title="Apariencia de la web en este navegador">
@@ -664,6 +669,21 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
   </div>
   <div class="ferr" id="sErr"></div>
   <div class="btns"><button type="button" id="sForget" class="ghost" hidden>Olvidar servidor</button><button type="button" id="sOut" class="danger" hidden>Cerrar sesión</button><button type="button" id="sNow" hidden>Sincronizar ahora</button><button value="close">Cerrar</button><button type="button" id="sIn" class="primary">Entrar</button></div>
+</form></dialog>
+<dialog id="tgDlg" class="mid"><form method="dialog">
+  <h2>🔔 Avisos por Telegram</h2>
+  <p class="help" style="margin-top:0">Miolo te avisa por Telegram de cada inicio de sesión (también desde Miolo de escritorio) y de los bloqueos por demasiados intentos fallidos. Es opcional y gratuito.</p>
+  <div id="tgState" class="small" style="margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px"></div>
+  <ol class="help" style="padding-left:18px;margin:0 0 10px">
+    <li>En Telegram, escribe a <b>@BotFather</b>, envíale <code>/newbot</code> y sigue los pasos: te dará el <b>token</b> del bot.</li>
+    <li>Pégalo aquí y pulsa <b>Guardar token</b>.</li>
+    <li>Abre tu bot en Telegram y pulsa <b>Iniciar</b> (o escríbele algo). Después pulsa <b>Buscar mi chat</b>.</li>
+  </ol>
+  <div class="row"><label for="tgToken">Token del bot</label><div class="kf"><input id="tgToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA…"><button type="button" id="tgSaveTok" class="primary">Guardar token</button></div></div>
+  <div class="row"><label for="tgChat">Chat al que se envían los avisos</label><div class="kf"><input id="tgChat" autocomplete="off" spellcheck="false" placeholder="número del chat"><button type="button" id="tgFind">Buscar mi chat</button><button type="button" id="tgSaveChat" class="primary">Guardar chat</button></div></div>
+  <p class="help" style="margin-top:-4px">El token se guarda sólo en el servidor (fichero que sólo puede leer Miolo) y no se vuelve a mostrar.</p>
+  <div class="ferr" id="tgErr"></div>
+  <div class="btns"><button type="button" id="tgDel" class="danger">Quitar avisos</button><button type="button" id="tgTest">Enviar prueba</button><button value="close">Cerrar</button></div>
 </form></dialog>
 <dialog id="xferDlg" class="mid"><form method="dialog">
   <h2 id="xTitle"></h2>
@@ -1132,7 +1152,8 @@ async function openCfg(msg=""){
   }
   $("cfgIdle").value = c.config.idle_minutes;
   $("cfgStats").checked = !document.body.classList.contains("hide-stats");
-  $("cfgNotify").checked = lsGet("notifyDone") === "1" && window.Notification?.permission === "granted";
+  $("cfgNotify").checked = lsGet("notifyDone") === "1" && (nativeNotify() || window.Notification?.permission === "granted");
+  if (nativeNotify()) $("cfgNotifyHelp").textContent = "Si Miolo está en segundo plano o minimizado, parpadea su botón en la barra de tareas y Windows muestra una notificación. Se guarda en este equipo.";
   const isAdmin = me?.role==="admin";
   $("cfgSave").hidden = false;
   $("cfgTitle").textContent = "Modelos";
@@ -1913,8 +1934,9 @@ function renderCfUsage(u){
     `Lo cuenta esta web con lo que informa Cloudflare; no incluye usos de la clave desde fuera.`;
 }
 /* ---------- aviso al terminar una respuesta ---------- */
+const nativeNotify = () => !!window.pywebview?.api?.notify;  // escritorio: avisa el propio Miolo (Windows)
 $("cfgNotify").addEventListener("change", async e => {
-  if (!e.target.checked) return;
+  if (!e.target.checked || nativeNotify()) return;
   if (!window.Notification){ e.target.checked = false; $("cfgNotifyHelp").textContent = "Este navegador no admite notificaciones (en iPhone, primero instala Miolo en la pantalla de inicio)."; return; }
   const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
   if (p !== "granted"){ e.target.checked = false; $("cfgNotifyHelp").textContent = "El navegador tiene bloqueadas las notificaciones de esta web: actívalas en los permisos del sitio (el candado de la barra de direcciones) y vuelve a marcar la casilla."; }
@@ -1922,18 +1944,21 @@ $("cfgNotify").addEventListener("change", async e => {
 const BASE_TITLE = "Miolo";
 let doneFlash = null;
 function notifyDone(sess, msg){
-  if (!document.hidden) return;  // la estás viendo: no hace falta avisar
+  if (!document.hidden && !(nativeNotify() && !document.hasFocus())) return;  // la estás viendo: no hace falta avisar
   const ok = !msg.error && !msg.stats?.stopped;
   document.title = (ok ? "✓ Respuesta lista" : "⚠️ Error") + " · " + BASE_TITLE;
   clearInterval(doneFlash);
   let on = true; doneFlash = setInterval(() => { on = !on; document.title = on ? (ok ? "✓ Respuesta lista" : "⚠️ Error") + " · " + BASE_TITLE : BASE_TITLE; }, 1500);
-  if (lsGet("notifyDone") !== "1" || window.Notification?.permission !== "granted") return;
   const title = ok ? `Miolo: respuesta lista en «${sess.title}»` : `Miolo: error en «${sess.title}»`;
-  const opts = {body: (msg.content || "").replace(/[#*`>\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 140), icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "miolo-" + sess.id, data: {session: sess.id}};
+  const text = (msg.content || "").replace(/[#*`>\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 140);
+  if (nativeNotify()){ if (lsGet("notifyDone") === "1") window.pywebview.api.notify(title, text).catch(() => {}); return; }
+  if (lsGet("notifyDone") !== "1" || window.Notification?.permission !== "granted") return;
+  const opts = {body: text, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "miolo-" + sess.id, data: {session: sess.id}};
   // en móviles sólo funcionan las notificaciones del service worker
   (navigator.serviceWorker?.ready || Promise.reject()).then(r => r.showNotification(title, opts))
     .catch(() => { try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); if (cur?.id !== sess.id) openSession(sess.id); n.close(); }; } catch(e){} });
 }
+window.addEventListener("focus", () => { if (doneFlash){ clearInterval(doneFlash); doneFlash = null; document.title = BASE_TITLE; } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden){ clearInterval(doneFlash); doneFlash = null; document.title = BASE_TITLE; } });
 navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.open && me && cur?.id !== e.data.open) openSession(e.data.open); });
 
@@ -2654,6 +2679,7 @@ async function logout(){
 function applyRole(){
   $("profName").textContent = me.as ? `${me.real} → ${me.as}` : me.user;
   $("mUsers").hidden = me.role!=="admin";
+  $("mTg").hidden = me.role!=="admin" || !!me.desktop || !!me.as;
   $("mAs").hidden = !(me.real_role==="admin" && !me.as);
   $("mBack").hidden = !me.as;
   $("impbar").classList.toggle("show", !!me.as);
@@ -2710,6 +2736,51 @@ $("keyDel").onclick = async () => {
   if (r.error) return uiAlert(r.error);
   await openKeys(id); refresh(); loadOrNames?.();
 };
+
+/* ---------- avisos por Telegram (servidor, administrador) ---------- */
+$("mTg").onclick = () => { $("profDd").classList.remove("open"); openTg(); };
+async function openTg(){
+  const t = await api("telegram");
+  if (t.error && !("token_set" in t)) return uiAlert(t.error);
+  $("tgState").innerHTML = t.token_set
+    ? (t.error ? `⚠ ${esc(t.error)}` : `✓ Bot <b>@${esc(t.bot || "?")}</b>`) + (t.chat != null ? ` · avisos al chat <b>${esc(String(t.chat))}</b>` : ` · <span style="color:var(--danger)">falta el chat</span>`)
+    : "Sin configurar: no se envía ningún aviso.";
+  $("tgToken").value = ""; $("tgToken").placeholder = t.token_set ? "Pega otro para cambiarlo" : "123456789:AA…";
+  if (t.chat != null && !$("tgChat").value) $("tgChat").value = String(t.chat);
+  $("tgDel").disabled = !t.token_set && t.chat == null; $("tgTest").disabled = !(t.token_set && t.chat != null);
+  $("tgFind").disabled = !t.token_set;
+  if (!$("tgDlg").open){ $("tgErr").textContent = ""; $("tgDlg").showModal(); }
+}
+async function tgDo(path, method, body, okMsg){
+  $("tgErr").textContent = "…";
+  const r = await api(path, method, body);
+  $("tgErr").textContent = r.error || okMsg || "";
+  await openTg(); return r;
+}
+$("tgSaveTok").onclick = () => $("tgToken").value.trim() ? tgDo("telegram", "POST", {token: $("tgToken").value.trim()}, "Token guardado.") : $("tgToken").focus();
+$("tgSaveChat").onclick = () => $("tgChat").value.trim() ? tgDo("telegram", "POST", {chat: $("tgChat").value.trim()}, "Chat guardado.") : $("tgChat").focus();
+$("tgFind").onclick = async () => {
+  $("tgErr").textContent = "…";
+  const r = await api("telegram/find-chat", "POST", {});
+  if (r.error) return $("tgErr").textContent = r.error;
+  $("tgChat").value = String(r.chat);
+  $("tgErr").textContent = `Encontrado: ${r.name || r.chat}. Pulsa «Guardar chat».`;
+};
+$("tgTest").onclick = () => tgDo("telegram/test", "POST", {}, "Mensaje de prueba enviado: mira Telegram.");
+$("tgDel").onclick = async () => { if (await uiConfirm("¿Quitar el token y el chat? Miolo dejará de enviar avisos.", "Quitar", true)){ $("tgChat").value = ""; tgDo("telegram", "DELETE", undefined, "Avisos desactivados."); } };
+
+/* ---------- versión de escritorio: aviso de versión nueva ---------- */
+async function checkUpdate(){
+  if (!me?.desktop) return;
+  try {
+    const u = await api("update");
+    if (!u.newer) return;
+    $("mUpd").hidden = false; $("mUpdTxt").textContent = `Nueva versión ${u.latest} disponible`;
+    $("mUpd").title = `Tienes la ${u.current}. Abre la página de descarga en el navegador.`;
+    $("mUpd").onclick = () => { $("profDd").classList.remove("open"); window.open(u.url, "_blank"); };
+    $("profBtn").classList.add("hasupd");
+  } catch(e){}
+}
 
 /* ---------- versión de escritorio: servidor y cuenta ---------- */
 $("mSrv").onclick = () => { $("profDd").classList.remove("open"); openSrv(); };
@@ -3095,7 +3166,7 @@ setTheme(lsGet("theme") || "auto");
 async function loadUsers(){
   usersList = await api("users");
   $("usersBody").innerHTML = usersList.map(u => `<tr data-u="${esc(u.username)}">
-    <td><b>${esc(u.username)}</b>${u.username===me.real ? ' <span class="muted small">(tú)</span>' : ""}${u.must_change ? ' <span class="muted small" title="Debe cambiar la contraseña al entrar">🔑</span>' : ""}</td>
+    <td><b>${esc(u.username)}</b>${u.username===me.real ? ' <span class="muted small">(tú)</span>' : ""}${u.must_change ? ' <span class="muted small" title="Debe cambiar la contraseña al entrar">🔑</span>' : ""}${(u.devices || []).map(d => `<div class="udev small" title="Miolo de escritorio conectado a este servidor&#10;Conectado: ${fmtDate(d.created)}&#10;Último uso: ${d.seen ? fmtDate(d.seen) : "–"}">${I("monitor")} ${esc(d.name || "Equipo")} <span class="muted">${lastSeenText(d.seen)}</span> <button type="button" class="ghost" data-a="dev" data-dev="${esc(d.id)}" title="Desconectar este equipo: tendrá que volver a entrar con la contraseña">✕</button></div>`).join("")}</td>
     <td><span class="badge ${u.role}">${u.role==="admin" ? "admin" : "usuario"}</span></td>
     <td>${u.sessions}</td>
     <td class="small" style="white-space:normal;min-width:140px;max-width:210px" title="${u.own_model ? "Elegido por el usuario" : "No ha elegido: usa el modelo por defecto"}">${u.model === "local" ? "🏠 Local" : "☁ " + esc(orName((u.model || "").replace(/^[a-z]{2}:/, "")))}${u.own_model ? "" : '<br><span class="muted">(por defecto)</span>'}</td>
@@ -3121,6 +3192,10 @@ $("usersBody").addEventListener("click", async e => {
     if (pw===null) return;
     r = await api("users/"+encodeURIComponent(name), "PUT", {password: pw || name});
     if (!r.error) $("uErr").textContent = `Contraseña de ${name} restablecida.`;
+  } else if (a==="dev"){
+    const d = (u.devices || []).find(x => x.id === e.target.dataset.dev);
+    if (!await uiConfirm(`¿Desconectar el equipo «${d?.name || ""}» de ${name}? Tendrá que volver a entrar con su contraseña en Miolo de escritorio.`, "Desconectar", true)) return;
+    r = await api("users/"+encodeURIComponent(name)+"/devices/"+encodeURIComponent(e.target.dataset.dev), "DELETE");
   } else if (a==="del"){
     $("duName").textContent = name; $("duCount").textContent = u.sessions;
     $("delUserDlg").returnValue = ""; $("delUserDlg").showModal();
@@ -3188,6 +3263,7 @@ async function boot(){
   const last = lsGet("session."+me.user);
   if (last && tree.sessions.some(s => s.id===last)) await openSession(last); else { cur = null; openSession(null); }
   takeShared();
+  checkUpdate();
   if (me.desktop && me.server?.url && (!me.server.user || me.server.expired))
     openSrv(me.server.expired ? "" : "Entra con tu usuario del servidor para que el uso se sume al de tus otros equipos (o cierra esta ventana para seguir sin conexión).");
   if (!timersOn){ timersOn = true; setInterval(() => { if (me) refresh(); }, 3000); setInterval(() => { if (me) renderCharts(); }, 5000); }

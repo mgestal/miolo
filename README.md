@@ -205,7 +205,7 @@ En la web, cada usuario elige el proveedor y el modelo en **🤖 Modelos**. Un p
 
 ### 8. Avisos por Telegram (opcional)
 
-Crea un bot con [@BotFather](https://t.me/BotFather). Guarda el token en un fichero con permisos 600 y el chat en otro con el contenido `{"chat_id": 123456789}`. Después descomenta las dos líneas `TELEGRAM_*` de `llm-webui.service`, ejecuta `systemctl --user daemon-reload` y reinicia el servicio. Los usuarios cuyo nombre empieza por `zz` no generan avisos; están pensados para pruebas.
+Crea un bot con [@BotFather](https://t.me/BotFather) y configúralo desde la web: menú de usuario → 🔔 **Avisos por Telegram…** (sólo el administrador). Ahí se pega el token, se busca el chat (escribe antes algo al bot), se envía una prueba o se quitan los avisos. El token se guarda en `~/.config/llm-web/telegram.token` y el chat en `telegram_chat.json`, los dos con permisos 600; la web nunca vuelve a mostrar el token. Otra ruta se puede indicar con `TELEGRAM_TOKEN_FILE` y `TELEGRAM_CHAT_FILE`. Los usuarios cuyo nombre empieza por `zz` no generan avisos; están pensados para pruebas.
 
 ### 9. Copia de seguridad diaria (recomendada)
 
@@ -227,6 +227,8 @@ Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada d
 - **Servidor de uso (opcional):** en Menú → ☁ Servidor y cuenta se escribe la dirección de un servidor Miolo (no va en el código) y se entra con una cuenta de ese servidor. El PC sube su registro de uso (`/api/sync/usage`) y baja el de los otros equipos que usan las mismas claves, identificadas sólo por una huella HMAC-SHA256, para que los cupos y las estadísticas cuadren. Las preguntas siguen saliendo del PC con sus claves. El servidor guarda el último inicio de sesión de cada usuario; del token de cada equipo sólo guarda su SHA-256 (`data/devices.json`). Exige `https://` salvo en la red local o Tailscale.
 - **Modelo local:** incluye llama.cpp en dos versiones (Vulkan y sólo procesador). Al arrancar se usa la de Vulkan si `llama-server --list-devices` encuentra alguna gráfica; se puede forzar en 🤖 Modelos. Los modelos se descargan desde la web (⬇ Descargar…).
 - **Claves:** se escriben en Menú → 🔑 Claves de servicios y se guardan cifradas con DPAPI (sólo las puede leer ese usuario de Windows en ese PC). Nunca se devuelven a la página.
+- **Avisos:** «Avisar al terminar» usa el propio Windows (botón de la barra de tareas que parpadea y notificación del sistema), porque WebView2 no deja a la página pedir permiso de notificaciones.
+- **Versión nueva:** cada 6 horas como mucho se consulta GitHub Releases; si hay una más nueva aparece en el menú con un enlace a la descarga (no se actualiza sola). Las beta sólo avisan de versiones nuevas a quien ya usa una beta.
 - **Datos:** `%LOCALAPPDATA%\Miolo` (`data`, `keys`, `models`, `miolo.log`). El desinstalador los conserva.
 
 ### Compilarla

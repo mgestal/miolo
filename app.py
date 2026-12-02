@@ -827,6 +827,16 @@ def save_devices(d):
     chmod600(DEVICES)
 
 
+def revoke_devices(user, dev_id=None):
+    """Desconecta los equipos de escritorio de un usuario (todos o uno). Devuelve cuántos."""
+    with devices_lock:
+        d = load_devices()
+        keep = {k: v for k, v in d.items() if not (v.get("user") == user and (dev_id is None or v.get("id") == dev_id))}
+        if len(keep) != len(d):
+            save_devices(keep)
+        return len(d) - len(keep)
+
+
 def clean_sync_record(r):
     """Registro de uso subido por un equipo: sólo campos conocidos, con su tipo y tamaño razonables."""
     if not isinstance(r, dict):
@@ -851,8 +861,10 @@ def clean_sync_record(r):
 #   TELEGRAM_TOKEN_FILE = fichero con el token del bot
 #   TELEGRAM_CHAT_FILE  = fichero JSON {"chat_id": ...}
 # Los ficheros se leen en cada envío; el token nunca se copia ni se registra.
-TG_TOKEN_FILE = os.environ.get("TELEGRAM_TOKEN_FILE")
-TG_CHAT_FILE = os.environ.get("TELEGRAM_CHAT_FILE")
+# Por defecto, junto a las claves (~/.config/llm-web/); el administrador los pone desde la web (Avisos por Telegram).
+TG_TOKEN_FILE = os.environ.get("TELEGRAM_TOKEN_FILE") or (None if DESKTOP else str(keystore.KEY_DIR / "telegram.token"))
+TG_CHAT_FILE = os.environ.get("TELEGRAM_CHAT_FILE") or (None if DESKTOP else str(keystore.KEY_DIR / "telegram_chat.json"))
+TG_TOKEN_RE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,60}$")
 TG_SKIP_PREFIX = "zz"  # usuarios temporales de pruebas: no avisan
 tg_throttle = {}
 
@@ -863,16 +875,43 @@ def notify(text):
         return
 
     def run():
-        try:
-            token = Path(TG_TOKEN_FILE).read_text().strip()
-            chat = json.loads(Path(TG_CHAT_FILE).read_text())["chat_id"]
-            data = urllib.parse.urlencode({"chat_id": chat, "text": text, "disable_web_page_preview": "true"}).encode()
-            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=data, timeout=15).read()
-        except urllib.error.HTTPError as e:
-            print("telegram: HTTP", e.code)  # nunca imprimir la URL (lleva el token)
-        except Exception as e:
-            print("telegram:", type(e).__name__)
+        err = tg_send(text)
+        if err:
+            print("telegram:", err)
     threading.Thread(target=run, daemon=True).start()
+
+
+def tg_call(method, params=None, token=None):
+    """Llamada a la API de bots de Telegram. Devuelve (datos, error). Nunca se imprime la URL (lleva el token)."""
+    token = token or keystore.read(TG_TOKEN_FILE)
+    if not token:
+        return None, "falta el token del bot"
+    try:
+        data = urllib.parse.urlencode(params or {}).encode()
+        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/{method}", data=data, timeout=15) as r:
+            return json.load(r).get("result"), None
+    except urllib.error.HTTPError as e:
+        try:
+            desc = json.load(e).get("description") or ""
+        except ValueError:
+            desc = ""
+        return None, f"Telegram respondió {e.code}" + (f": {desc}" if desc else "")
+    except Exception as e:
+        return None, f"no se pudo conectar con Telegram ({type(e).__name__})"
+
+
+def tg_chat():
+    try:
+        return json.loads(Path(TG_CHAT_FILE).read_text())["chat_id"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def tg_send(text):
+    chat = tg_chat()
+    if chat is None:
+        return "falta el chat"
+    return tg_call("sendMessage", {"chat_id": chat, "text": text, "disable_web_page_preview": "true"})[1]
 
 
 def ua_summary(ua):
@@ -1139,6 +1178,51 @@ def key_slots():
     return out
 
 
+# ------------------------------------------------------- escritorio: aviso de versión nueva
+APP_VERSION = os.environ.get("MIOLO_VERSION") or ""
+RELEASES_API = "https://api.github.com/repos/mgestal/miolo/releases?per_page=30"
+RELEASES_PAGE = "https://github.com/mgestal/miolo/releases"
+update_cache = {"t": 0, "data": None}
+
+
+def parse_version(v):
+    """«v2.0.0-beta.2» -> clave ordenable (una versión final va después de sus beta). None si no se entiende."""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?", (v or "").strip())
+    if not m:
+        return None
+    pre = m.group(4)
+    parts = tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in pre.split(".")) if pre else ()
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if pre else 1, parts)
+
+
+def update_info(force=False):
+    """¿Hay en GitHub una versión más nueva que esta? Se consulta como mucho cada 6 horas. Si esta versión es
+    una beta, también cuentan las beta; si es final, sólo las finales."""
+    if not force and update_cache["data"] and time.time() - update_cache["t"] < 6 * 3600:
+        return update_cache["data"]
+    cur = parse_version(APP_VERSION)
+    out = {"current": APP_VERSION or None, "latest": None, "newer": False, "url": RELEASES_PAGE}
+    try:
+        req = urllib.request.Request(RELEASES_API, headers={"User-Agent": "Miolo/1.0", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            rels = json.load(r)
+        betas = cur is None or cur[3] == 0
+        best = None
+        for x in rels:
+            k = parse_version(x.get("tag_name"))
+            if not k or x.get("draft") or (x.get("prerelease") and not betas):
+                continue
+            if best is None or k > best[0]:
+                best = (k, x)
+        if best:
+            out.update(latest=best[1]["tag_name"].lstrip("v"), url=best[1].get("html_url") or RELEASES_PAGE,
+                       newer=cur is not None and best[0] > cur)
+    except (OSError, ValueError, urllib.error.URLError) as e:
+        out["error"] = type(e).__name__
+    update_cache.update(t=time.time(), data=out)
+    return out
+
+
 # ------------------------------------------------------- exportar / importar la configuración
 FILE_REF = re.compile(r"(?<![0-9a-f])[0-9a-f]{24}(?![0-9a-f])")
 
@@ -1364,7 +1448,7 @@ class Handler(BaseHTTPRequestHandler):
     def me(self, ctx):
         return {"user": ctx["user"], "role": ctx["role"], "real": ctx["real"], "real_role": ctx["real_role"],
                 "as": ctx["as"], "must_change": ctx["must_change"], "desktop": DESKTOP,
-                "server": sync.status() if DESKTOP else None}
+                "server": sync.status() if DESKTOP else None, "version": APP_VERSION or None}
 
     def gate(self, admin=False):
         """Devuelve el contexto o responde con el error adecuado (y devuelve None)."""
@@ -1732,11 +1816,16 @@ class Handler(BaseHTTPRequestHandler):
             with seen_lock:
                 seen = dict(load_seen())
             cfg, umodels = load_config(), load_user_models()
+            devs = {}
+            with devices_lock:
+                for v in load_devices().values():
+                    devs.setdefault(v["user"], []).append({k: v.get(k) for k in ("id", "name", "created", "seen")})
             return self.send_json([{"username": n, "role": x["role"], "must_change": x.get("must_change", False),
                                     "created": x.get("created"), "sessions": count.get(n, 0),
                                     "last_seen": (seen.get(n) or {}).get("seen"),
                                     "last_login": (seen.get(n) or {}).get("login"),
-                                    "model": user_active(n, cfg), "own_model": n in umodels}
+                                    "model": user_active(n, cfg), "own_model": n in umodels,
+                                    "devices": sorted(devs.get(n, []), key=lambda d: -(d.get("seen") or 0))}
                                    for n, x in sorted(u.items())])
         if self.command == "POST" and p == ["api", "users"]:
             b = self.body_json()
@@ -1756,6 +1845,9 @@ class Handler(BaseHTTPRequestHandler):
                 u[name] = new_user(pw, role)
                 save_users(u)
             return self.send_json({"ok": True}, 201)
+        if len(p) == 5 and p[:2] == ["api", "users"] and p[3] == "devices" and self.command == "DELETE":
+            n = revoke_devices(p[2], p[4])
+            return self.send_json({"ok": True, "n": n}) if n else self.err(404, "Ese equipo ya no está conectado.")
         if len(p) == 3 and p[:2] == ["api", "users"]:
             name = p[2]
             if name not in u:
@@ -1777,6 +1869,8 @@ class Handler(BaseHTTPRequestHandler):
                         u[name]["salt"], u[name]["hash"] = hash_pw(pw)
                         u[name]["must_change"] = True
                     save_users(u)
+                if "password" in b:
+                    revoke_devices(name)  # contraseña restablecida: sus equipos tienen que volver a entrar
                 return self.send_json({"ok": True})
             if self.command == "DELETE":
                 if name == ctx["real"]:
@@ -1798,6 +1892,7 @@ class Handler(BaseHTTPRequestHandler):
                     u.pop(name, None)
                     save_users(u)
                 forget_seen(name)
+                revoke_devices(name)
                 memory.delete_user(name)
                 set_user_model(name, None)
                 with auth_lock:  # cerrar sus sesiones de login y suplantaciones
@@ -1930,6 +2025,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.err(404, "Las claves se configuran en el servidor (ver README).")
             self.send_json([{k: v for k, v in x.items() if k != "file"} | {"set": keystore.exists(x["file"])}
                             for x in key_slots()])
+        elif p == ["api", "telegram"]:
+            if DESKTOP or ctx["role"] != "admin":
+                return self.err(403, "Sólo el administrador puede hacer esto.")
+            me_bot, err = tg_call("getMe") if keystore.exists(TG_TOKEN_FILE) else (None, None)
+            self.send_json({"token_set": keystore.exists(TG_TOKEN_FILE), "chat": tg_chat(),
+                            "bot": (me_bot or {}).get("username"), "error": err,
+                            "env": bool(os.environ.get("TELEGRAM_TOKEN_FILE"))})
+        elif p == ["api", "update"]:
+            if not DESKTOP:
+                return self.send_error(404)
+            self.send_json(update_info(self.query().get("force", [""])[0] == "1"))
         elif p == ["api", "engine-log"]:
             self.send_json({"log": LOCAL.last_log(60) if hasattr(LOCAL, "last_log") else ""})
         elif p == ["api", "usage"]:
@@ -2066,8 +2172,48 @@ class Handler(BaseHTTPRequestHandler):
             log_media(ctx, kind, {"stt": cf.STT_MODEL, "tts": cf.TTS_MODEL, "image": cf.IMAGE_MODEL}[kind], False, 0, str(e))
             return self.err(502 if not e.status else (429 if e.status == 429 else 502), str(e))
 
+    def telegram_route(self, p, ctx):
+        """Avisos por Telegram (servidor, sólo el admin): poner o borrar el token y el chat, buscar el chat y probar."""
+        if DESKTOP or ctx["role"] != "admin":
+            return self.err(403, "Sólo el administrador puede hacer esto.")
+        if self.command == "DELETE":
+            keystore.delete(TG_TOKEN_FILE)
+            Path(TG_CHAT_FILE).unlink(missing_ok=True)
+            return self.send_json({"ok": True})
+        b = self.body_json()
+        if p == ["api", "telegram", "find-chat"]:  # el chat del último mensaje que ha recibido el bot
+            upd, err = tg_call("getUpdates", {"limit": 20, "allowed_updates": json.dumps(["message"])})
+            if err:
+                return self.err(400, err)
+            chats = [u["message"]["chat"] for u in (upd or []) if isinstance(u.get("message"), dict)]
+            if not chats:
+                return self.err(404, "El bot no ha recibido mensajes: abre el bot en Telegram, pulsa Iniciar o escríbele algo y vuelve a probar.")
+            c = chats[-1]
+            return self.send_json({"chat": c["id"], "name": c.get("title") or " ".join(
+                x for x in (c.get("first_name"), c.get("last_name")) if x) or c.get("username") or ""})
+        if p == ["api", "telegram", "test"]:
+            err = tg_send(f"✅ Miolo: prueba de avisos ({time.strftime('%d/%m/%Y %H:%M')}).")
+            return self.err(400, err) if err else self.send_json({"ok": True})
+        token = str(b.get("token") or "").strip()
+        if token:
+            if not TG_TOKEN_RE.match(token):
+                return self.err(400, "El token no parece de un bot de Telegram (número:letras, como lo da @BotFather).")
+            _, err = tg_call("getMe", token=token)
+            if err:
+                return self.err(400, "Telegram no acepta ese token: " + err)
+            keystore.write(TG_TOKEN_FILE, token)
+        if "chat" in b and str(b["chat"]).strip():
+            chat = str(b["chat"]).strip()
+            if not re.fullmatch(r"-?\d{1,20}|@[A-Za-z0-9_]{5,32}", chat):
+                return self.err(400, "El chat debe ser un número (p. ej. 123456789) o @canal.")
+            write_atomic(Path(TG_CHAT_FILE), json.dumps({"chat_id": int(chat) if chat.lstrip("-").isdigit() else chat}))
+            chmod600(Path(TG_CHAT_FILE))
+        return self.send_json({"ok": True})
+
     def app_POST(self, p, ctx):
         global last_activity
+        if p[:2] == ["api", "telegram"]:
+            return self.telegram_route(p, ctx)
         if p == ["api", "export"]:
             return self.export_route(ctx)
         if p == ["api", "import"]:
@@ -2354,6 +2500,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(out)
 
     def app_DELETE(self, p, ctx):
+        if p == ["api", "telegram"]:
+            return self.telegram_route(p, ctx)
         if len(p) == 3 and p[:2] == ["api", "keys"]:
             slot = next((x for x in key_slots() if x["id"] == p[2]), None) if DESKTOP else None
             if not slot:

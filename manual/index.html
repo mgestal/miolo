@@ -480,11 +480,13 @@ details.faq > :last-child{margin-bottom:12px}
   <li><span class="ui">Hacer admin / Quitar admin</span>, <span class="ui">Resetear contraseña</span> y <span class="ui">Borrar</span>. Al borrar se elige qué hacer con sus sesiones: <i>pasarlas a mi usuario</i> o <i>borrarlas también</i>.</li>
   <li><b>Modelo</b>: el que usa cada uno; «(por defecto)» si no ha elegido el suyo.</li>
   <li><b>Última conexión</b>: «🟢 ahora» si está usando la web; al pasar el ratón, fecha y hora exactas y último inicio de sesión.</li>
+  <li><b>Equipos conectados</b>: debajo del nombre aparecen los PC con Miolo de escritorio que ha conectado a este servidor y cuándo se usaron por última vez. <span class="ui">✕</span> desconecta uno (tendrá que volver a entrar con la contraseña). Al restablecer la contraseña o borrar el usuario se desconectan todos.</li>
 </ul>
 <h3>Conectarse como…</h3>
 <p>Menú de usuario → <span class="ui">🎭 Conectarse como…</span> permite ver y usar la aplicación con la cuenta de otro usuario (sus carpetas, sesiones y permisos), p. ej. para ayudarle. Una barra naranja lo recuerda en todo momento; <span class="ui">Volver a …</span> o <span class="ui">↩ Volver a mi usuario</span> termina.</p>
 <h3>Avisos por Telegram</h3>
-<p>Si el servidor tiene configurado un bot de Telegram (opcional), el administrador recibe un mensaje cada vez que alguien inicia sesión (usuario, IP, navegador y hora) y cuando se bloquea un acceso por demasiados intentos fallidos.</p>
+<p>Si el servidor tiene configurado un bot de Telegram (opcional), el administrador recibe un mensaje cada vez que alguien inicia sesión (usuario, IP, navegador y hora; también desde Miolo de escritorio, con el nombre del PC) y cuando se bloquea un acceso por demasiados intentos fallidos.</p>
+<p>Se configura en <span class="ui">menú de usuario → 🔔 Avisos por Telegram…</span>: crea un bot escribiendo <code>/newbot</code> a <b>@BotFather</b> en Telegram, pega su token y pulsa <span class="ui">Guardar token</span>; después escribe algo a tu bot, pulsa <span class="ui">Buscar mi chat</span> y <span class="ui">Guardar chat</span>. <span class="ui">Enviar prueba</span> comprueba que llegan y <span class="ui">Quitar avisos</span> los desactiva. El token se queda en el servidor y no se vuelve a mostrar.</p>
 <h3>Copia de seguridad</h3>
 <p>Cada noche a la 1:30 el servidor guarda una copia comprimida de todos los datos de la web: usuarios, sesiones, carpetas, documentos, plantillas, archivos subidos e historial de uso. Se conserva en la propia Raspberry y en Google Drive (carpeta <i>Raspberry/Miolo</i>) durante 15 días, y Telegram avisa de si ha ido bien o mal. Las claves de los proveedores no se incluyen.</p>
 <p>Para recuperar una copia: detén el servicio, descomprime el fichero <code>miolo_data_FECHA.tar.gz</code> sobre la carpeta de la web (crea la carpeta <code>data</code>) y vuelve a arrancarlo.</p>
@@ -521,6 +523,8 @@ details.faq > :last-child{margin-bottom:12px}
     </ul></li>
   <li><b>Info ▾</b> muestra los datos del PC: modelo del equipo, Windows, procesador, gráficas con su memoria, RAM, archivo de paginación y uso de CPU (y el de la gráfica si es NVIDIA).</li>
   <li>Los enlaces de las respuestas se abren en tu navegador; el manual y los detalles de los modelos, en otra ventana de Miolo.</li>
+  <li><b>Avisar al terminar</b> (<span class="ui">🤖 Modelos</span>): si Miolo está en segundo plano o minimizado cuando acaba una respuesta, su botón de la barra de tareas parpadea y Windows muestra una notificación.</li>
+  <li><b>Versiones nuevas</b>: cuando hay una, aparece arriba del todo en el <span class="ui">Menú</span> (con un punto azul junto a él). Al pulsarla se abre la página de descarga; Miolo no se actualiza solo.</li>
   <li>Al cerrar la ventana se para el modelo local y se libera la memoria.</li>
 </ul>
 <h3>Instalar</h3>

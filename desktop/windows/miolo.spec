@@ -16,7 +16,7 @@ datas = [
     (str(ROOT / "vendor"), "vendor"),
     (str(ROOT / "icons"), "icons"),
     (str(ROOT / "desktop" / "windows" / "miolo.ico"), "."),
-] + collect_data_files("tzdata") + collect_data_files("webview")
+] + ([(str(ROOT / "desktop" / "version.txt"), ".")] if (ROOT / "desktop" / "version.txt").exists() else []) + collect_data_files("tzdata") + collect_data_files("webview")
 
 a = Analysis(
     [str(ROOT / "desktop" / "launcher.py")],

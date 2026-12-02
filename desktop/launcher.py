@@ -72,6 +72,14 @@ def setup_logging(base):
         pass
 
 
+def app_version():
+    """Versión de esta compilación (la escribe la compilación automática en version.txt)."""
+    try:
+        return (HERE / "version.txt").read_text(encoding="utf-8").strip() or "0.0.0-dev"
+    except OSError:
+        return "0.0.0-dev"
+
+
 class Api:
     """Funciones que la página puede llamar desde la ventana (window.pywebview.api)."""
 
@@ -108,6 +116,57 @@ class Api:
     def open_dialog(self):
         return self._dialog("OPEN")
 
+    # Aviso al terminar una respuesta con la ventana en segundo plano. WebView2 no deja a la página pedir permiso
+    # de notificaciones, así que lo hace el lanzador: botón de la barra de tareas parpadeando y, en Windows,
+    # notificación del sistema (globo del área de notificación, que Windows 10/11 muestra como notificación).
+    _tray = None
+
+    def notify(self, title, body=""):
+        if sys.platform != "win32":
+            return False
+        import webview
+        win = webview.windows[0] if webview.windows else None
+        form = getattr(win, "native", None)
+        if form is None:
+            return False
+        shown = False
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class FLASHWINFO(ctypes.Structure):
+                _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND), ("dwFlags", wintypes.DWORD),
+                            ("uCount", wintypes.UINT), ("dwTimeout", wintypes.DWORD)]
+            hwnd = int(str(form.Handle.ToInt64())) if hasattr(form.Handle, "ToInt64") else int(form.Handle)
+            fi = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 0x3 | 0xC, 0, 0)  # FLASHW_ALL | FLASHW_TIMERNOFG
+            ctypes.windll.user32.FlashWindowEx(ctypes.byref(fi))
+            shown = True
+        except Exception as e:
+            print("notify flash:", type(e).__name__, e)
+        try:
+            import clr  # pythonnet: lo usa ya pywebview para la ventana (WinForms)
+            clr.AddReference("System.Windows.Forms")
+            clr.AddReference("System.Drawing")
+            from System import Action
+            from System.Drawing import Icon
+            from System.Windows.Forms import NotifyIcon, ToolTipIcon
+
+            def show():
+                if Api._tray is None:
+                    t = NotifyIcon()
+                    ico = HERE / "miolo.ico"
+                    t.Icon = Icon(str(ico)) if ico.exists() else form.Icon
+                    t.Text = "Miolo"
+                    t.BalloonTipClicked += lambda *_: (win.restore(), form.Activate())
+                    Api._tray = t
+                Api._tray.Visible = True
+                Api._tray.ShowBalloonTip(6000, str(title)[:63], str(body)[:255] or " ", ToolTipIcon.Info)
+            form.Invoke(Action(show))
+            shown = True
+        except Exception as e:
+            print("notify toast:", type(e).__name__, e)
+        return shown
+
 
 def run_window(url, base_url, storage):
     import webview
@@ -117,6 +176,12 @@ def run_window(url, base_url, storage):
                           text_select=True)
     icon = HERE / ("miolo.ico" if sys.platform == "win32" else "icons/icon-512.png")
     webview.start(private_mode=False, storage_path=str(storage), icon=str(icon) if icon.exists() else None)
+    if Api._tray is not None:  # quitar el icono del área de notificación al cerrar
+        try:
+            Api._tray.Visible = False
+            Api._tray.Dispose()
+        except Exception:
+            pass
 
 
 def run_fallback(url):
@@ -270,7 +335,7 @@ def main():
     os.environ.update({
         "MIOLO_DESKTOP": "1", "MIOLO_DESKTOP_TOKEN": token, "WEBUI_HOST": "127.0.0.1", "WEBUI_PORT": str(port),
         "DATA_DIR": str(base / "data"), "MODELS_DIR": str(base / "models"), "MIOLO_KEY_DIR": str(base / "keys"),
-        "MIOLO_ENGINE": "process", "MIOLO_LLAMA_DIR": str(LLAMA_DIR),
+        "MIOLO_ENGINE": "process", "MIOLO_LLAMA_DIR": str(LLAMA_DIR), "MIOLO_VERSION": app_version(),
         "LLM_URL": f"http://127.0.0.1:{free_port(port + 1 if port < 8189 else 8091)}",
     })
     sys.path.insert(0, str(APP_DIR))

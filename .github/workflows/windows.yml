@@ -40,6 +40,7 @@ jobs:
           if ($env:GITHUB_REF -like "refs/tags/v*") { $v = $env:GITHUB_REF_NAME.Substring(1) }
           else { $v = "0.0.0-dev." + $env:GITHUB_SHA.Substring(0, 7) }
           "version=$v" >> $env:GITHUB_OUTPUT
+          Set-Content -Path desktop/version.txt -Value $v -NoNewline -Encoding utf8NoBOM  # la lee Miolo (avisos de versión nueva)
           "Versión: $v"
 
       - name: Descargar llama.cpp (Vulkan y sólo procesador) y comprobar las sumas
