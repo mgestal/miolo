@@ -281,6 +281,10 @@ footer .media .ic,#attachBtn .ic{width:20px;height:20px}
 .memrow button.tg.on{opacity:1;filter:none;background:var(--accent-soft)}
 #memList{margin:6px 0 10px;max-height:46vh;overflow:auto}
 .memadd{display:flex;flex-direction:column;gap:6px}
+#memTools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0}
+#memQ{flex:1;min-width:160px}
+#memTools .mf{padding:3px 9px;font-size:13px}
+#memTools .mf.on{background:var(--accent-soft);border-color:var(--accent)}
 .memadd textarea{width:100%;box-sizing:border-box}
 .memadd .opts{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13.5px}
 .memadd .opts button{margin-left:auto}
@@ -745,6 +749,15 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     <h2>🧠 Mi memoria</h2>
     <p class="help" style="margin-top:0">Datos sobre ti que Miolo añade como contexto <b>sólo en las sesiones con la memoria activada</b> (botón 🧠 junto a «Enviar»; las sesiones nuevas empiezan sin ella). Con cada pregunta se envían las notas <b>📌 fijas</b> y las que tienen que ver con la pregunta, hasta unos 800 tokens. Las <b>🔒</b> sólo las ven los modelos locales: nunca salen a la nube. Pulsa un texto para editarlo.</p>
     <div id="memSum" class="small muted"></div>
+    <div id="memTools" hidden>
+      <input type="search" id="memQ" placeholder="Buscar en mis notas…" aria-label="Buscar en mis notas" autocomplete="off">
+      <span role="group" aria-label="Mostrar">
+        <button type="button" class="mf on" data-f="" title="Todas las notas">Todas</button>
+        <button type="button" class="mf" data-f="pin" title="Sólo las que se envían siempre">📌 Fijas</button>
+        <button type="button" class="mf" data-f="local" title="Sólo las que nunca salen a la nube">🔒 Locales</button>
+        <button type="button" class="mf" data-f="off" title="Sólo las guardadas sin usar">Inactivas</button>
+      </span>
+    </div>
     <div id="memList"></div>
     <div class="memadd">
       <textarea id="memText" rows="2" maxlength="600" placeholder="Un dato por nota. Ej.: Me llamo Ana y vivo en Lugo · Prefiero respuestas breves y en gallego"></textarea>
@@ -874,7 +887,7 @@ const nf = new Intl.NumberFormat("es-ES");
 const fmtN = n => n==null ? "–" : nf.format(Math.round(n));
 function fmtB(b){ if(b==null) return "–"; const u=["B","KB","MB","GB","TB"]; let i=0; while(b>=1024&&i<4){b/=1024;i++;} return (i>=3?b.toFixed(2):Math.round(b))+" "+u[i]; }
 function fmtDur(s){ if(s==null) return "–"; s=Math.round(s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return h? `${h} h ${m} min` : m? `${m} min ${x} s` : `${x} s`; }
-const fmtK = n => n==null ? "–" : n >= 1e6 ? +(n/1e6).toFixed(n % 1e6 ? 1 : 0) + "M" : n >= 1e3 ? Math.round(n/1e3) + "k" : String(n);  // 262144 -> 262k, 1000000 -> 1M
+const fmtK = n => n==null ? "–" : n >= 1e9 ? +(n/1e9).toFixed(n % 1e9 ? 1 : 0) + "G" : n >= 1e6 ? +(n/1e6).toFixed(n % 1e6 ? 1 : 0) + "M" : n >= 1e3 ? Math.round(n/1e3) + "k" : String(n);  // 262144 -> 262k, 1000000 -> 1M
 const fmtParams = n => n==null ? "–" : (n/1e9).toFixed(2)+" B";
 const estTok = s => Math.ceil(s.length/3.5);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
@@ -1947,7 +1960,7 @@ function renderWebUsage(){
   if (el.hidden) return;
   const pct = w.limit ? w.used / w.limit * 100 : 0;
   el.className = pct >= 95 ? "full" : pct >= 80 ? "warn" : "";
-  el.innerHTML = `<span>${I("globe")} Internet</span><span>${w.limit ? `${fmtN(w.used)}/${fmtN(w.limit)} búsquedas` : `${fmtN(w.used)} búsquedas`}</span>`;
+  el.innerHTML = `<span>${I("globe")} Internet</span><span>${w.limit ? `${fmtN(w.used)}/${fmtK(w.limit)} (${pct < 10 && pct > 0 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)} %)` : `${fmtN(w.used)} búsquedas`}</span>`;
   el.title = w.limit ? `Este mes: ${fmtN(w.used)} de ${fmtN(w.limit)} búsquedas gratuitas en internet (🌐 y Miolo Research), compartidas por todas las personas — quedan ${fmtN(Math.max(0, w.limit - w.used))}.\nEl cupo se renueva el día 1 de cada mes.`
     : `Este mes: ${fmtN(w.used)} búsquedas en internet (🌐 y Miolo Research), de todas las personas.\nSe usa el buscador sin clave, con un cupo diario pequeño que no se conoce; el administrador puede añadir una clave gratuita de Tavily (1.000 búsquedas al mes).`;
 }
@@ -2599,15 +2612,26 @@ function memRow(x){
     <button type="button" class="ghost tg mloc${x.local ? " on" : ""}" title="${x.local ? "🔒 Sólo modelos locales: nunca se envía a la nube. Pulsa para permitirlo." : "Se puede enviar a modelos en la nube. Pulsa para que sólo la vean los modelos locales (🔒)."}">🔒</button>
     <button type="button" class="ghost mdel" title="Borrar la nota">${I("trash")}</button></div>`;
 }
+// Filtro de la lista: texto (sin distinguir mayúsculas ni tildes) y un botón (📌, 🔒 o inactivas)
+const memNorm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+let memF = "";
+const MEM_TOOLS_FROM = 6;  // con pocas notas no hace falta filtrar
 function renderMem(){
   const items = mem?.items || [], on = items.filter(x => x.on);
-  $("memList").innerHTML = items.length ? [...items].reverse().map(memRow).join("") : '<p class="muted small">Todavía no tienes notas. Escribe una abajo, o usa el botón 🧠 «Recordar» bajo cualquier respuesta.</p>';
+  const q = memNorm($("memQ").value.trim()), filtering = !!(q || memF);
+  $("memTools").hidden = items.length < MEM_TOOLS_FROM && !filtering;
+  document.querySelectorAll("#memTools .mf").forEach(b => { b.classList.toggle("on", b.dataset.f === memF); b.setAttribute("aria-pressed", b.dataset.f === memF); });
+  const shown = items.filter(x => (!q || memNorm(x.text).includes(q)) &&
+    (memF === "pin" ? x.pin : memF === "local" ? x.local : memF === "off" ? !x.on : true));
+  $("memList").innerHTML = !items.length ? '<p class="muted small">Todavía no tienes notas. Escribe una abajo, o usa el botón 🧠 «Recordar» bajo cualquier respuesta.</p>'
+    : shown.length ? (filtering ? `<p class="muted small" style="margin:2px 0 4px">${shown.length} de ${items.length} notas</p>` : "") + [...shown].reverse().map(memRow).join("")
+    : '<p class="muted small">Ninguna nota coincide con el filtro.</p>';
   $("memSum").textContent = items.length ? `${items.length} nota${items.length === 1 ? "" : "s"} · ${on.length} activa${on.length === 1 ? "" : "s"} · ${on.filter(x => x.pin).length} fija${on.filter(x => x.pin).length === 1 ? "" : "s"} 📌 · ${on.filter(x => x.local).length} 🔒 · ~${fmtN(on.reduce((a, x) => a + memTok(x.text), 0))} tokens si se enviasen todas` : "";
   $("memSuggest").checked = mem?.suggest !== false;
   setMemBtn($("memBtn").classList.contains("on"));
 }
 async function openMem(prefill, src){
-  $("memErr").textContent = ""; await loadMem(); renderMem();
+  $("memErr").textContent = ""; $("memQ").value = ""; memF = ""; await loadMem(); renderMem();
   $("memText").value = prefill || ""; $("memText").dataset.src = src || "manual"; $("memPin").checked = $("memLocal").checked = false;
   if (!$("memDlg").open) $("memDlg").showModal();
   if (prefill) $("memText").focus();
@@ -2623,6 +2647,15 @@ $("memAddBtn").onclick = async () => {
 };
 $("memText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("memAddBtn").click(); });
 $("memSuggest").onchange = async e => { const r = await api("memory", "PUT", {suggest: e.target.checked}); if (!r.error) mem = r; };
+$("memQ").addEventListener("input", renderMem);
+$("memQ").addEventListener("keydown", e => {
+  if (e.key === "Enter") e.preventDefault();  // no cerrar el diálogo
+  else if (e.key === "Escape" && e.target.value){ e.preventDefault(); e.stopPropagation(); e.target.value = ""; renderMem(); }
+});
+$("memTools").addEventListener("click", e => {
+  const b = e.target.closest(".mf"); if (!b) return;
+  memF = b.dataset.f; renderMem();
+});
 $("memList").addEventListener("click", async e => {
   const row = e.target.closest(".memrow"); if (!row) return;
   const id = row.dataset.id, x = mem?.items.find(i => i.id === id); if (!x) return;

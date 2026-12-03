@@ -280,6 +280,17 @@ def suggest_prompt(user, question):
     ]
 
 
+SIMILAR = 0.7  # parte de las palabras de una sugerencia que, si ya están en una nota, la hacen repetida
+
+
+def _words(text):  # raíces de las palabras con significado (sin las etiquetas «#nombre», «#lugar»… de stems)
+    return {w for w in stems(text) if not w.startswith("#")}
+
+
+def _repeated(words, known):  # «Mi nombre completo es X» frente a «Nombre completo: X»
+    return len(words) >= 3 and any(len(words & k) >= SIMILAR * len(words) for k in known)
+
+
 def parse_suggestions(user, text):
     m = re.search(r"\{.*\}", text or "", re.S)
     if not m:
@@ -290,10 +301,12 @@ def parse_suggestions(user, text):
         return []
     d = load(user)
     have = {_norm(x["text"]) for x in d["items"]} | set(d["dismissed"])
+    known = [_words(x["text"]) for x in d["items"]] + [_words(t) for t in d["dismissed"]]  # también lo ya rechazado
     out = []
     for n in notes[:5]:
         t = clean_text(n.get("text") if isinstance(n, dict) else n)
-        if t and len(t) >= 4 and _norm(t) not in have:
+        if t and len(t) >= 4 and _norm(t) not in have and not _repeated(w := _words(t), known):
             out.append({"text": t, "local": bool(isinstance(n, dict) and n.get("local"))})
             have.add(_norm(t))
+            known.append(w)
     return out
