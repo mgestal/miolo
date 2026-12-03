@@ -22,7 +22,8 @@ datas = [
 ] + ([(str(ROOT / "desktop" / "version.txt"), ".")] if (ROOT / "desktop" / "version.txt").exists() else []) \
   + collect_data_files("webview")
 binaries = []
-hidden = APP_MODULES + collect_submodules("pypdf") + ["webview.platforms.cocoa"]
+hidden = APP_MODULES + collect_submodules("pypdf") + ["webview.platforms.cocoa", "certifi"]
+datas += collect_data_files("certifi")  # cacert.pem: certificados para HTTPS (ver use_bundled_certs en launcher.py)
 
 # MLX: bibliotecas nativas y mlx.metallib (los núcleos de la gráfica)
 for pkg in ("mlx", "mlx_lm"):

@@ -1,6 +1,7 @@
 # Versión de escritorio para macOS con chip Apple (desktop/launcher.py y mlxserve.py).
 pywebview==6.2.1      # ventana propia (WebKit)
 pypdf==7.0.1          # leer PDF
+certifi==2026.10.23   # certificados para HTTPS (el Python del paquete no ve los del Llavero)
 mlx==0.32.2           # MLX: cálculo en la gráfica del chip Apple
 mlx-lm==0.32.2        # servidor de modelos MLX (mlxserve.py depende de su código interno: fijar la versión)
 transformers==5.25.0  # tokenizadores de los modelos MLX

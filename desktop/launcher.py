@@ -30,6 +30,22 @@ APP_DIR = HERE if FROZEN else HERE.parent  # código de Miolo (app.py, index.htm
 LLAMA_DIR = (Path(sys.executable).parent / "llama") if FROZEN else Path(os.environ.get("MIOLO_LLAMA_DIR", HERE / "llama"))
 
 
+def use_bundled_certs():
+    """Mac: el Python del paquete no ve los certificados del sistema (Llavero), así que toda conexión HTTPS
+    (servidor Miolo, modelos en la nube, buscador, avisos de versión) fallaría con CERTIFICATE_VERIFY_FAILED.
+    Se usan los de certifi, que van dentro del paquete; también los heredan los procesos hijos (servidor MLX)."""
+    if sys.platform != "darwin" or not FROZEN or os.environ.get("SSL_CERT_FILE"):
+        return
+    try:
+        import certifi
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except Exception as e:  # sin certifi: HTTPS fallará, pero el resto de Miolo funciona
+        print("Miolo: sin certificados de certifi:", e, file=sys.stderr)
+
+
+use_bundled_certs()
+
+
 def mlx_cmd():
     """Orden para arrancar el servidor MLX, o None si este equipo no puede (sólo Mac con chip Apple y mlx-lm)."""
     if os.environ.get("MIOLO_MLX_CMD"):  # pruebas: la orden ya viene puesta
@@ -336,6 +352,15 @@ def selftest(app, port, token, out_file):
 
     try:
         step("utf8_mode", sys.flags.utf8_mode == 1 or not FROZEN, sys.flags.utf8_mode)
+        if sys.platform == "darwin" and FROZEN:  # certificados para HTTPS (ver use_bundled_certs)
+            ca = os.environ.get("SSL_CERT_FILE", "")
+            step("certificados del paquete", ca and Path(ca).is_file() and str(HERE) in ca, ca)
+            try:
+                with urllib.request.urlopen("https://api.github.com/", timeout=20) as r:
+                    https = r.status
+            except Exception as e:
+                https = repr(e)[:200]
+            step("HTTPS con certificado válido", https == 200, https)
         code, _ = call("api/status", cookie=False)
         step("sin token: 401", code == 401, code)
         code, body = call("api/status")
