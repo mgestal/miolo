@@ -238,8 +238,16 @@ class Api:
         return shown
 
 
+def has_splash():
+    """Hay pantalla de carga si el ejecutable la dejó preparada (variable que pyi_splash borra al importarse,
+    por eso también vale que ya esté importado). Sin ella (Mac, o sin empaquetar) ni se intenta: avisaría de error."""
+    return "pyi_splash" in sys.modules or "_PYI_SPLASH_IPC" in os.environ
+
+
 def splash_alive():
     """¿Se está viendo la pantalla de carga del ejecutable (sólo en el paquete de Windows)?"""
+    if not has_splash():
+        return False
     try:
         import pyi_splash
         return pyi_splash.is_alive()
@@ -248,6 +256,8 @@ def splash_alive():
 
 
 def splash_close():
+    if not has_splash():
+        return False
     try:
         import pyi_splash
         if pyi_splash.is_alive():
@@ -355,12 +365,14 @@ def selftest(app, port, token, out_file):
         if sys.platform == "darwin" and FROZEN:  # certificados para HTTPS (ver use_bundled_certs)
             ca = os.environ.get("SSL_CERT_FILE", "")
             step("certificados del paquete", ca and Path(ca).is_file() and str(HERE) in ca, ca)
-            try:
-                with urllib.request.urlopen("https://api.github.com/", timeout=20) as r:
+            try:  # vale cualquier respuesta HTTP (GitHub puede dar 403 por límite de peticiones): la conexión
+                with urllib.request.urlopen("https://api.github.com/", timeout=20) as r:  # segura ya se hizo
                     https = r.status
+            except urllib.error.HTTPError as e:
+                https = e.code
             except Exception as e:
                 https = repr(e)[:200]
-            step("HTTPS con certificado válido", https == 200, https)
+            step("HTTPS con certificado válido", isinstance(https, int), https)
         code, _ = call("api/status", cookie=False)
         step("sin token: 401", code == 401, code)
         code, body = call("api/status")
