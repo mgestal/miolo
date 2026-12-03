@@ -71,6 +71,19 @@ header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 1
 .titlebox{display:flex;align-items:center;gap:8px;flex:1 1 140px;min-width:140px;margin-right:auto}
 #mhealth{flex:none;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:help}
 @media (max-width:700px){#mhealth{display:none}}
+#gauges{display:inline-flex;gap:2px;align-items:center}
+#gauges[hidden]{display:none}
+.gauge{display:inline-flex;flex-direction:column;align-items:center;gap:0;padding:1px 3px;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:6px;line-height:1}
+.gauge:hover{background:var(--accent-soft)}
+.gauge svg{width:30px;height:17px;display:block;overflow:visible}
+.gauge .gtrack{fill:none;stroke:var(--bar);stroke-width:3.5;stroke-linecap:round}
+.gauge .gval{fill:none;stroke:var(--accent);stroke-width:3.5;stroke-linecap:round;transition:stroke-dasharray .6s,stroke .3s}
+.gauge.hi .gval{stroke:var(--warn)}.gauge.crit .gval{stroke:var(--danger)}
+.gauge .gneedle{stroke:var(--text);stroke-width:1.6;stroke-linecap:round;transform-box:view-box;transform-origin:16px 17px;transition:transform .6s}
+.gauge .ghub{fill:var(--text)}
+.gauge .glbl{font-size:9px;font-weight:600;letter-spacing:.3px;margin-top:2px}
+.gauge.na .gneedle,.gauge.na .ghub{opacity:.3}
+@media (max-width:700px){#gauges{display:none}}
 aside .brand{flex:1 1 100%;padding:2px 0 4px;min-width:0}
 aside .bname{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px}
 aside .brand img{flex:none;display:block}
@@ -132,7 +145,8 @@ header h1{font-size:15px;margin:0;min-width:0;white-space:nowrap;overflow:hidden
 .mbadge{font-size:12.5px;padding:3px 9px;border-radius:12px;background:var(--accent-soft);color:var(--text);white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 #sessbar input[type=number]{width:64px;padding:2px 5px}
 #temp{width:70px!important}
-#usageBox{margin-left:auto;display:flex;gap:14px;align-items:center}
+#usageBox{display:flex;gap:12px;align-items:center}
+#usageBox:not(:has(> :not([hidden]))){display:none}
 #orUsage,#cfUsage,#webUsage{color:var(--muted);white-space:nowrap;font-size:11.5px;line-height:1.2;display:flex;flex-direction:column;align-items:flex-end;cursor:help}
 #orUsage[hidden],#cfUsage[hidden],#webUsage[hidden]{display:none}
 #orUsage b{font-weight:600}
@@ -177,7 +191,7 @@ header button,#sessbar button,.btns button,dialog .row button{display:inline-fle
 #sysbox textarea{width:100%;min-height:60px;resize:vertical}
 
 main{flex:1;overflow-y:auto;padding:16px}
-.wrap{max-width:48em;margin:0 auto}
+.wrap{max-width:var(--colw,48em);margin:0 auto}
 .msg{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere}
 .msg.user{background:var(--user);border-color:transparent;margin-left:auto;width:fit-content;max-width:85%;min-width:min(200px,85%);border-radius:14px 14px 4px 14px}
 .msg.assistant{position:relative;border-radius:4px 14px 14px 14px}
@@ -259,10 +273,15 @@ pre code{padding:0;background:none}
 a.mdlink:hover{text-decoration-thickness:2px}
 .mdtable{overflow-x:auto;margin:6px 0}.msg .mdtable table{border-collapse:collapse;font-size:.95em}.msg .mdtable th,.msg .mdtable td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;word-break:normal;overflow-wrap:normal}.msg .mdtable th{background:var(--code);text-align:left}.msg ul,.msg ol{margin:4px 0;padding-left:1.4em}.msg li{margin:2px 0}.stats .mcont{padding:1px 6px;font-size:inherit;color:inherit}.msg .mathblk{overflow-x:auto;overflow-y:hidden;margin:0}.msg .mathblk .katex-display{margin:.2em 0}.msg .katex{font-size:1.08em}.msg hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 footer{padding:8px 14px 10px;background:var(--panel);border-top:1px solid var(--line)}
-#chips{max-width:860px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px}
+#chips{max-width:var(--colw,48em);margin:0 auto;display:flex;flex-wrap:wrap;gap:6px}
 #chips:not(:empty){margin-bottom:6px}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 10px}
-footer form{max-width:48em;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+footer form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--colw,48em)) minmax(0,1fr);gap:10px;align-items:end}
+footer form .tools:not(.tright){justify-self:end}
+footer form .tright{justify-self:start}
+footer form.stack{grid-template-columns:1fr auto}
+footer form.stack #input{grid-column:1/-1;grid-row:1}
+footer form.stack .tools:not(.tright){justify-self:start}
 footer .tools{display:flex;gap:8px;align-items:flex-end}
 #input{flex:1;resize:none;padding:8px 10px;border-radius:8px;min-height:42px;max-height:200px}
 footer.dragging{outline:2px dashed var(--accent);outline-offset:-4px}
@@ -448,15 +467,75 @@ details.consensus .ans{border-top:1px solid var(--line);margin-top:8px;padding-t
 details.consensus .ans h4{margin:0 0 4px;font-size:13px}
 details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 
+/* cabecera: estado debajo del nombre del modelo; cupos junto a los relojes */
+.titlebox{flex-direction:column;align-items:stretch;gap:1px}
+.titlebox .trow{display:flex;align-items:center;gap:8px;min-width:0}
+.titlebox .pill{display:flex;font-size:12px;min-width:0;gap:5px}
+.titlebox .pill .dot{width:8px;height:8px}
+.titlebox .pill .ic{width:13px;height:13px}
+#status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#hdrMore{display:none;font-size:20px;line-height:1;padding:4px 10px;position:relative}
+#hdrMore.hasupd::after{content:"";position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+#sessbar #sessToggle{display:none}
+/* hoja de opciones del móvil (⋯) */
+#hsheet{margin:auto 0 0;width:100%;max-width:100%;border-radius:14px 14px 0 0;border-bottom:0;max-height:85vh;overflow-y:auto;padding:6px 8px calc(10px + env(safe-area-inset-bottom))}
+#hsheet .hs-grip{width:38px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 8px}
+#hsheet .hs-meta{display:flex;flex-wrap:wrap;gap:4px 14px;padding:2px 12px 8px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);margin-bottom:4px}
+#hsheet button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-radius:8px;background:none;padding:11px 12px;font-size:15px;color:var(--text)}
+#hsheet button:hover{background:var(--accent-soft)}
+#hsheet button.primary{background:var(--accent);color:#fff;justify-content:center;margin:4px 0 6px}
+#hsheet button.danger{background:var(--danger);color:#fff;justify-content:center;margin:4px 0 6px}
+#hsheet hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#hsheet .themesel{display:flex;gap:4px;padding:4px 0}
+#hsheet .themesel button{justify-content:center;padding:9px 6px;font-size:13.5px;border:1px solid var(--line)}
+#hsheet .themesel button.on{border-color:var(--accent);color:var(--accent)}
+/* Info: panel lateral a la derecha */
+#info{display:block;position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);max-height:none;z-index:20;border-left:1px solid var(--line);border-bottom:0;box-shadow:-6px 0 22px #0002;padding:0 14px 14px;transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility .2s}
+#info.open{transform:none;visibility:visible}
+#info .ihead{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0 8px;background:var(--panel)}
+#info .ihead h2{margin:0;font-size:15px}
+#info .grid{grid-template-columns:minmax(0,1fr)}
+@media (min-width:1500px){body.infoopen .mainwrap{margin-right:min(440px,100vw)}}
+/* Modelos: pestañas */
+#cfgDlg{width:min(640px,96vw)}
+.cfgtabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 14px}
+.cfgtabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:7px 12px;margin-bottom:-1px;color:var(--muted);font-weight:600;font-size:13.5px}
+.cfgtabs button:hover{color:var(--text)}
+.cfgtabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.cfgpane{min-height:240px}
+.cfgpane[hidden]{display:none}
+.cfgpane .row.off{opacity:.55}
+#cfgSrvNote{margin:0 0 12px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#cfgDelRow .delrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#cfgDelName{font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
+/* sesión vacía: plantillas de instrucciones como acceso rápido */
+.tplquick{margin:22px auto 0;max-width:40em}
+.tplquick .tq-h{font-size:13px;margin-bottom:8px}
+.tplquick .tq-list{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.tplquick .tq{padding:6px 12px;border-radius:999px;font-size:13.5px;background:var(--panel);color:var(--text)}
+.tplquick .tq:hover{border-color:var(--accent);color:var(--accent)}
+.tplquick .tq.on{background:var(--accent);border-color:var(--accent);color:#fff}
+footer .tools{gap:4px}
 @media (max-width:760px){
   aside{position:fixed;inset:0 auto 0 0;z-index:10;transform:translateX(-100%);transition:transform .2s;box-shadow:2px 0 12px #0003}
   aside.open{transform:none}
   #menu{display:inline-block}
   .msg.user{margin-left:6%}
   footer{padding:6px 8px 8px}
-  footer form{flex-wrap:wrap;gap:6px}
+  footer form,footer form.stack{display:flex;flex-wrap:wrap;gap:6px}
   #input{order:-1;flex:1 1 100%;min-height:48px}
   footer .tools{flex:1;gap:2px}
+  footer .tools.tright{flex:none}
+  /* cabecera en una fila: ☰ · modelo y estado · ⋯ */
+  header{flex-wrap:nowrap;gap:6px;padding:6px 8px}
+  .titlebox{flex:1 1 auto;min-width:0}
+  header #power,header #gauges,header #usageBox,header #infoBtn,header #cfgBtn,header #profDd{display:none!important}
+  #hdrMore{display:inline-flex}
+  /* barra de la sesión plegada en un botón */
+  #sessbar{padding:5px 8px}
+  #sessbar #sessToggle{display:inline-flex;font-size:13px;padding:3px 8px}
+  #sessbar .ctx{margin-left:auto}
+  #sessbar:not(.open) > :not(.ctx):not(#sessToggle):not(#docsChip){display:none!important}
 }
 @media print{
   .msg.assistant::before{display:none}
@@ -517,9 +596,10 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 <div class="mainwrap">
   <header>
     <button id="menu" class="ghost" title="Sesiones"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
-    <div class="titlebox"><h1 id="mtitle">Miolo</h1><span id="mhealth" hidden></span></div>
-    <span class="pill"><span id="dot" class="dot"></span><span id="status">…</span></span>
+    <div class="titlebox"><div class="trow"><h1 id="mtitle">Miolo</h1><span id="mhealth" hidden></span></div><span class="pill"><span id="dot" class="dot"></span><span id="status">…</span></span></div>
     <button id="power" disabled>…</button>
+    <span id="gauges" hidden><button type="button" class="gauge na" id="gCpu"><svg viewBox="0 0 32 18" aria-hidden="true"><path class="gtrack" d="M4 17A12 12 0 0 1 28 17"/><path class="gval" pathLength="100" stroke-dasharray="0 100" d="M4 17A12 12 0 0 1 28 17"/><line class="gneedle" x1="16" y1="17" x2="16" y2="7" style="transform:rotate(-90deg)"/><circle class="ghub" cx="16" cy="17" r="1.8"/></svg><span class="glbl">CPU</span></button><button type="button" class="gauge na" id="gRam"><svg viewBox="0 0 32 18" aria-hidden="true"><path class="gtrack" d="M4 17A12 12 0 0 1 28 17"/><path class="gval" pathLength="100" stroke-dasharray="0 100" d="M4 17A12 12 0 0 1 28 17"/><line class="gneedle" x1="16" y1="17" x2="16" y2="7" style="transform:rotate(-90deg)"/><circle class="ghub" cx="16" cy="17" r="1.8"/></svg><span class="glbl">RAM</span></button></span>
+    <span id="usageBox"><span id="webUsage" hidden></span><span id="orUsage" hidden></span><span id="cfUsage" hidden></span></span>
     <button id="infoBtn" title="Memoria, contexto, gráficas y datos del modelo">Info ▾</button>
     <button id="cfgBtn" title="Elegir el modelo (local o en la nube) y ver sus detalles"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg><span>Modelos</span></button>
     <span class="dd" id="profDd"><button id="profBtn" title="Perfil"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span id="profName"></span> ▾</button>
@@ -544,21 +624,22 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
         <button id="mLogout"><svg class="ic" aria-hidden="true"><use href="#i-logout"/></svg>Cerrar sesión</button>
       </span>
     </span>
+    <button type="button" id="hdrMore" class="ghost" title="Más opciones" aria-label="Más opciones" aria-haspopup="dialog">⋯</button>
   </header>
   <div id="impbar">🎭 Estás conectado como <b id="impUser"></b>: ves y actúas con su cuenta y sus permisos. <button id="impBack">Volver a <span id="impReal"></span></button></div>
   <div id="notice"><span id="noticeText"></span><button id="noticeBtn" class="primary">Reiniciar modelo</button></div>
 
-  <section id="info"><div class="grid" id="infoGrid"></div><div class="grid charts" id="charts"></div></section>
+  <section id="info" aria-label="Info"><div class="ihead"><h2>Info</h2><button type="button" id="infoClose" class="ghost" title="Cerrar (Esc)" aria-label="Cerrar Info"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="grid" id="infoGrid"></div><div class="grid charts" id="charts"></div></section>
 
   <div id="sessbar">
     <input id="stitle" type="text" value="" hidden><!-- el título se ve y se renombra en la barra lateral -->
     <span id="docsChip" hidden></span>
+    <button type="button" id="sessToggle" class="ghost" aria-expanded="false">Ajustes de la sesión ▾</button>
     <span class="ctx" title="Contexto: tokens que ocupa la conversación en la ventana de contexto del modelo"><span class="meter" id="ctxMeter"><i></i></span><span id="ctxText">–</span></span>
     <label title="Razonamiento paso a paso: mejores respuestas pero mucho más lento"><input type="checkbox" id="think"> Pensar</label>
     <label id="tempLbl" title="Temperatura (0 a 2). Vacío = valor recomendado para el modelo.&#10;&#10;• Baja (0–0,7): casi siempre elige las palabras más probables. Respuestas precisas y algo repetitivas.&#10;• Media (0,7–1,2): algo de variedad, sigue siendo coherente.&#10;• Alta (hasta 2): la probabilidad se reparte entre casi todo el vocabulario, que incluye chino, árabe, coreano, código… Basta con que elija una palabra rara para que la siguiente parta de un texto ya extraño, y en pocas palabras todo se desmorona: la respuesta empieza bien y degenera en texto sin sentido.">Temp. <input type="number" id="temp" min="0" max="2" step="0.1" placeholder="auto"></label>
     <label title="Máximo de tokens que el modelo puede generar en cada respuesta (vacío = sin límite). La respuesta se corta al llegar a él.">Máx. tokens <input type="number" id="maxtok" min="1" step="64" placeholder="∞"></label>
     <button id="sysBtn" class="sysbtn" title="Instrucciones que el modelo seguirá en todas las respuestas de esta sesión (prompt de sistema)"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><span>Sin instrucciones</span></button>
-    <span id="usageBox"><span id="webUsage" hidden></span><span id="orUsage" hidden></span><span id="cfUsage" hidden></span></span>
     <span class="dd" id="moreDd"><button id="moreBtn" class="ghost">Más ▾</button>
       <span class="menu">
         <label class="mitem" title="Al superar el 80 % del contexto, resume automáticamente la conversación antes de enviar"><input type="checkbox" id="autoCompact"> Auto-compactar (al 80 %)</label>
@@ -580,13 +661,15 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       <button type="button" id="webBtn" class="ghost media" aria-pressed="false" hidden><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></button>
       <button type="button" id="linkBtn" class="ghost media on" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></button>
       <button type="button" id="memBtn" class="ghost media" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg></button>
-      <button type="button" id="micBtn" class="ghost media" title="Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
       </div>
       <input type="file" id="fileInput" multiple hidden>
       <input type="file" id="docInput" multiple hidden>
       <textarea id="input" rows="1" placeholder="Escribe tu pregunta…" title="Enter envía · Mayús+Enter: nueva línea"></textarea>
+      <div class="tools tright">
+      <button type="button" id="micBtn" class="ghost media" title="Dictar por voz (Whisper en Cloudflare): pulsa, habla y vuelve a pulsar para terminar" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
       <button type="button" id="imgBtn" class="ghost media" title="Generar una imagen (FLUX en Cloudflare) con lo que escribas en el cuadro" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></button>
       <button type="submit" id="send" class="primary">Enviar</button>
+      </div>
     </form>
   </footer>
 </div>
@@ -594,7 +677,8 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 <dialog id="cfgDlg">
   <form method="dialog" id="cfgForm">
     <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 id="cfgTitle" style="margin:0">Modelos</h2><a href="modelos" target="_blank" rel="noopener" id="cfgDetails" style="font-size:13.5px;color:var(--accent);display:inline-flex;align-items:center;gap:5px"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Detalles de los modelos <svg class="ic" aria-hidden="true"><use href="#i-external"/></svg></a></div>
-    <div class="cfgcols"><div class="cfgL">
+    <div class="cfgtabs" role="tablist"><button type="button" role="tab" data-tab="model" class="on">Modelo</button><button type="button" role="tab" data-tab="srv" id="tabSrv">Servidor</button><button type="button" role="tab" data-tab="nav">Este navegador</button></div>
+    <div class="cfgpane" data-pane="model">
     <div id="cfgAdmin">
     <div class="row"><label>Tu modelo (para todas tus sesiones)</label>
       <div class="msearch"><input id="cfgFind" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Buscar en todos los proveedores: «qwen», «imágenes», «razona»…" aria-label="Buscar modelo">
@@ -607,7 +691,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       <div id="srcAuto" hidden role="radiogroup" aria-label="Perfil automático"></div>
       <div id="autoPrev" hidden></div>
       <div class="help" id="srcAutoHelp" hidden>Miolo elige en cada pregunta el modelo gratuito más adecuado según lo que preguntas (código, razonamiento, imágenes, longitud), lo que queda de cada cupo y la velocidad medida. Si el elegido falla, prueba con el siguiente. Debajo de cada respuesta verás qué modelo contestó y por qué.</div>
-      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDl" class="adminonly" title="Descargar modelos de Hugging Face (con lo que cabe en este equipo)"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar…</button><button type="button" id="cfgDel" class="danger adminonly" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar</button></div>
+      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDl" class="adminonly" title="Descargar modelos de Hugging Face (con lo que cabe en este equipo)"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar…</button></div>
       <div class="help" id="cfgNoModels" hidden>Todavía no hay ningún modelo local. Pulsa <b>Descargar…</b> para elegir uno según la memoria de este equipo.</div>
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
         <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Actualizar lista</button></div>
@@ -618,6 +702,9 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       <label class="check adminonly" id="cfgDefaultLbl" style="font-weight:400;margin-top:4px;white-space:normal;align-items:flex-start"><input type="checkbox" id="cfgDefault"> Usarlo también como modelo por defecto (para quien no haya elegido el suyo)</label>
       <div class="help adminonly" id="cfgDefaultInfo"></div>
       <span class="help localonly adminonly" id="cfgModelsHelp">Archivos .gguf de la carpeta de modelos del servidor (<code>MODELS_DIR</code>). Descárgalos con <b>Descargar…</b> o copia ahí otros para que aparezcan.</span></div>
+    </div></div>
+    <div class="cfgpane" data-pane="srv" hidden>
+    <p class="help" id="cfgSrvNote" hidden>Son los ajustes del modelo local de este equipo. Ahora usas un modelo en la nube: para cambiarlos, elige <b>Local</b> en la pestaña <b>Modelo</b>.</p>
     <div class="row localonly adminonly"><label for="cfgCtx">Tamaño de contexto (tokens)</label><select id="cfgCtx"></select>
       <span class="help">Más contexto = conversaciones más largas pero más RAM por cada 1.000 tokens: Qwen3-4B ≈ 150 MB, Qwen3.5-4B ≈ 35 MB.</span></div>
     <div class="row localonly adminonly"><label for="cfgThreads">Hilos de CPU</label><input type="number" id="cfgThreads" min="1" max="4">
@@ -626,9 +713,11 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
         <option value="auto">Automático (la gráfica si se puede usar)</option><option value="vulkan">Tarjeta gráfica (Vulkan)</option><option value="cpu">Sólo el procesador</option></select>
       <span class="help" id="cfgBackendHelp"></span></div>
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
+    <div class="row localonly adminonly" id="cfgDelRow"><label>Modelo local seleccionado</label>
+      <div class="delrow"><span id="cfgDelName"></span><button type="button" id="cfgDel" class="danger" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar del disco</button></div>
+      <span class="help">Borra el archivo del disco para todos. Para volver a usarlo habría que descargarlo otra vez.</span></div>
     </div>
-    </div><div class="cfgR">
-    <h3 class="cfgsub">En este navegador</h3>
+    <div class="cfgpane" data-pane="nav" hidden>
     <div class="row"><label for="cfgTts">Voz para «Escuchar» las respuestas</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="cfgTts" style="flex:1;min-width:180px"><option value="browser">Del navegador (gratis y sin límite)</option><option value="cf">Cloudflare Aura (más natural, con cupo diario)</option></select>
         <select id="cfgTtsVoice" style="flex:1;min-width:160px" aria-label="Voz"></select><button type="button" id="cfgTtsTest">▶ Probar</button></div>
@@ -637,7 +726,7 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
       <span class="help" id="cfgNotifyHelp">Si estás en otra pestaña o ventana, el título de la pestaña cambia a «✓ Respuesta lista» y llega una notificación del sistema. Se guarda en este navegador.</span></div>
     <div class="row"><label class="check"><input type="checkbox" id="cfgStats"><span>Mostrar estadísticas debajo de las respuestas</span></label>
       <span class="help">Tokens, velocidad y tiempos de cada respuesta. Se guarda en este navegador.</span></div>
-    </div></div>
+    </div>
     <div id="cfgMsg" class="help"></div>
     <div class="btns">
       <button value="cancel" formnovalidate>Cancelar</button>
@@ -646,6 +735,8 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
     </div>
   </form>
 </dialog>
+
+<dialog id="hsheet" aria-label="Más opciones"><div class="hs-grip"></div><div id="hsBody"></div></dialog>
 
 <dialog id="uiDlg" class="uidlg">
   <form method="dialog" id="uiForm">
@@ -1039,8 +1130,78 @@ async function refresh(){
   if (st.pending_restart){ $("noticeText").textContent = "Has cambiado el modelo, el contexto o los hilos. Reinicia el modelo para aplicarlo."; $("notice").classList.add("show"); }
   else $("notice").classList.remove("show");
   renderModelBadge(); renderChatHint(); updateSamplingHints();
-  updateSend(); renderInfo(); renderCtx();
+  updateSend(); renderInfo(); renderCtx(); renderGauges();
+  $("hdrMore").classList.toggle("hasupd", $("profBtn").classList.contains("hasupd"));
 }
+/* móvil: botón ⋯ con lo que no cabe en la cabecera (arrancar, Info, Modelos y el menú del perfil) */
+function proxyBtn(src, html, cls=""){
+  const b = document.createElement("button"); b.type = "button"; b.innerHTML = html; if (cls) b.className = cls;
+  b.onclick = () => { $("hsheet").close(); src.click(); };
+  return b;
+}
+$("hdrMore").onclick = () => {
+  const box = $("hsBody"); box.innerHTML = "";
+  const meta = document.createElement("div"); meta.className = "hs-meta";
+  const sy = st?.system || {};
+  if (sy.cpu_pct != null) meta.append(Object.assign(document.createElement("span"), {textContent: `CPU ${Math.round(sy.cpu_pct)} %`}));
+  if (sy.mem_total) meta.append(Object.assign(document.createElement("span"), {textContent: `RAM ${Math.round(100 * (sy.mem_total - sy.mem_available) / sy.mem_total)} %`}));
+  document.querySelectorAll("#usageBox > :not([hidden])").forEach(u => meta.append(Object.assign(document.createElement("span"), {textContent: [...u.children].map(c => c.textContent.trim()).join(" "), title: u.title})));
+  if (meta.childNodes.length) box.append(meta);
+  const p = $("power"); if (!p.hidden) { const b = proxyBtn(p, esc(p.textContent), p.className); b.disabled = p.disabled; box.append(b); }
+  box.append(proxyBtn($("infoBtn"), I("chart") + " Info: memoria, contexto y gráficas"), proxyBtn($("cfgBtn"), I("bot") + " Modelos"));
+  box.append(document.createElement("hr"));
+  for (const el of document.querySelectorAll("#profDd .menu > *")) {
+    if (el.hidden) continue;
+    if (el.classList.contains("themesel")) {
+      const t = document.createElement("div"); t.className = "themesel";
+      el.querySelectorAll("button").forEach(x => { const b = proxyBtn(x, x.innerHTML, x.classList.contains("on") ? "on" : ""); b.onclick = () => { x.click(); $("hdrMore").click(); }; t.append(b); });
+      box.append(t);
+    } else if (el.tagName === "BUTTON") box.append(proxyBtn(el, el.innerHTML));
+  }
+  if (!$("hsheet").open) $("hsheet").showModal();
+};
+$("hsheet").addEventListener("click", e => { if (e.target === $("hsheet")) $("hsheet").close(); });  // tocar fuera la cierra
+/* móvil: la barra de la sesión se pliega en «Ajustes de la sesión» */
+function updSessToggle(){
+  const open = $("sessbar").classList.contains("open"), on = [$("system").value.trim() && "instrucciones", $("think").checked && "pensar"].filter(Boolean);
+  $("sessToggle").textContent = open ? "Ocultar ajustes ▴" : "Ajustes de la sesión" + (on.length ? " · " + on.join(" · ") : "") + " ▾";
+  $("sessToggle").setAttribute("aria-expanded", open);
+}
+$("sessToggle").onclick = () => { $("sessbar").classList.toggle("open"); updSessToggle(); };
+$("think").addEventListener("change", updSessToggle);
+/* escritorio: la caja de texto mide lo mismo que la columna de las respuestas y los iconos quedan a los lados */
+function fitColumn(){
+  const f = $("form"), L = f.querySelector(".tools:not(.tright)"), R = f.querySelector(".tright"), root = document.documentElement;
+  if (matchMedia("(max-width:760px)").matches){ root.style.removeProperty("--colw"); f.classList.remove("stack"); f.style.paddingRight = ""; return; }
+  const m = $("main"), sb = m.offsetWidth - m.clientWidth;       // la barra de desplazamiento del chat descentra la columna
+  f.style.paddingRight = sb + "px";
+  const full = 48 * parseFloat(getComputedStyle($("chat")).fontSize);
+  const side = Math.max(L.offsetWidth, R.offsetWidth), avail = f.clientWidth - sb - 2 * side - 20;
+  const stack = avail < 380;
+  f.classList.toggle("stack", stack);
+  root.style.setProperty("--colw", (stack ? full : Math.min(full, avail)) + "px");
+}
+new ResizeObserver(fitColumn).observe($("footer"));
+new ResizeObserver(fitColumn).observe($("form").querySelector(".tools:not(.tright)"));
+new ResizeObserver(fitColumn).observe($("form").querySelector(".tright"));
+// relojes de CPU y RAM del equipo junto a «Info»: lo básico sin abrir el panel
+function setGauge(id, pct, tip){
+  const b = $(id), ok = pct != null && isFinite(pct), p = ok ? Math.max(0, Math.min(100, pct)) : 0;
+  b.classList.toggle("na", !ok); b.classList.toggle("hi", ok && p >= 75 && p < 90); b.classList.toggle("crit", ok && p >= 90);
+  b.querySelector(".gval").setAttribute("stroke-dasharray", `${p} 100`);
+  b.querySelector(".gneedle").style.transform = `rotate(${-90 + 1.8*p}deg)`;
+  b.title = tip + "\nPulsa para ver más en Info";
+}
+function renderGauges(){
+  const sy = st?.system || {}, box = $("gauges"), where = hostWhere();
+  box.hidden = sy.mem_total == null && sy.cpu_pct == null;
+  if (box.hidden) return;
+  const cpu = sy.cpu_pct, t = sy.cpu_temp_c;
+  setGauge("gCpu", cpu, cpu == null ? `CPU de ${where}: midiendo…` : `CPU de ${where}: ${Math.round(cpu)} %` + (sy.ncpu ? ` · ${sy.ncpu} hilos` : "") + (t != null ? ` · ${t} °C` : ""));
+  const used = sy.mem_total != null && sy.mem_available != null ? sy.mem_total - sy.mem_available : null, rp = used != null ? 100*used/sy.mem_total : null;
+  setGauge("gRam", rp, rp == null ? `RAM de ${where}: sin datos` : `RAM de ${where}: ${fmtB(used)} de ${fmtB(sy.mem_total)} (${Math.round(rp)} %)`);
+}
+["gCpu","gRam"].forEach(id => $(id).onclick = () => { if (!$("info").classList.contains("open")) $("infoBtn").click(); });
 function renderInfo(){
   if (!$("info").classList.contains("open")) return;
   const m = st.model||{}, pr = st.proc||{}, sy = st.system||{}, c = st.counters, cfg = st.config||{};
@@ -1058,7 +1219,7 @@ function renderInfo(){
     ${kv("Hilos CPU", cfg.threads ?? "–")}
     ${kv("Motor", esc((m.build ? "llama.cpp "+m.build : "llama.cpp") + (st.engine?.backend ? " · " + ({vulkan:"gráfica (Vulkan)", metal:"gráfica (Metal)", cpu:"procesador"})[st.engine.backend] : "")))}
   </div>
-  <div class="card"><h3>Proceso del modelo</h3>
+  ${!st.service || st.service === "inactive" ? "" : `<div class="card"><h3>Proceso del modelo</h3>
     ${kv("Estado", esc(st.service) + (st.ready?" · listo":""))}
     ${pr.error ? kv("Error", esc(pr.error)) + `<pre class="small" style="white-space:pre-wrap;max-height:160px;overflow:auto;margin:4px 0 0">${esc(pr.log || "")}</pre>` : ""}
     ${kv("RAM actual", fmtB(pr.memory))}
@@ -1069,7 +1230,7 @@ function renderInfo(){
     ${kv("Auto-parada", cfg.idle_minutes>0 ? `${cfg.idle_minutes} min sin uso` : "desactivada")}
     ${c ? kv("Tokens procesados (prompt)", fmtN(c.prompt_tokens), "Acumulado desde que se arrancó el modelo") : ""}
     ${c ? kv("Tokens generados", fmtN(c.predicted_tokens), "Acumulado desde que se arrancó el modelo") : ""}
-  </div>
+  </div>`}
   ${hostCard(sy)}`;
 }
 /* tarjeta con los datos del equipo en el que se ejecuta Miolo (sólo lo que ese sistema ofrece) */
@@ -1155,12 +1316,24 @@ $("power").onclick = async () => {
   if (r.error && !on) await uiAlert(r.error);
   refresh();
 };
-$("infoBtn").onclick = () => { $("info").classList.toggle("open"); $("infoBtn").textContent = $("info").classList.contains("open") ? "Info ▴" : "Info ▾"; renderInfo(); renderCharts(); };
+$("infoBtn").onclick = () => {
+  const open = $("info").classList.toggle("open");
+  $("infoBtn").textContent = open ? "Info ▴" : "Info ▾"; document.body.classList.toggle("infoopen", open);
+  renderInfo(); renderCharts();
+};
+$("infoClose").onclick = () => $("infoBtn").click();
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("info").classList.contains("open") && !document.querySelector("dialog[open]")) $("infoBtn").click(); });
 $("noticeBtn").onclick = async () => { $("notice").classList.remove("show"); $("status").textContent="Reiniciando…"; await api("restart","POST"); refresh(); };
 
 /* ---------- ajustes ---------- */
 let cfgData = null;
-$("cfgBtn").onclick = () => openCfg();
+$("cfgBtn").onclick = () => { cfgTab("model"); openCfg(); };
+function cfgTab(t){
+  document.querySelectorAll("#cfgDlg .cfgtabs button").forEach(b => { b.classList.toggle("on", b.dataset.tab === t); b.setAttribute("aria-selected", b.dataset.tab === t); });
+  document.querySelectorAll("#cfgDlg .cfgpane").forEach(p => p.hidden = p.dataset.pane !== t);
+}
+document.querySelectorAll("#cfgDlg .cfgtabs button").forEach(b => b.onclick = () => cfgTab(b.dataset.tab));
+$("cfgModel").addEventListener("change", () => $("cfgDelName").textContent = $("cfgModel").value || "–");
 async function openCfg(msg=""){
   const c = cfgData = await api("config");
   const act = c.my_active || c.config.active || "local";
@@ -1398,7 +1571,11 @@ function updateCfgDel(){
   const few = (cfgData?.models.length || 0) < 2;
   $("cfgDel").disabled = !local || few;
   $("cfgDel").title = !local ? "Los modelos en la nube no se instalan: no hay nada que borrar" : few ? "Es el único modelo local instalado" : "Eliminar del disco el modelo local seleccionado";
-  document.querySelectorAll(".localonly").forEach(el => el.hidden = !local);  // no aplican a la nube
+  document.querySelectorAll(".localonly").forEach(el => {  // no aplican a la nube: en «Servidor» se ven desactivados; fuera de ahí, se ocultan
+    if (!el.closest('[data-pane="srv"]')) { el.hidden = !local; return; }
+    el.hidden = false; el.classList.toggle("off", !local);
+    el.querySelectorAll("input,select,button").forEach(x => { if (x.id !== "cfgDel") x.disabled = !local; });
+  });
   document.querySelectorAll(".adminonly").forEach(el => {  // contexto, hilos, borrar…: sólo el admin
     if (me?.role !== "admin") el.hidden = true; else if (!el.classList.contains("localonly")) el.hidden = false;
   });
@@ -1409,6 +1586,10 @@ function updateCfgDel(){
   $("cfgNoModels").hidden = !local || !none;
   if (!cfgBackendOk) $("cfgBackendRow").hidden = true;  // sólo en el escritorio con la versión de gráfica de llama.cpp
   if (me?.desktop) ["cfgShared","cfgDefaultLbl","cfgDefaultInfo","cfgModelsHelp"].forEach(id => $(id).hidden = true);  // un solo usuario
+  $("tabSrv").hidden = me?.role !== "admin";
+  if ($("tabSrv").hidden && $("tabSrv").classList.contains("on")) cfgTab("model");
+  $("cfgSrvNote").hidden = local;
+  $("cfgDelName").textContent = $("cfgModel").value || "–";
 }
 let cfgBackendOk = false;
 $("cfgModel").addEventListener("change", updateCfgDel);
@@ -1621,7 +1802,11 @@ $("newProj").onclick = async () => {
   if (p.error) return await uiAlert("No se pudo crear la carpeta: " + p.error);
   selProject = p.id; closed.delete(p.id); clearSearch(); await loadTree();
 };
-$("newSess").onclick = () => newSession(null, true);
+$("newSess").onclick = async () => {
+  const n = await uiPrompt("Nombre de la nueva sesión (si lo dejas vacío, se pondrá solo con tu primera pregunta):", "");
+  if (n === null) return;
+  newSession(n.trim().slice(0, 120) || null, true);
+};
 $("menu").onclick = () => $("side").classList.toggle("open");
 
 /* ---------- sesiones ---------- */
@@ -1659,6 +1844,7 @@ function currentSettings(){
 // El botón deja claro si la sesión tiene instrucciones: relleno con ✓ (y un extracto al pasar el ratón) o atenuado
 function setSysBtn(){
   const t = $("system").value.trim(), b = $("sysBtn");
+  updSessToggle();
   b.classList.toggle("on", !!t);
   b.innerHTML = t ? I("check") + "<span>Con instrucciones</span>" : I("doc") + "<span>Sin instrucciones</span>";
   b.title = t ? `Esta sesión tiene instrucciones (prompt de sistema) que el modelo sigue en todas las respuestas:\n\n«${t.length > 240 ? t.slice(0, 240) + "…" : t}»\n\nPulsa para verlas o cambiarlas.`
@@ -2080,9 +2266,21 @@ function linkCites(html, w){
 }
 function renderChatHint(){
   const e = $("chat").querySelector(".empty"); if (!e) return;
+  const sys = $("system").value.trim();
+  let tl = []; try { tl = templates; } catch {}  // las plantillas se declaran más abajo en el script
+  const tq = tl.length ? `<div class="tplquick"><div class="tq-h">O empieza con unas instrucciones:</div><div class="tq-list">` +
+    tl.map(t => `<button type="button" class="tq${sys && sys === t.text.trim() ? " on" : ""}" data-tpl="${esc(t.id)}" title="${esc(t.text.slice(0, 300))}">${t.owner === "*" ? "🌐 " : ""}${esc(t.name)}</button>`).join("") + `</div></div>` : "";
   e.innerHTML = (cur ? "Sesión vacía. Escribe una pregunta." : "Elige una sesión o escribe una pregunta para crear una nueva.") +
-    (canSend() ? "" : "<br>Arranca el modelo para empezar.");
+    (canSend() ? "" : "<br>Arranca el modelo para empezar.") + tq;
 }
+$("chat").addEventListener("click", async e => {
+  const b = e.target.closest(".tplquick .tq"); if (!b) return;
+  const sel = $("tplSel");
+  if (b.classList.contains("on")){ $("system").value = ""; sel.value = ""; saveSettingsSoon(); updTplBtns(); }
+  else { sel.value = b.dataset.tpl; await sel.onchange(); }
+  renderChatHint(); $("input").focus();
+});
+$("system").addEventListener("input", () => renderChatHint());
 
 /* ---------- temperatura recomendada y límites de los cuadros ---------- */
 const TEMP_MAX = 2;
@@ -3237,7 +3435,7 @@ $("uUser").onchange = loadUsage;
 let templates = [];
 async function loadTemplates(){
   const r = await api("templates").catch(() => null); if (!Array.isArray(r)) return;
-  templates = r;
+  templates = r; renderChatHint();
   $("tplSel").innerHTML = `<option value="">📋 Plantillas…</option>` +
     (templates.length ? templates.map(t => `<option value="${t.id}" title="${esc(t.text.slice(0, 300))}">${t.owner === "*" ? "🌐 " : ""}${esc(t.name)}</option>`).join("") : `<option disabled>(aún no hay plantillas)</option>`);
   updTplBtns();
@@ -3264,7 +3462,7 @@ $("tplSave").onclick = async () => {
   const global = me.role === "admin" && await uiConfirm(`¿Compartir «${name}» con todos los usuarios?\n\n«Compartir» = la verán todos (🌐). «Cancelar» = sólo para ti.`, "Compartir");
   const r = await api("templates", "POST", {name, text, global});
   if (r.error) return uiAlert(r.error);
-  await loadTemplates(); $("tplSel").value = r.id; updTplBtns();
+  await loadTemplates(); $("tplSel").value = r.id; updTplBtns(); renderChatHint();
 };
 $("tplUpd").onclick = async () => {
   const t = templates.find(x => x.id === $("tplSel").value), text = $("system").value.trim();
