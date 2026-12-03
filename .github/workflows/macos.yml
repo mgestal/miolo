@@ -40,6 +40,10 @@ jobs:
           printf %s "$v" > desktop/version.txt  # la lee Miolo (avisos de versión nueva)
           echo "Versión: $v"
 
+      - name: Novedades de la versión (CHANGELOG.md)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python .github/release_notes.py "${{ steps.ver.outputs.version }}" "${{ env.LLAMA_TAG }}" notes.md
+
       - name: Icono (.icns)
         run: |
           set -e
@@ -111,7 +115,7 @@ jobs:
           set -e
           v="${{ steps.ver.outputs.version }}"
           tag="$GITHUB_REF_NAME"
-          sed -e "s/VERSION/$v/g" -e "s/LLAMA_TAG/$LLAMA_TAG/g" .github/release_notes.md > notes.md
+          # notes.md: novedades de CHANGELOG.md + instalación (paso «Novedades de la versión»)
           # la release la crea quien llegue antes (esta compilación o la de Windows); la otra sólo añade sus archivos
           if ! gh release view "$tag" >/dev/null 2>&1; then
             pre=""; [[ "$v" == *-* ]] && pre="--prerelease"

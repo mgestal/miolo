@@ -43,6 +43,10 @@ jobs:
           Set-Content -Path desktop/version.txt -Value $v -NoNewline -Encoding utf8NoBOM  # la lee Miolo (avisos de versión nueva)
           "Versión: $v"
 
+      - name: Novedades de la versión (CHANGELOG.md)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python .github/release_notes.py "${{ steps.ver.outputs.version }}" "${{ env.LLAMA_TAG }}" notes.md
+
       - name: Descargar llama.cpp (Vulkan y sólo procesador) y comprobar las sumas
         shell: pwsh
         run: |
@@ -111,8 +115,7 @@ jobs:
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           $tag = $env:GITHUB_REF_NAME
-          $notes = (Get-Content .github/release_notes.md -Raw).Replace("VERSION", $v).Replace("LLAMA_TAG", $env:LLAMA_TAG)
-          Set-Content notes.md $notes -Encoding utf8NoBOM
+          # notes.md: novedades de CHANGELOG.md + instalación (paso «Novedades de la versión»)
           $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object FullName
           # la release la crea quien llegue antes (esta compilación o la del Mac); la otra sólo añade sus archivos
           gh release view $tag 2>$null | Out-Null
