@@ -6,11 +6,18 @@
 Cada archivo lleva el tamaño exacto y la suma SHA-256: la descarga se comprueba entera antes de darla por buena.
 Sólo se descargan los archivos de estas listas (nunca una dirección que mande el navegador).
 
+Buscador de Hugging Face (sólo el administrador, ver hf_search/hf_files): modelos de unos pocos autores de confianza
+que no están en la lista. El servidor lee de Hugging Face la lista de archivos de la revisión actual del repositorio
+y la fija: se descarga esa revisión y cada archivo se comprueba con la suma que da Hugging Face (SHA-256 los
+grandes, huella de git los pequeños). Son modelos sin probar con Miolo.
+
 fit(): estima si un modelo irá fluido en este equipo según la memoria de la gráfica (o la memoria unificada
 del Mac) y la RAM.
 """
 import hashlib
+import importlib.util
 import json
+import re
 import shutil
 import threading
 import time
@@ -150,8 +157,8 @@ def _have(m, part):
 
 
 def start(mid, models_dir):
-    m = BY_ID.get(mid)
-    if not m or m not in entries():
+    m = HF.get(mid) or (BY_ID.get(mid) if BY_ID.get(mid) in entries() else None)
+    if not m:
         raise ValueError("modelo desconocido")
     models_dir = Path(models_dir)
     models_dir.mkdir(parents=True, exist_ok=True)
@@ -184,10 +191,19 @@ def public(j):
     return {k: v for k, v in j.items() if k != "cancel"} if j else None
 
 
+def _hasher(sha, size):
+    """SHA-256, o «git:<sha1>»: la huella de git de un archivo pequeño (sha1 de «blob <tamaño>\\0» + contenido)."""
+    if sha.startswith("git:"):
+        h = hashlib.sha1()
+        h.update(b"blob %d\0" % size)
+        return h, sha[4:]
+    return hashlib.sha256(), sha
+
+
 def _fetch(url, part, size, sha, j, base):
-    """Descarga (o termina de descargar) un archivo en `part` y comprueba tamaño y SHA-256.
+    """Descarga (o termina de descargar) un archivo en `part` y comprueba tamaño y suma (_hasher).
     j["done"] = base + lo descargado de este archivo."""
-    h = hashlib.sha256()
+    h, want = _hasher(sha, size)
     have = part.stat().st_size if part.exists() else 0
     if have > size:
         part.unlink()
@@ -206,7 +222,7 @@ def _fetch(url, part, size, sha, j, base):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 if have and r.status != 206:  # el servidor no reanuda: empezar de cero
-                    have, h = 0, hashlib.sha256()
+                    have, h = 0, _hasher(sha, size)[0]
                     part.unlink(missing_ok=True)
                 t0, n0 = time.time(), have
                 with open(part, "ab") as f:
@@ -231,9 +247,9 @@ def _fetch(url, part, size, sha, j, base):
             if attempt == 5:
                 raise ValueError("Se cortó la conexión varias veces. Vuelve a intentarlo para seguir donde se quedó.")
             time.sleep(3 * (attempt + 1))
-    if have != size or h.hexdigest() != sha:
+    if have != size or h.hexdigest() != want:
         part.unlink(missing_ok=True)
-        raise ValueError("El archivo descargado no coincide con el original (suma SHA-256 distinta). "
+        raise ValueError(f"El archivo descargado ({part.name}) no coincide con el original (suma distinta). "
                          "Se ha borrado: vuelve a intentarlo.")
 
 
@@ -258,7 +274,7 @@ def _download(m, models_dir, j):
                 base += size
             j["state"] = "comprobando"
         else:
-            url = f"https://huggingface.co/{m['repo']}/resolve/main/{m['file']}"
+            url = f"https://huggingface.co/{m['repo']}/resolve/{m.get('rev', 'main')}/{urllib.parse.quote(m['file'])}"
             _fetch(url, part, m["size"], m["sha256"], j, 0)
             j["state"] = "comprobando"
         part.replace(Path(models_dir) / m["file"])
@@ -271,3 +287,164 @@ def _download(m, models_dir, j):
         j.update(state="cancelado", done=0, speed=None)
     except (ValueError, OSError) as e:
         j.update(state="error", error=str(e), speed=None)
+
+
+# ---------------------------------------------------------------- buscador de Hugging Face (administrador)
+HF_API = "https://huggingface.co/api/models"
+HF_AUTHORS = {"gguf": ["unsloth", "bartowski", "ggml-org", "lmstudio-community"],
+              "mlx": ["mlx-community", "lmstudio-community"]}
+HF_SKIP = ("uncensored", "abliterat", "obliterat", "heretic", "nsfw", "erotic", "roleplay", "rp-")
+MLX_EXT = (".json", ".safetensors", ".jinja", ".txt", ".model", ".tiktoken")  # lo que necesita mlx-lm
+HF = {}              # id -> entrada creada desde el buscador (para start/cancel)
+_hf_cache = {}       # url -> (t, datos)
+_REPO = re.compile(r"^[A-Za-z0-9][\w.-]{0,95}/[A-Za-z0-9][\w.-]{0,95}$")
+_SPLIT = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.I)
+
+
+def _hf_get(url, ttl=300):
+    c = _hf_cache.get(url)
+    if c and time.time() - c[0] < ttl:
+        return c[1]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise ValueError("Ese modelo no existe en Hugging Face." if e.code in (401, 404)
+                         else f"Hugging Face respondió {e.code}. Prueba dentro de un rato.")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        raise ValueError("No se pudo consultar Hugging Face: comprueba la conexión a internet.")
+    if len(_hf_cache) > 200:
+        _hf_cache.clear()
+    _hf_cache[url] = (time.time(), data)
+    return data
+
+
+def hf_formats():
+    return ["gguf", "mlx"] if MLX else ["gguf"]
+
+
+def _skip(repo):
+    return any(w in repo.lower() for w in HF_SKIP)
+
+
+def hf_search(q, fmt):
+    """Repositorios de los autores de confianza que coinciden con q, de más a menos descargados."""
+    q = " ".join(str(q).split())[:80]
+    if len(q) < 2:
+        raise ValueError("Escribe al menos 2 letras del nombre del modelo.")
+    if fmt not in hf_formats():
+        raise ValueError("Formato no disponible en este equipo.")
+    out, errs = [], []
+
+    def one(author):
+        qs = urllib.parse.urlencode([("search", q), ("author", author), ("filter", fmt), ("sort", "downloads"),
+                                     ("direction", "-1"), ("limit", "30")] +
+                                    [("expand[]", k) for k in ("downloads", "likes", "lastModified", "tags", "gated")])
+        try:
+            out.extend(_hf_get(f"{HF_API}?{qs}"))
+        except ValueError as e:
+            errs.append(str(e))
+    ts = [threading.Thread(target=one, args=(a,)) for a in HF_AUTHORS[fmt]]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    if errs and not out:
+        raise ValueError(errs[0])
+    res = []
+    for d in out:
+        repo = d.get("id") or ""
+        if not _REPO.match(repo) or _skip(repo) or d.get("gated") or fmt not in (d.get("tags") or []):
+            continue
+        res.append({"repo": repo, "author": repo.split("/")[0], "name": repo.split("/")[1],
+                    "downloads": d.get("downloads") or 0, "likes": d.get("likes") or 0,
+                    "updated": (d.get("lastModified") or "")[:10], "url": f"https://huggingface.co/{repo}"})
+    res.sort(key=lambda x: -x["downloads"])
+    return res[:40]
+
+
+def _is_moe(repo, cfg=None):
+    cfg = cfg or {}
+    tc = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else {}
+    if any((c.get(k) or 0) > 1 for c in (cfg, tc) for k in ("num_experts", "num_local_experts", "n_routed_experts")):
+        return True
+    return bool(re.search(r"(?i)[-_]A\d+(\.\d+)?B\b", repo))
+
+
+def _mlx_supports(model_type):
+    """True/False si mlx-lm sabe cargar ese tipo de modelo; None si no se puede saber."""
+    if not model_type or not re.fullmatch(r"\w+", model_type):
+        return None
+    try:
+        if importlib.util.find_spec(f"mlx_lm.models.{model_type}") is not None:
+            return True
+        from mlx_lm.utils import MODEL_REMAPPING  # p. ej. «mistral» se carga como «llama»
+        mt = MODEL_REMAPPING.get(model_type)
+        return bool(mt and importlib.util.find_spec(f"mlx_lm.models.{mt}") is not None)
+    except Exception:
+        return None
+
+
+def _hf_id(repo, fn):
+    return "hf-" + hashlib.sha1(f"{repo}\0{fn}".encode()).hexdigest()[:16]
+
+
+def hf_files(repo, fmt, models_dir, host, sysm, gpu_ok=True):
+    """Lo que se puede descargar de un repositorio: cada cuantización (GGUF) o la carpeta entera (MLX)."""
+    repo = str(repo)
+    if fmt not in hf_formats() or not _REPO.match(repo) or repo.split("/")[0] not in HF_AUTHORS[fmt] or _skip(repo):
+        raise ValueError("Sólo se pueden descargar modelos de los autores de la lista.")
+    d = _hf_get(f"{HF_API}/{urllib.parse.quote(repo, safe='/')}?blobs=true")
+    rev = d.get("sha") or ""
+    if not re.fullmatch(r"[0-9a-f]{40}", rev) or d.get("gated") or d.get("private") or d.get("disabled"):
+        raise ValueError("Ese modelo no se puede descargar sin cuenta de Hugging Face.")
+    sib = [s for s in d.get("siblings") or [] if isinstance(s.get("rfilename"), str) and isinstance(s.get("size"), int)]
+    cfg = d.get("config") if isinstance(d.get("config"), dict) else {}
+    name = repo.split("/")[1]
+    info = {"repo": repo, "rev": rev, "format": fmt, "url": f"https://huggingface.co/{repo}", "variants": [],
+            "updated": (d.get("lastModified") or "")[:10], "arch": None, "supported": None}
+    entries_ = []
+    if fmt == "gguf":
+        info["arch"] = (d.get("gguf") or {}).get("architecture")
+        for s in sib:
+            fn = s["rfilename"]
+            low = fn.lower()
+            sha = (s.get("lfs") or {}).get("sha256")
+            if ("/" in fn or not low.endswith(".gguf") or low.startswith(("mmproj", "mtp-", "imatrix")) or "imatrix" in low
+                    or _SPLIT.search(fn) or not sha or s["size"] < 50 * 1024 ** 2):
+                continue
+            _safe_name(fn)
+            quant = re.sub(r"(?i)\.gguf$", "", fn)
+            quant = quant[len(name.removesuffix("-GGUF")):].lstrip("-_.") if quant.lower().startswith(
+                name.lower().removesuffix("-gguf")) else quant
+            entries_.append({"id": _hf_id(repo, fn), "name": f"{name.removesuffix('-GGUF')} · {quant or fn}",
+                             "label": quant or fn, "repo": repo, "rev": rev, "file": fn, "size": s["size"],
+                             "sha256": sha, "format": "gguf", "moe": _is_moe(repo), "hf": True})
+        entries_.sort(key=lambda e: e["size"])
+    else:
+        info["arch"] = cfg.get("model_type")
+        info["supported"] = _mlx_supports(info["arch"])
+        files = []
+        for s in sib:
+            fn = s["rfilename"]
+            if not fn.lower().endswith(MLX_EXT) or fn.startswith("."):
+                continue
+            _safe_name(fn)
+            sha = (s.get("lfs") or {}).get("sha256")
+            blob = s.get("blobId") or ""
+            if sha:
+                files.append([fn, s["size"], sha])
+            elif re.fullmatch(r"[0-9a-f]{40}", blob):
+                files.append([fn, s["size"], "git:" + blob])
+        if any(f[0] == "config.json" for f in files) and any(f[0].endswith(".safetensors") for f in files):
+            size = sum(f[1] for f in files)
+            entries_.append({"id": _hf_id(repo, ""), "name": name, "label": "Carpeta completa", "repo": repo, "rev": rev,
+                             "file": "mlx/" + name, "files": files, "size": size, "format": "mlx",
+                             "moe": _is_moe(repo, cfg), "hf": True})
+    for e in entries_:
+        old = HF.get(e["id"])
+        j = jobs.get(e["id"])
+        if not (old and j and j["state"] in ("descargando", "comprobando")):
+            HF[e["id"]] = e  # mientras se descarga se queda la revisión con la que empezó
+        f, why = fit(e, host, sysm, gpu_ok)
+        info["variants"].append({"id": e["id"], "label": e["label"], "name": e["name"], "size": e["size"], "fit": f,
+                                 "why": why, "installed": is_installed(e, models_dir), "job": public(j)})
+    return info

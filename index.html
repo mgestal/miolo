@@ -248,6 +248,11 @@ dialog.mid{width:min(620px,96vw)}
 .fit.lento{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
 .fit.no{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
 .fit.rec{background:var(--accent);color:#fff}
+.hfauth{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:0 7px;color:var(--muted);margin-left:6px;vertical-align:1px}
+.hfvars{grid-column:1/-1;margin:4px 0 2px;padding:2px 0 2px 12px;border-left:3px solid var(--line)}
+.hfv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:6px 0;align-items:center;border-top:1px dashed var(--line)}
+.hfv:first-of-type{border-top:0}.hfv .dbar{grid-column:1/-1}.hfv .dd2{font-size:12.5px;color:var(--muted)}
+#hfList .ferr{margin:10px 0}#hfQ{min-width:0}
 #cfgDlg .cfgcols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 30px}
 #cfgDlg .cfgR{border-left:1px solid var(--line);padding-left:30px}
 #cfgDlg .cfgsub{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
@@ -550,7 +555,7 @@ footer .tools{gap:4px}
 </style>
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-up" viewBox="0 0 24 24"><path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M17 14V2M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8 4 4 0 0 0 .5 6.6A4 4 0 1 0 12 18z"/><path d="M12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8 4 4 0 0 1-.5 6.6A4 4 0 1 1 12 18z"/><path d="M12 5v13"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol></svg>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-up" viewBox="0 0 24 24"><path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M17 14V2M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8 4 4 0 0 0 .5 6.6A4 4 0 1 0 12 18z"/><path d="M12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8 4 4 0 0 1-.5 6.6A4 4 0 1 1 12 18z"/><path d="M12 5v13"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol></svg>
 <div id="login">
   <form id="loginForm" class="lbox" autocomplete="on">
     <div class="lhead">
@@ -716,6 +721,9 @@ footer .tools{gap:4px}
     <div class="row localonly adminonly" id="cfgDelRow"><label>Modelo local seleccionado</label>
       <div class="delrow"><span id="cfgDelName"></span><button type="button" id="cfgDel" class="danger" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar del disco</button></div>
       <span class="help">Borra el archivo del disco para todos. Para volver a usarlo habría que descargarlo otra vez.</span></div>
+    <div class="row adminonly" id="cfgHfRow"><label>Más modelos</label>
+      <div><button type="button" id="cfgHf"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Buscar en Hugging Face…</button></div>
+      <span class="help">Abre el catálogo de <b>Descargar…</b> con el buscador: los modelos de siempre y, debajo, los que encuentres en Hugging Face (de autores de confianza y sin probar con Miolo).</span></div>
     </div>
     <div class="cfgpane" data-pane="nav" hidden>
     <div class="row"><label for="cfgTts">Voz para «Escuchar» las respuestas</label>
@@ -822,6 +830,14 @@ footer .tools{gap:4px}
   <p class="help" style="margin-top:0" id="dlHost"></p>
   <div id="dlList"></div>
   <p class="help">Se descargan de Hugging Face y se comprueba que el archivo llega entero (suma SHA-256). La etiqueta de cada modelo es una estimación según la memoria de la gráfica y la RAM.</p>
+  <section id="hfSec" class="adminonly">
+  <h3 class="dlhead" id="hfHead">🔎 Más modelos en Hugging Face</h3>
+  <p class="help" style="margin-top:0" id="hfIntro"></p>
+  <div class="kf"><input id="hfQ" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre del modelo, por ejemplo: qwen3.8 27b" aria-label="Buscar más modelos en Hugging Face">
+    <select id="hfFmt" aria-label="Formato" hidden></select><button type="button" class="primary" id="hfGo"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Buscar</button></div>
+  <div id="hfList"></div>
+  <p class="help" id="hfNote" hidden>Son modelos <b>sin probar con Miolo</b>: puede que alguno no arranque o responda mal. Si pasa, elimínalo en <b>Servidor → Eliminar del disco</b>. Se descarga la versión que hay ahora en Hugging Face y cada archivo se comprueba con la suma que da Hugging Face.</p>
+  </section>
   <div class="btns"><button value="close" class="primary">Cerrar</button></div>
 </form></dialog>
 <dialog id="pwDlg">
@@ -3187,7 +3203,7 @@ $("xGo").onclick = async () => {
 
 /* ---------- descargar modelos locales ---------- */
 let dlTimer = null;
-$("cfgDl").onclick = () => openDownloads();
+$("cfgDl").onclick = () => { openDownloads(); hfPrep(); };  // Descargar… sólo lo ve el administrador
 async function openDownloads(){
   if (!$("dlDlg").open) $("dlDlg").showModal();  // abierto antes de pintar: así sigue el progreso de las descargas en curso
   await renderDownloads();
@@ -3234,6 +3250,96 @@ $("dlList").addEventListener("click", async e => {
   if (r.error) await uiAlert(r.error);
   renderDownloads();
 });
+/* ---------- buscador de Hugging Face (administrador) ---------- */
+let hfInfo = null, hfOpen = null, hfTimer = null;
+const HF_FMT = {gguf: "GGUF (llama.cpp)", mlx: "MLX (Mac)"};
+$("cfgHf").onclick = async () => {  // abre el catálogo con el buscador a la vista
+  await openDownloads();
+  await hfPrep();
+  $("hfHead").scrollIntoView({block: "start"}); $("hfQ").focus();
+};
+async function hfPrep(){
+  if (!hfInfo){
+    const r = await api("hf/info");
+    if (r.error) return uiAlert(r.error);
+    hfInfo = r;
+    $("hfFmt").innerHTML = r.formats.map(f => `<option value="${f}">${HF_FMT[f] || f}</option>`).join("");
+    $("hfFmt").value = r.formats.includes("mlx") ? "mlx" : "gguf";
+    $("hfFmt").hidden = r.formats.length < 2;
+  }
+  hfIntro();
+}
+function hfIntro(){
+  const a = (hfInfo.authors[$("hfFmt").value] || []).map(x => `<b>${esc(x)}</b>`);
+  $("hfIntro").innerHTML = `¿No está el que buscas? Busca entre los modelos de ${a.slice(0, -1).join(", ")} y ${a.at(-1)}, que publican versiones fiables de los modelos conocidos. Los resultados se añaden aquí debajo.`;
+}
+$("hfFmt").onchange = () => { hfIntro(); if ($("hfQ").value.trim().length >= 2) hfSearch(); };
+$("hfGo").onclick = () => hfSearch();
+$("hfQ").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); hfSearch(); } });
+async function hfSearch(){
+  const q = $("hfQ").value.trim();
+  if (q.length < 2) return $("hfQ").focus();
+  hfOpen = null; clearTimeout(hfTimer);
+  $("hfList").innerHTML = `<p class="muted small">Buscando…</p>`; $("hfGo").disabled = true; $("hfNote").hidden = false;
+  let r;
+  try { r = await api(`hf/search?q=${encodeURIComponent(q)}&format=${$("hfFmt").value}`); }
+  finally { $("hfGo").disabled = false; }
+  if (r.error) return $("hfList").innerHTML = `<p class="ferr">${esc(r.error)}</p>`;
+  if (!r.results.length) return $("hfList").innerHTML = `<p class="muted small">No hay resultados de estos autores. Prueba con menos palabras (por ejemplo, sólo «qwen3.8» o «gemma»).</p>`;
+  $("hfList").innerHTML = r.results.map(x => `<div class="dlrow" data-repo="${esc(x.repo)}"><div><span class="dn">${esc(x.name)}</span><span class="hfauth">${esc(x.author)}</span>
+      <div class="dd2">${fmtN(x.downloads)} descargas · ${fmtN(x.likes)} ♥ · actualizado el ${esc(x.updated.split("-").reverse().join("/"))} · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Ficha ↗</a></div></div>
+      <div><button type="button" data-vars="${esc(x.repo)}">Ver versiones</button></div><div class="hfvars" hidden></div></div>`).join("");
+}
+async function hfVars(repo){
+  clearTimeout(hfTimer);
+  const row = [...$("hfList").querySelectorAll(".dlrow")].find(r => r.dataset.repo === repo); if (!row) return;
+  const box = row.querySelector(".hfvars");
+  if (hfOpen !== repo){
+    $("hfList").querySelectorAll(".hfvars").forEach(b => { b.hidden = true; b.innerHTML = ""; });
+    $("hfList").querySelectorAll("[data-vars]").forEach(b => b.textContent = "Ver versiones");
+    hfOpen = repo; box.hidden = false; box.innerHTML = `<p class="muted small">Leyendo los archivos del modelo…</p>`;
+    row.querySelector("[data-vars]").textContent = "Ocultar";
+  }
+  const f = document.activeElement, fid = f && box.contains(f) ? (f.dataset.dl || f.dataset.cancel) : null;
+  const d = await api(`hf/files?repo=${encodeURIComponent(repo)}&format=${$("hfFmt").value}`);
+  if (hfOpen !== repo || !$("dlDlg").open) return;
+  if (d.error) return box.innerHTML = `<p class="ferr">${esc(d.error)}</p>`;
+  const label = {fluido: "Irá fluido", lento: "Irá lento", no: "No cabe"};
+  const bad = d.format === "mlx" && d.supported === false;
+  let note = "";
+  if (d.format === "mlx" && d.supported === false) note = `<p class="small" style="color:var(--danger)">El MLX de este equipo no reconoce este tipo de modelo (<code>${esc(d.arch || "?")}</code>): no arrancaría.</p>`;
+  else if (d.format === "mlx" && d.supported == null) note = `<p class="small muted">No se ha podido comprobar si el MLX de este equipo reconoce este tipo de modelo (<code>${esc(d.arch || "desconocido")}</code>).</p>`;
+  else if (d.arch) note = `<p class="small muted">Tipo de modelo: <code>${esc(d.arch)}</code>.${d.format === "gguf" ? " Cuanto más pequeño el archivo, más rápido y menos preciso: Q4_K_M suele ser el mejor equilibrio." : ""}</p>`;
+  let active = false;
+  const rows = d.variants.map(v => {
+    const j = v.job, running = j && (j.state === "descargando" || j.state === "comprobando");
+    active ||= running;
+    const pct = j && j.total ? j.done / j.total : 0;
+    const btn = v.installed ? `<span class="muted small">✓ Descargado</span>`
+      : running ? `<button type="button" data-cancel="${esc(v.id)}">Cancelar</button>`
+      : `<button type="button" class="${v.fit === "no" || bad ? "" : "primary"}" data-dl="${esc(v.id)}" ${bad ? "disabled" : ""}>${I("download")} Descargar</button>`;
+    const prog = running ? `<div class="dbar">${meter(pct, 2, 2)}<span class="small muted">${j.state === "comprobando" ? "Comprobando los archivos…" : `${fmtB(j.done)} de ${fmtB(j.total)} · ${Math.floor(pct*100)} %` + (j.speed ? ` · ${fmtB(j.speed)}/s` : "")}</span></div>`
+      : j && j.state === "error" ? `<div class="dbar small" style="color:var(--danger)">${esc(j.error)}</div>` : "";
+    return `<div class="hfv"><div><b>${esc(v.label)}</b> · ${fmtB(v.size)}<span class="fit ${v.fit}" title="${esc(v.why)}">${label[v.fit]}</span><div class="dd2">${esc(v.why)}</div></div><div>${btn}</div>${prog}</div>`;
+  }).join("");
+  box.innerHTML = note + (rows || `<p class="small muted">Este repositorio no tiene nada que Miolo sepa usar (${d.format === "gguf" ? "un archivo .gguf de una sola pieza" : "una carpeta MLX completa"}).</p>`);
+  if (fid) box.querySelector(`[data-dl="${CSS.escape(fid)}"],[data-cancel="${CSS.escape(fid)}"]`)?.focus();
+  if (active) hfTimer = setTimeout(() => hfVars(repo), 1000);
+}
+$("hfList").addEventListener("click", async e => {
+  const v = e.target.closest("button[data-vars]");
+  if (v){
+    if (hfOpen === v.dataset.vars){ clearTimeout(hfTimer); hfOpen = null; const b = v.closest(".dlrow").querySelector(".hfvars"); b.hidden = true; b.innerHTML = ""; v.textContent = "Ver versiones"; }
+    else hfVars(v.dataset.vars);
+    return;
+  }
+  const b = e.target.closest("button[data-dl],button[data-cancel]"); if (!b) return;
+  b.disabled = true;
+  const r = b.dataset.dl ? await api("downloads/" + b.dataset.dl, "POST") : await api("downloads/" + b.dataset.cancel, "DELETE");
+  if (r.error) await uiAlert(r.error);
+  if (hfOpen) hfVars(hfOpen);
+});
+$("dlDlg").addEventListener("close", () => { clearTimeout(hfTimer); hfOpen = null; $("hfList").querySelectorAll(".hfvars").forEach(b => { b.hidden = true; b.innerHTML = ""; }); $("hfList").querySelectorAll("[data-vars]").forEach(b => b.textContent = "Ver versiones"); });
 $("dlDlg").addEventListener("close", () => { clearTimeout(dlTimer); if ($("cfgDlg").open) refreshCfgModels(); });
 async function refreshCfgModels(){  // sólo la lista de modelos locales: lo demás que se haya cambiado y no guardado, se queda
   const c = await api("config");

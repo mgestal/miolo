@@ -2309,7 +2309,7 @@ class Handler(BaseHTTPRequestHandler):
                 save_auth(a)
             return self.send_json({"ok": True})
         # el modelo (Local/OpenRouter y archivo local) lo puede cambiar cualquiera; el resto de ajustes, sólo el admin
-        admin_only = p[:2] in (["api", "users"], ["api", "models"], ["api", "keys"], ["api", "downloads"]) or p == ["api", "restart"]
+        admin_only = p[:2] in (["api", "users"], ["api", "models"], ["api", "keys"], ["api", "downloads"], ["api", "hf"]) or p == ["api", "restart"]
         ctx = self.gate(admin=admin_only)
         if not ctx:
             return
@@ -2347,6 +2347,22 @@ class Handler(BaseHTTPRequestHandler):
             gpu_ok = load_config().get("backend") != "cpu"
             self.send_json({"models": catalog.view(MODELS_DIR, hostinfo.host_info(), system_metrics(), gpu_ok),
                             "models_dir": str(MODELS_DIR), "host": hostinfo.host_info()})
+        elif p[:2] == ["api", "hf"] and len(p) == 3:  # buscador de Hugging Face (sólo el administrador)
+            q = self.query()
+            fmt = q.get("format", ["gguf"])[0]
+            try:
+                if p[2] == "search":
+                    self.send_json({"results": catalog.hf_search(q.get("q", [""])[0], fmt)})
+                elif p[2] == "files":
+                    gpu_ok = load_config().get("backend") != "cpu"
+                    self.send_json(catalog.hf_files(q.get("repo", [""])[0], fmt, MODELS_DIR, hostinfo.host_info(),
+                                                    system_metrics(), gpu_ok))
+                elif p[2] == "info":
+                    self.send_json({"formats": catalog.hf_formats(), "authors": catalog.HF_AUTHORS})
+                else:
+                    self.send_error(404)
+            except ValueError as e:
+                self.err(400, str(e))
         elif p == ["api", "keys"]:
             if not DESKTOP:
                 return self.err(404, "Las claves se configuran en el servidor (ver README).")
