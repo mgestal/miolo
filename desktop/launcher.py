@@ -375,9 +375,11 @@ def selftest(app, port, token, out_file):
             step("HTTPS con certificado válido", isinstance(https, int), https)
         code, _ = call("api/status", cookie=False)
         step("sin token: 401", code == 401, code)
-        code, body = call("api/status")
+        t0 = time.time()  # la primera vez lee el equipo (gráfica, memoria…): en los Mac de compilación puede tardar
+        code, body = call("api/status", timeout=150)
         st = json.loads(body)
-        step("estado con token", code == 200 and st.get("desktop") is True, {"host": st.get("host"), "engine": st.get("engine")})
+        step("estado con token", code == 200 and st.get("desktop") is True,
+             {"seconds": round(time.time() - t0, 1), "host": st.get("host"), "engine": st.get("engine")})
         code, _ = call("")
         step("página principal", code == 200, code)
         step("datos del equipo", st["host"].get("ram_total") and st["system"].get("mem_total"), st["system"])
