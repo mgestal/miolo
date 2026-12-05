@@ -512,12 +512,10 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 .cfgpane .row.off{opacity:.55}
 #cfgSrvNote{margin:0 0 12px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 #cfgDelRow .delrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#cfgProvList .provrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
-#cfgProvList .provrow:last-child{border-bottom:0}
-#cfgProvList .pname{flex:1;min-width:0}
-#cfgProvList .pname b{font-weight:600}
-#cfgProvList .provrow select{width:auto;flex:0 0 auto;max-width:52%}
-#cfgProvList .provrow.off .pname{opacity:.55}
+#cfgProvList .provsel{display:flex;gap:6px;flex-wrap:wrap}
+#cfgProvSel{flex:2 1 200px;min-width:0}
+#cfgProvState{flex:1 1 140px;min-width:0}
+#cfgProvInfo{margin-top:4px}
 #cfgDelName{font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
 /* sesión vacía: plantillas de instrucciones como acceso rápido */
 .tplquick{margin:22px auto 0;max-width:40em}
@@ -727,8 +725,9 @@ footer .tools{gap:4px}
     <div class="row localonly adminonly" id="cfgDelRow"><label>Modelo local seleccionado</label>
       <div class="delrow"><span id="cfgDelName"></span><button type="button" id="cfgDel" class="danger" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar del disco</button></div>
       <span class="help">Borra el archivo del disco para todos. Para volver a usarlo habría que descargarlo otra vez.</span></div>
-    <div class="row adminonly" id="cfgProvRow"><label>Proveedores en la nube</label>
-      <div id="cfgProvList"></div>
+    <div class="row adminonly" id="cfgProvRow"><label for="cfgProvSel">Proveedores en la nube</label>
+      <div id="cfgProvList"><div class="provsel"><select id="cfgProvSel" aria-label="Proveedor"></select><select id="cfgProvState" aria-label="Uso del proveedor"></select></div>
+        <div class="help" id="cfgProvInfo"></div></div>
       <span class="help">Para todas las personas. <b>Automático</b>: Miolo automático puede elegir sus modelos. <b>Sólo a mano</b>: sus modelos se ven en «Nube gratis», pero Miolo automático no los usa. <b>Desinstalado</b>: desaparece de toda la app (modelos, cupos, claves); la clave se conserva y se puede volver a instalar aquí.</span></div>
     <div class="row adminonly" id="cfgHfRow"><label>Más modelos</label>
       <div><button type="button" id="cfgHf"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Buscar en Hugging Face…</button></div>
@@ -1408,27 +1407,38 @@ async function openCfg(msg=""){
 }
 /* Proveedores en la nube (administrador): Miolo automático / sólo a mano / desinstalado */
 const PROV_STATES = [["auto", "Automático"], ["manual", "Sólo a mano"], ["off", "Desinstalado"]];
+let provAdmin = [], provPick = null;
+const provStateName = st => (PROV_STATES.find(x => x[0] === st) || PROV_STATES[0])[1];
 function renderProvAdmin(list){
-  $("cfgProvList").innerHTML = (list || []).map(p => {
-    const note = p.state === "off" ? "desinstalado" : !p.configured ? (p.needs_key ? "falta la clave" : "no disponible") : p.needs_key ? "con clave" : "sin clave";
-    return `<div class="provrow${p.state === "off" ? " off" : ""}" data-id="${esc(p.id)}">
-      <span class="pname" title="${esc(p.help || "")}"><b>${esc(p.name)}</b> <span class="small muted">· ${note}</span></span>
-      <select class="pstate" aria-label="Uso de ${esc(p.name)}">${PROV_STATES.map(([v, t]) => `<option value="${v}" ${p.state === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
-  }).join("") || '<p class="help">No hay proveedores.</p>';
+  provAdmin = list || [];
+  if (!provAdmin.some(p => p.id === provPick)) provPick = provAdmin[0]?.id || null;
+  $("cfgProvSel").innerHTML = provAdmin.map(p => `<option value="${esc(p.id)}">${esc(p.name)} — ${provStateName(p.state)}</option>`).join("");
+  $("cfgProvSel").value = provPick || "";
+  $("cfgProvState").innerHTML = PROV_STATES.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  showProvPick();
+}
+function showProvPick(){
+  const p = provAdmin.find(x => x.id === provPick);
+  $("cfgProvState").disabled = !p;
+  if (!p) return $("cfgProvInfo").textContent = "No hay proveedores.";
+  $("cfgProvState").value = p.state;
+  const key = !p.configured ? (p.needs_key ? "Falta la clave de API." : "Ahora no está disponible.") : p.needs_key ? "Tiene clave." : "No necesita clave.";
+  $("cfgProvInfo").textContent = [p.help, key].filter(Boolean).join(" ");
 }
 async function loadProvAdmin(){
   const r = await api("providers").catch(() => null);
   if (Array.isArray(r)) renderProvAdmin(r);
 }
-$("cfgProvList").addEventListener("change", async e => {
-  const sel = e.target.closest(".pstate"); if (!sel) return;
-  const id = sel.closest(".provrow").dataset.id, name = sel.closest(".provrow").querySelector("b").textContent;
-  if (sel.value === "off" && !await uiConfirm(`¿Desinstalar ${name}?\n\nSus modelos y cupos desaparecen de Miolo para todas las personas` +
-      (id === "cf" ? ", y también el dictado, la voz de Aura y las imágenes" : "") +
+$("cfgProvSel").addEventListener("change", e => { provPick = e.target.value; showProvPick(); });
+$("cfgProvState").addEventListener("change", async e => {
+  const p = provAdmin.find(x => x.id === provPick); if (!p) return;
+  const st = e.target.value;
+  if (st === "off" && !await uiConfirm(`¿Desinstalar ${p.name}?\n\nSus modelos y cupos desaparecen de Miolo para todas las personas` +
+      (p.id === "cf" ? ", y también el dictado, la voz de Aura y las imágenes" : "") +
       `. Quien lo tuviera elegido pasa al modelo por defecto.\n\nLa clave se conserva: puedes volver a instalarlo aquí.`, "Desinstalar", true)){
-    return loadProvAdmin();
+    return showProvPick();
   }
-  const r = await api("providers/" + encodeURIComponent(id), "PUT", {state: sel.value});
+  const r = await api("providers/" + encodeURIComponent(p.id), "PUT", {state: st});
   if (r.error){ await uiAlert(r.error); return loadProvAdmin(); }
   renderProvAdmin(r);
   const keep = $("cfgMsg").textContent;
