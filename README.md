@@ -295,6 +295,14 @@ systemctl --user restart llm-webui.service
 
 `data/` no está versionada, así que la actualización conserva usuarios, sesiones y estadísticas.
 
+## Pruebas
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Sólo usan la biblioteca estándar (también las ejecuta `pytest`, si está instalado) y no tocan nada real: carpeta de claves vacía y temporal, sin conexión a los proveedores. Cubren la memoria personal (notas que se envían, 🔒 locales, límite de tokens, sugerencias repetidas), los estados de cada proveedor, la elección de Miolo automático (cupo, enfriamiento tras un error) el inicio de sesión (contraseña, cookie y bloqueo tras 8 fallos) y lo que llega al modelo local (las notas de memoria, delante de la última pregunta), con un Miolo aparte en un puerto libre y un llama.cpp falso. Las compilaciones de Windows y Mac las ejecutan antes de empaquetar: si alguna falla, no se publica la versión.
+
 ## Añadir otro proveedor
 
 En `providers.py`, crea una subclase de `Provider` con `id`, `prefix`, `name`, `key_file` y `base`. Si la API es compatible con OpenAI, normalmente basta con redefinir `fetch_models()` (lista y filtro de modelos) y, si hace falta, `build_body()`. Después regístrala en `init()`. Las clases `Groq` y `Nvidia` son buenos ejemplos.

@@ -2,6 +2,14 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.4 (5 de diciembre de 2026)
+
+- **Otra respuesta**: un botón nuevo en la última respuesta repite la pregunta con el modelo elegido en ese momento y sustituye la respuesta.
+- **Editar una pregunta**: con el lápiz que aparece sobre cada pregunta se corrige y se vuelve a enviar; lo que venía después en la sesión se borra (avisa de cuántos mensajes son).
+- **Memoria más rápida con el modelo local**: las notas de 🧠 memoria se añaden delante de la última pregunta y no al principio de la conversación. Así llama.cpp no tiene que volver a leer toda la conversación en cada pregunta: en la Raspberry, con una conversación de unos 3.300 tokens, la respuesta empieza a los 25 s en vez de a los 6 minutos.
+- **Proveedores en la nube** (🤖 Modelos → Servidor): un desplegable para elegir el proveedor y otro para su uso (Automático, Sólo a mano o Desinstalado), en vez de la lista entera.
+- Pruebas automáticas de la memoria, los proveedores, Miolo automático y el inicio de sesión; las compilaciones de Windows y Mac las pasan antes de publicar.
+
 ## 2.0.3 (5 de diciembre de 2026)
 
 - **Nuevo proveedor: Merge** (Merge Gateway, plan gratuito sin tarjeta): 15 consultas al día con Gemini 2.5 Flash-Lite, GPT-5 Nano y Amazon Nova Micro. En Miolo automático es la última reserva.

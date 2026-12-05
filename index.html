@@ -331,6 +331,14 @@ footer .media .ic,#attachBtn .ic{width:20px;height:20px}
 .stats .rate button.on{color:var(--accent);background:var(--accent-soft)}
 .stats .rate .ic{width:14px;height:14px}
 @media print{.stats .rate{display:none}}
+/* ↻ otra respuesta (sólo en la última) y ✎ editar la pregunta */
+#chat .msg.assistant:not(:last-child) .mregen{display:none}
+.msg.user .medit{position:absolute;left:-34px;top:4px;padding:3px 5px;border-radius:6px;color:var(--muted);line-height:1;display:inline-flex;opacity:0;transition:opacity .15s}
+.msg.user:hover .medit,.msg.user .medit:focus-visible{opacity:1}.msg.user .medit:hover{color:var(--accent)}.msg.user .medit .ic{width:15px;height:15px}
+@media (max-width:1100px),(hover:none){.msg.user .medit{position:static;opacity:.7;float:right;margin:-4px -6px 0 6px}}
+.msg.user.editing{width:min(720px,85%)}.msg.user .edbox{width:100%;min-height:80px;resize:vertical;font:inherit;box-sizing:border-box}
+.msg.user .edacts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px;align-items:center}.msg.user .edacts .muted{margin-right:auto}
+@media print{.mregen,.medit{display:none!important}}
 .stats .macts .ic{width:15px;height:15px}
 .stats .macts button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .stats .mname{display:inline-flex;align-items:center;gap:4px;max-width:280px;min-width:0}
@@ -2061,7 +2069,7 @@ function rateHtml(s, rating){
 function statsHtml(s, speakable, rating){
   if (!s) return "";
   const p = [];
-  const sp = speakable ? `<span class="macts"><button type="button" class="ghost speak" title="Escuchar: leer la respuesta en voz alta">${I("volume")}</button><button type="button" class="ghost mcopy" title="Copiar la respuesta entera (en Markdown)">${I("copy")}</button><button type="button" class="ghost mremember" title="Recordar: guardar un dato en tu memoria personal (el texto que tengas seleccionado o, si no, tu pregunta)">${I("brain")}</button></span>` : "";
+  const sp = speakable ? `<span class="macts"><button type="button" class="ghost speak" title="Escuchar: leer la respuesta en voz alta">${I("volume")}</button><button type="button" class="ghost mcopy" title="Copiar la respuesta entera (en Markdown)">${I("copy")}</button><button type="button" class="ghost mregen" title="Otra respuesta: vuelve a preguntar lo mismo con el modelo elegido ahora (cambia antes de modelo si quieres). La respuesta actual se sustituye">${I("retry")}</button><button type="button" class="ghost mremember" title="Recordar: guardar un dato en tu memoria personal (el texto que tengas seleccionado o, si no, tu pregunta)">${I("brain")}</button></span>` : "";
   if (s.model && s.miolo){
     const mi = s.miolo;
     p.push(`<span class="mname" title="${esc(`${mi.name} eligió ${s.model} (${s.cloud || ""}) para esta pregunta (${mi.category}): ${mi.reason}.` + (mi.skipped?.length ? `\nAntes probó sin éxito: ${mi.skipped.join(", ")}.` : "") + (s.consensus ? "\nRedactó la respuesta común a partir de las respuestas de varios modelos." : ""))}">${I("spark")}${esc(mi.name.replace(/^Miolo /, ""))} → <span class="mn">${esc(s.model)}</span></span>`);
@@ -2088,7 +2096,7 @@ function filesHtml(m){
   return imgs + (m.files||[]).map(f => `<details class="file"><summary>${f.pdf ? "📕" : "📄"} ${esc(f.name)} <span class="muted">(${fmtB(f.size ?? f.text.length)}, ~${fmtN(estTok(f.text))} tokens)</span></summary><pre><code>${esc(f.text)}</code></pre></details>`).join("");
 }
 function msgHtml(m){
-  if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : "") + render(m.content) + filesHtml(m);
+  if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : `<button type="button" class="ghost medit" title="Editar la pregunta y volver a enviarla">${I("pencil")}</button>`) + render(m.content) + filesHtml(m);
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.clear) return `<div class="lbl">✂ Contexto borrado</div><div class="small">El modelo ya no ve los mensajes anteriores: empieza de cero desde aquí.</div>`;
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
@@ -2696,6 +2704,48 @@ $("chat").addEventListener("click", async e => {
   msgs.pop(); const um = msgs.pop(); um.t = Date.now();
   renderChat();
   await runTurn(sess, um);
+});
+
+// ↻ Otra respuesta: quita la última respuesta y repite la misma pregunta con el modelo elegido ahora
+$("chat").addEventListener("click", async e => {
+  const b = e.target.closest(".stats .mregen"); if (!b || !cur) return;
+  const sess = cur, msgs = sess.messages, i = +b.closest(".msg")?.dataset.idx;
+  if (busy) return;
+  if (i !== msgs.length - 1 || msgs[i - 1]?.role !== "user" || msgs[i - 1].gen) return uiAlert("Sólo se puede pedir otra respuesta a la última pregunta de la conversación.");
+  if (!canSend()) return;
+  msgs.pop(); const um = msgs.pop(); um.t = Date.now();
+  renderChat();
+  await runTurn(sess, um);
+});
+// ✎ Editar una pregunta: se reenvía y se borra lo que venía después (las respuestas ya no encajarían)
+$("chat").addEventListener("click", async e => {
+  const b = e.target.closest(".msg.user .medit"); if (!b || !cur) return;
+  const box = b.closest(".msg"), sess = cur, i = +box.dataset.idx, um = sess.messages[i];
+  if (!um || um.role !== "user" || um.gen || box.classList.contains("editing")) return;
+  if (busy) return uiAlert("Espera a que termine la respuesta (o detenla) para editar una pregunta.");
+  const after = sess.messages.length - i - 1;
+  box.classList.add("editing");
+  box.innerHTML = `<textarea class="edbox" aria-label="Pregunta editada"></textarea><div class="edacts">` +
+    `<span class="muted small">${after > 1 ? `Se borrarán los ${after} mensajes que vienen después.` : after === 1 ? "Se sustituirá la respuesta." : ""}</span>` +
+    `<button type="button" class="ghost edno">Cancelar</button><button type="button" class="primary edok">Enviar</button></div>`;
+  const ta = box.querySelector(".edbox"); ta.value = um.content || "";
+  ta.style.height = Math.min(400, ta.scrollHeight + 4) + "px"; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const cancel = () => { box.classList.remove("editing"); box.innerHTML = msgHtml(um); setTime(box, sess.messages, i); };
+  const ok = async () => {
+    const text = ta.value.trim();
+    if (!text && !(um.files || []).length && !(um.images || []).length) return ta.focus();
+    if (busy || cur !== sess || !canSend()) return;
+    sess.messages.splice(i);
+    const nm = {...um, content: text, t: Date.now()}; delete nm.error;
+    renderChat();
+    await runTurn(sess, nm);
+  };
+  box.querySelector(".edno").onclick = cancel;
+  box.querySelector(".edok").onclick = ok;
+  ta.addEventListener("keydown", ev => {
+    if (ev.key === "Escape"){ ev.preventDefault(); cancel(); }
+    else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); ok(); }
+  });
 });
 
 /* ---------- Cloudflare Workers AI: dictado (Whisper), imágenes (FLUX) y lectura en voz alta ---------- */

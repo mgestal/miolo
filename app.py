@@ -3392,8 +3392,34 @@ class Handler(BaseHTTPRequestHandler):
         else:
             msgs.insert(0, {"role": "system", "content": text})
 
+    @staticmethod
+    def with_last_user(msgs, fn):
+        """Copia de la lista con el último mensaje del usuario cambiado por fn(texto) (en su primera parte de texto)."""
+        msgs = list(msgs)
+        i = next((k for k in range(len(msgs) - 1, -1, -1) if msgs[k].get("role") == "user"), None)
+        if i is None:
+            return msgs
+        m = dict(msgs[i])
+        c = m.get("content")
+        if isinstance(c, list):
+            parts = [dict(x) for x in c]
+            t = next((x for x in parts if x.get("type") == "text"), None)
+            if t:
+                t["text"] = fn(t.get("text") or "")
+            else:
+                parts.insert(0, {"type": "text", "text": fn("")})
+            m["content"] = parts
+        else:
+            m["content"] = fn(c or "")
+        msgs[i] = m
+        return msgs
+
+    MEM_END = "\n\n---\n\n"  # separa las notas de la pregunta
+
     def add_memory(self, payload, ctx, local_ok):
-        """🧠 Memoria personal: añade al prompt de sistema las notas fijas y las relacionadas con la pregunta.
+        """🧠 Memoria personal: añade las notas fijas y las relacionadas con la pregunta DELANTE DE LA ÚLTIMA PREGUNTA,
+        no en el prompt de sistema: así el principio de la conversación no cambia de un turno a otro y llama.cpp
+        reutiliza lo ya calculado (medido en la Raspberry con 3.300 tokens: 25 s por turno en vez de 345 s).
         Devuelve (bloque para la nube, bloque con las notas 🔒 para modelos locales, info, info local)."""
         users = [m for m in payload["messages"] if m.get("role") == "user"]
         q = " ".join(router.text_of(m) for m in users[-2:])
@@ -3402,7 +3428,7 @@ class Handler(BaseHTTPRequestHandler):
         if not local_ok and info["hidden_local"]:
             blk_l, info_l = memory.select(ctx.get("user"), q, True, count=False)
         if blk:
-            self.add_system(payload, blk)
+            payload["messages"] = self.with_last_user(payload["messages"], lambda t: blk + self.MEM_END + t)
         return blk, blk_l, info, info_l
 
     @staticmethod
@@ -3410,15 +3436,9 @@ class Handler(BaseHTTPRequestHandler):
         """Para un modelo local en Miolo automático: las notas 🔒 sí pueden ir (no salen de la Raspberry)."""
         if not blk_l or blk_l == blk:
             return payload
-        msgs = [dict(m) for m in payload["messages"]]
-        sysm = msgs[0] if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str) else None
-        if sysm and blk and blk in sysm["content"]:
-            sysm["content"] = sysm["content"].replace(blk, blk_l)
-        elif sysm:
-            sysm["content"] += "\n\n" + blk_l
-        else:
-            msgs.insert(0, {"role": "system", "content": blk_l})
-        return dict(payload, messages=msgs)
+        end = Handler.MEM_END
+        fn = (lambda t: t.replace(blk + end, blk_l + end, 1)) if blk else (lambda t: blk_l + end + t)
+        return dict(payload, messages=Handler.with_last_user(payload["messages"], fn))
 
     def memory_suggest(self, ctx, question):
         """Propone notas para la memoria a partir de una pregunta ya enviada a la nube (con un modelo rápido)."""
@@ -3460,8 +3480,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.add_system(payload, self.RESEARCH_PROMPT)
             if isinstance(web, dict):
                 self.add_web_results(web, payload, ctx)
+            a = router.analyze(payload["messages"], think, has_images, payload.get("max_tokens"))  # sin las notas
             mem_blk, mem_blk_l, mem_info, mem_info_l = self.add_memory(payload, ctx, False) if mem else ("", "", None, None)
-            a = router.analyze(payload["messages"], think, has_images, payload.get("max_tokens"))
+            if mem_blk_l:  # pero sí cuentan para el contexto que hace falta (las 🔒 sólo van al local)
+                a["need_ctx"] += int(len(mem_blk_l) / 3.2)
             if prof == "consensus":
                 cands = self.consensus_step(a, payload, ctx)
             else:
