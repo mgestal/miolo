@@ -2,7 +2,7 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
-## 2.0.3 (en preparación)
+## 2.0.3 (5 de diciembre de 2026)
 
 - **Nuevo proveedor: Merge** (Merge Gateway, plan gratuito sin tarjeta): 15 consultas al día con Gemini 2.5 Flash-Lite, GPT-5 Nano y Amazon Nova Micro. En Miolo automático es la última reserva.
 - **Proveedores a tu elección**: en 🤖 Modelos → Servidor, el administrador decide para cada proveedor si Miolo automático puede usarlo, si sólo se usa eligiéndolo a mano o si se desinstala (desaparece de toda la app y se puede volver a instalar; la clave se conserva).
