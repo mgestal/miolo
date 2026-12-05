@@ -572,10 +572,46 @@ def catalog_view():
 
 PROVIDERS = {}
 EXTERNAL = lambda pid, since_s: 0  # noqa: E731  (app.py: uso de otros equipos con la misma clave desde since_s)
+SPENT = lambda pid, since_s: 0  # noqa: E731  (app.py: consultas a ese proveedor desde since_s, de todos los equipos)
+
+# Estado de cada proveedor (lo decide el administrador, para todos): «auto» = Miolo automático puede elegir sus
+# modelos; «manual» = sólo si alguien lo elige a mano; «off» = desinstalado: desaparece de toda la app (su clave se
+# conserva y se puede volver a instalar).
+STATES = ("auto", "manual", "off")
+state_file = None
+_states = {}
+_states_lock = threading.Lock()
+
+
+def provider_state(pid):
+    return _states.get(pid, "auto")
+
+
+def set_provider_state(pid, st):
+    if st not in STATES or not by_id(pid):
+        raise ValueError("estado no válido")
+    with _states_lock:
+        if st == "auto":
+            _states.pop(pid, None)
+        else:
+            _states[pid] = st
+        if state_file:
+            tmp = Path(str(state_file) + ".tmp")
+            tmp.write_text(json.dumps(_states, indent=1), encoding="utf-8")
+            os.replace(tmp, state_file)
+
+
+def installed():
+    """Proveedores no desinstalados (los desinstalados no aparecen en ninguna lista)."""
+    return [p for p in PROVIDERS.values() if provider_state(p.id) != "off"]
 
 
 def register(p):
     PROVIDERS[p.prefix] = p
+    has_key = p.available  # la comprobación propia de cada proveedor (clave, cuenta…)
+    p.available = lambda: provider_state(p.id) != "off" and has_key()  # desinstalado = como si no estuviera
+    p.configured = has_key
+    p.in_auto = lambda: provider_state(p.id) == "auto"
     return p
 
 
@@ -1242,7 +1278,165 @@ class Kilo(Provider):
         return f"Kilo: {msg}"
 
 
+# ------------------------------------------------------------------- Merge Gateway
+class MergeFilter:
+    """Merge manda el razonamiento (cuando lo hay) en delta.thinking: se pasa a reasoning_content."""
+    def __init__(self):
+        self.buf = b""
+
+    @staticmethod
+    def _line(ln):
+        if not ln.startswith(b"data: {") or b'"thinking":"' not in ln.replace(b" ", b""):
+            return ln
+        try:
+            j = json.loads(ln[6:])
+        except ValueError:
+            return ln
+        for ch in j.get("choices") or []:
+            d = ch.get("delta") or {}
+            if d.get("thinking"):
+                d["reasoning_content"] = d.pop("thinking")
+        return b"data: " + json.dumps(j, ensure_ascii=False).encode()
+
+    def feed(self, chunk):
+        self.buf += chunk
+        *lines, self.buf = self.buf.split(b"\n")
+        return b"".join(self._line(ln) + b"\n" for ln in lines)
+
+    def flush(self):
+        out, self.buf = (self._line(self.buf) if self.buf else b""), b""
+        return out
+
+
+class Merge(Provider):
+    """Merge Gateway (plan Free, sin tarjeta): 15 consultas AL DÍA para toda la cuenta (es decir, para toda esta web)
+    con sus modelos «starter» (Gemini 2.5 Flash-Lite, GPT-5 Nano, Amazon Nova Micro…). Con la clave del plan Free la
+    lista de modelos sólo trae esos; si trajera muchos (la cuenta pasó a un plan de pago) no se usa ninguno, para no
+    gastar. Cada respuesta trae en cabeceras el cupo que queda; el día se renueva a las 00:00 UTC."""
+    id, prefix, name = "mr", "mr:", "Merge"
+    base = "https://api-gateway.merge.dev/v1"
+    key_file = Path(os.environ.get("MERGE_KEY_FILE", KEY_DIR / "merge.key"))
+    limits_url = "https://docs.merge.dev/merge-gateway/cost/pricing"
+    DAILY = 15
+    MAX_FREE_MODELS = 12  # más que esto = no es la lista del plan Free
+
+    def __init__(self):
+        super().__init__()
+        self.live = None  # {"limit", "remaining", "reset", "credit"} de las cabeceras de la última respuesta
+        self.blocked_until = 0  # cupo diario agotado (429): hasta la medianoche UTC
+        self.hidden = set()  # modelos que Merge ha rechazado por no ser del plan Free
+
+    @staticmethod
+    def _next_midnight_utc():
+        return (int(time.time()) // 86400 + 1) * 86400
+
+    def fetch_models(self):
+        req = urllib.request.Request(self.base + "/models?limit=500", headers={"Authorization": f"Bearer {self.key()}", **UA})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.load(r).get("data", [])
+        if len(data) > self.MAX_FREE_MODELS:
+            print(f"merge: la clave ve {len(data)} modelos; no parece el plan Free y no se usa ninguno")
+            return []
+        out = []
+        for m in data:
+            vends = [v for v in (m.get("vendors") or {}).values() if v.get("availability_status", "available") == "available"]
+            if m.get("availability_status", "available") != "available" or m.get("access_required") or not vends:
+                continue
+            caps = [v.get("capabilities") or {} for v in vends]
+            if not any("text" in (c.get("output") or []) and c.get("streaming", True) for c in caps):
+                continue
+            out.append({
+                "id": m["model"],
+                "name": m.get("display_name") or m["model"].split("/")[-1],
+                "context": max(v.get("context_window") or 0 for v in vends) or None,
+                "max_completion": max(v.get("max_output_tokens") or 0 for v in vends) or None,
+                "reasoning": any(c.get("supports_reasoning") for c in caps),
+                "temperature": not re.search(r"gpt-5", m["model"]),  # los GPT-5 no admiten temperatura
+                "default_temperature": None,
+                "vision": any("image" in (c.get("input") or []) for c in caps),
+            })
+        out.sort(key=lambda x: x["name"].lower())
+        return out
+
+    def visible(self, models):
+        return [m for m in models if m["id"] not in self.hidden]
+
+    def stream_filter(self, mid=None):
+        return MergeFilter()
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        if model.get("reasoning"):
+            if re.search(r"gpt-5", model["id"]):
+                body["reasoning_effort"] = "medium" if think else "minimal"  # no se puede apagar del todo
+            else:
+                body["reasoning_effort"] = "medium" if think else "none"
+        return body
+
+    def retry_body(self, body, code, raw):
+        if code in (400, 422):
+            for k in ("reasoning_effort", "stream_options", "temperature"):
+                if k in body and k.split("_")[0] in raw.lower():
+                    return {kk: v for kk, v in body.items() if kk != k}
+
+    def on_response(self, mid, headers):
+        try:
+            lim, rem = headers.get("x-ratelimit-limit"), headers.get("x-ratelimit-remaining")
+            if lim and rem is not None:
+                self.live = {"limit": int(lim), "remaining": int(rem), "t": time.time(),
+                             "reset": int(headers.get("x-ratelimit-reset") or self._next_midnight_utc()),
+                             "credit": headers.get("x-credit-balance-usd")}
+        except (TypeError, ValueError):
+            pass
+
+    def usage(self, force=False, mid=None):
+        now = time.time()
+        if now < self.blocked_until:
+            return {"used": self.DAILY, "limit": self.DAILY, "remaining": 0, "tz": "UTC"}
+        e = self.live
+        if e and now < e["reset"]:  # lo último que dijo Merge (vale para todos los equipos con esta clave)
+            return {"used": e["limit"] - e["remaining"], "limit": e["limit"], "remaining": e["remaining"],
+                    "tz": "UTC", "credit": e.get("credit")}
+        try:  # sin respuesta de hoy: lo contado (este equipo y los demás con la misma clave)
+            used = SPENT(self.id, (int(now) // 86400) * 86400)
+        except Exception:
+            used = 0
+        return {"used": min(used, self.DAILY), "limit": self.DAILY, "remaining": max(0, self.DAILY - used), "tz": "UTC"}
+
+    def on_error(self, mid, code, raw):
+        c = parse_error(raw)[1] or ""
+        if code == 429 and (c == "free_tier_daily_limit" or "daily" in raw.lower()):
+            self.blocked_until = self._next_midnight_utc()
+        elif code == 403 and (c == "free_tier_model_not_allowed" or "not_allowed" in raw):
+            self.hidden.add(mid)
+
+    def error_message(self, raw, code):
+        msg, c, _ = parse_error(raw)
+        if code == 429:
+            if c == "free_tier_daily_limit" or "daily" in (msg or "").lower():
+                return "Merge: se han gastado las 15 consultas gratuitas de hoy (para toda esta web). Se renuevan a medianoche (hora UTC)."
+            return "Merge: el modelo está saturado o hay demasiadas peticiones. Espera un poco."
+        if code == 403:
+            return "Merge: ese modelo no está en el plan gratuito."
+        if code == 401:
+            return "Merge ha rechazado la clave de API."
+        if code == 402:
+            return "Merge: se ha agotado el crédito de la cuenta."
+        if code == 404:
+            return "Merge ya no ofrece ese modelo."
+        if self.CTX_ERR.search(msg or ""):
+            return Provider.error_message(self, raw, code)
+        return f"Merge: {msg or raw[:300]}"
+
+
 def init(data_dir):
+    global state_file
+    state_file = Path(data_dir) / "providers.json"
+    try:
+        loaded = json.loads(state_file.read_text(encoding="utf-8"))
+        _states.update({k: v for k, v in loaded.items() if v in STATES})
+    except (OSError, ValueError):
+        pass
     catalog_load(Path(data_dir) / "model_catalog.json")
     register(OpenRouter())
     register(Gemini(state_file=Path(data_dir) / "gemini_blocked.json",
@@ -1251,6 +1445,7 @@ def init(data_dir):
     register(Nvidia(state_file=Path(data_dir) / "nvidia_blocked.json"))
     register(Cloudflare(state_file=Path(data_dir) / "cloudflare_blocked.json"))
     register(Kilo())
+    register(Merge())
 
 
 def of(active):

@@ -5,7 +5,7 @@
 **Miolo** («cerebro» en gallego; también **M**odelos **I**nteligentes **O**perando en **L**ocal y **O**nline) es una interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
 
 - un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
-- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI y Kilo. Cada proveedor es opcional y se activa poniendo su clave de API (Kilo no necesita clave: está siempre activo).
+- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo y Merge Gateway. Cada proveedor es opcional y se activa poniendo su clave de API (Kilo no necesita clave: está siempre activo). El administrador puede dejar cada proveedor fuera de Miolo automático («Sólo a mano») o desinstalarlo, desde 🤖 Modelos → Servidor.
 
 Se puede usar de dos formas, con el mismo código:
 
@@ -13,7 +13,7 @@ Se puede usar de dos formas, con el mismo código:
 - **Aplicación de escritorio para Windows** 10/11: un instalador (`Miolo-…-windows-x64-setup.exe`) o una versión portátil, en [Releases](https://github.com/mgestal/miolo/releases). Una sola persona, sin contraseña, con su propia ventana; lleva dentro llama.cpp (gráfica Vulkan o sólo procesador) y descarga los modelos desde la propia aplicación. Ver [Versión de escritorio](#versión-de-escritorio-windows-y-mac).
 - **Aplicación de escritorio para Mac con chip Apple** (M1 o posterior, macOS 14+): `Miolo-…-macos-arm64.dmg` en Releases. Igual que la de Windows, con llama.cpp (Metal) y además modelos en formato **MLX**.
 
-> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 (or as a single-user Windows or Apple Silicon Mac desktop app, with MLX support on Mac) plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+> *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 (or as a single-user Windows or Apple Silicon Mac desktop app, with MLX support on Mac) plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo, Merge Gateway), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
 
 ## Funciones
 
@@ -194,6 +194,9 @@ read -r -p "Account ID: " A && printf '%s' "$A" > ~/.config/llm-web/cloudflare.a
 | NVIDIA NIM | `nvidia.key` | <https://build.nvidia.com/settings/api-keys> | Gratis para prototipos, unas 40 peticiones por minuto en toda la cuenta. |
 | Cloudflare Workers AI | `cloudflare.key` **y** `cloudflare.account` | Token: <https://dash.cloudflare.com/profile/api-tokens> → *Create Token* → plantilla **Workers AI**. ID de cuenta (32 caracteres hexadecimales): panel de Cloudflare → menú de la cuenta → *Copy account ID* | Plan Free sin tarjeta: 10.000 «neuronas» al día para todo (chat, dictado, voz e imágenes), que se renuevan a las 00:00 UTC; al agotarse falla y nunca cobra. Activa también 🎤, 🖼️ y la voz Aura. Los modelos marcados `require_workers_paid` se ocultan. |
 | Kilo AI Gateway | — (sin clave) | No hace falta | Acceso anónimo a los modelos marcados como gratuitos (sobre todo Nemotron de NVIDIA): 200 consultas por hora por IP. En Miolo automático hace de reserva. Sin clave no se puede usar ningún modelo de pago. |
+| Merge Gateway | `merge.key` | <https://docs.merge.dev/merge-gateway/get-started> | Plan Free sin tarjeta: 15 consultas al día para toda la cuenta con los modelos «starter» (Gemini 2.5 Flash-Lite, GPT-5 Nano, Amazon Nova Micro), que se renuevan a las 00:00 UTC. Es la última reserva de Miolo automático. Si la clave ve más de 12 modelos (cuenta de pago), no se usa ninguno para no gastar. |
+
+Cada proveedor tiene además un estado, que el administrador cambia en 🤖 Modelos → Servidor → *Proveedores en la nube* y se guarda en `data/providers.json`: `auto` (por defecto), `manual` (Miolo automático no lo usa) u `off` (desinstalado: no aparece en ninguna parte; su clave se conserva).
 
 **Búsqueda en internet (opcional, recomendada):** crea una cuenta gratuita en <https://app.tavily.com> (1.000 búsquedas al mes, sin tarjeta; al agotarse deja de buscar hasta el día 1, nunca cobra) y guarda la clave como `tavily.key` con el comando de arriba. Sin clave, Miolo usa el acceso sin clave de Tavily, cuyo cupo diario es muy pequeño. Solo se envía al buscador la pregunta de quien activa 🌐.
 
@@ -273,7 +276,7 @@ Se definen con líneas `Environment=` en `llm-webui.service`:
 | `DATA_DIR` | `<carpeta de app.py>/data` | Datos de la aplicación |
 | `IDLE_MINUTES` | `30` | Minutos sin uso antes de parar el modelo local (también se cambia en la web) |
 | `INITIAL_USERS` | `admin:admin` | Usuarios creados en el primer arranque (`nombre:rol,…`) |
-| `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE`, `CLOUDFLARE_KEY_FILE`, `CLOUDFLARE_ACCOUNT_FILE`, `TAVILY_KEY_FILE` | `~/.config/llm-web/<proveedor>.key` (y `cloudflare.account`) | Ubicación de cada clave |
+| `OPENROUTER_KEY_FILE`, `GEMINI_KEY_FILE`, `GROQ_KEY_FILE`, `NVIDIA_KEY_FILE`, `MERGE_KEY_FILE`, `CLOUDFLARE_KEY_FILE`, `CLOUDFLARE_ACCOUNT_FILE`, `TAVILY_KEY_FILE` | `~/.config/llm-web/<proveedor>.key` (y `cloudflare.account`) | Ubicación de cada clave |
 | `TELEGRAM_TOKEN_FILE`, `TELEGRAM_CHAT_FILE` | (sin definir) | Activan los avisos por Telegram |
 | `MIOLO_KEY_DIR` | `~/.config/llm-web` | Carpeta de las claves |
 | `MIOLO_ENGINE` | `systemd` (`process` en escritorio) | Cómo se arranca llama-server: servicio systemd o proceso propio |

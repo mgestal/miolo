@@ -75,7 +75,7 @@ CODE_GOOD = re.compile(r"qwen3|gpt-oss|kimi|glm|minimax|mistral-large|step-|deep
 FAST_NAME = re.compile(r"(?<![a-z])(lite|lightning|bolt|flash|fast|mini|nano|micro|scout)(?![a-z])|(?<![\d.])(20|4|8|9)b\b|e4b", re.I)
 SLOW_NAME = re.compile(r"(?<![a-z])(pro|ultra|large|thinking|reasoning)(?![a-z])|1t-|550b|kimi|step-5", re.I)
 PROV_SPEED = {"gq": 9.0, "gm": 7.0, "cf": 6.5, "nv": 5.0, "kl": 5.0, "or": 4.0}
-PROV_BIAS = {"gq": 0.2, "gm": 0.3, "kl": -0.6}  # desempate: proveedores estables y con buen cupo; Kilo, de reserva
+PROV_BIAS = {"gq": 0.2, "gm": 0.3, "kl": -0.6, "mr": -1.0}  # desempate: estables y con buen cupo; Kilo y Merge (15 al día), de reserva
 
 
 SIZE_RULES = [(200, 8.5), (70, 7.5), (25, 6.5), (10, 5.5), (5, 4.5), (0, 3.5)]
@@ -427,7 +427,7 @@ def candidates(a):
     out = []
     stats = learned.get(Ctx.lines)
     for prov in providers.PROVIDERS.values():
-        if not prov.available():
+        if not prov.available() or not prov.in_auto():  # desinstalado, sin clave o «sólo a mano»
             continue
         for m in prov.models():
             mid = m["id"]
@@ -464,7 +464,8 @@ def candidates(a):
                 "quality": max(0.0, min(10.0, quality_of(prov.id, mid, m.get("name") or "") + fb["adj"])), "votes": fb,
                 "speed": sp, "code": code_affinity(mid), "left": left, "quota": qd, "wait": wait,
                 "uptime": (h or {}).get("uptime_5m"), "measured": bool(ln and ln["n"] >= 2),
-                "scarce": bool(re.search(r"-pro\b|-pro-|gemini-pro", mid)) or (prov.model_limits(mid).get("rpd") or 999) <= 100,
+                "scarce": bool(re.search(r"-pro\b|-pro-|gemini-pro", mid)) or (prov.model_limits(mid).get("rpd") or 999) <= 100
+                      or prov.id == "mr",  # Merge: 15 consultas al día para toda la web
             })
     return out
 
@@ -534,7 +535,7 @@ def plan(prof, a, n=5):
         if len(out) >= n:
             break
     orp = providers.PROVIDERS.get("or:")
-    if orp and orp.available() and orp.auto_id and not a["vision"]:
+    if orp and orp.available() and orp.in_auto() and orp.auto_id and not a["vision"]:
         out.append({"prov": orp, "pid": "or", "id": orp.auto_id, "key": "or:" + orp.auto_id, "name": "Automático de OpenRouter",
                     "provider": orp.name, "reason": "último recurso: cualquier modelo gratuito libre"})
     loc = Ctx.local()

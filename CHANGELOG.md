@@ -2,6 +2,12 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.3 (en preparación)
+
+- **Nuevo proveedor: Merge** (Merge Gateway, plan gratuito sin tarjeta): 15 consultas al día con Gemini 2.5 Flash-Lite, GPT-5 Nano y Amazon Nova Micro. En Miolo automático es la última reserva.
+- **Proveedores a tu elección**: en 🤖 Modelos → Servidor, el administrador decide para cada proveedor si Miolo automático puede usarlo, si sólo se usa eligiéndolo a mano o si se desinstala (desaparece de toda la app y se puede volver a instalar; la clave se conserva).
+- La prueba automática de la versión de Mac espera más en el primer arranque (fallaba a veces en los equipos de compilación de GitHub).
+
 ## 2.0.2 (4 de diciembre de 2026)
 
 - **Más modelos en Hugging Face**: el catálogo de 🤖 Modelos → Descargar… sigue igual y debajo tiene ahora un buscador para añadir modelos que no están en él, como Qwen 3.8 (sólo el administrador; también se abre con «Buscar en Hugging Face…» en la pestaña Servidor). Busca sólo entre autores de confianza (unsloth, bartowski, ggml-org, lmstudio-community y, en el Mac, mlx-community), muestra cada versión con su tamaño y si cabe en el equipo, y comprueba cada archivo al descargarlo. No ofrece versiones «sin censura» ni modelos que piden cuenta; en el Mac avisa si MLX no reconoce el tipo de modelo. Son modelos sin probar con Miolo.

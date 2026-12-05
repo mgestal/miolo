@@ -324,7 +324,15 @@ def user_active(user, cfg=None):
         prov, _ = providers.of(act)
         if not prov or not prov.available():
             act = None
-    return act or cfg.get("active", "local")
+    act = act or cfg.get("active", "local")
+    prov, _ = providers.of(act)
+    if prov and provider_state_off(prov):  # el modelo por defecto es de un proveedor desinstalado
+        act = router.PREFIX + router.PROFILES[0]["id"]
+    return act
+
+
+def provider_state_off(prov):
+    return providers.provider_state(prov.id) == "off"
 
 
 def anyone_uses_local(cfg=None):
@@ -427,6 +435,7 @@ import memory  # noqa: E402  (memoria personal de cada usuario)
 import links  # noqa: E402  (lectura de los enlaces que se pegan en la pregunta)
 providers.init(DATA_DIR)
 providers.EXTERNAL = lambda pid, since_s: len(foreign_recs(pid, since_s * 1000))  # p. ej. Kilo (cupo por hora)
+providers.SPENT = lambda pid, since_s: len(quota_recs(pid, since_s * 1000))  # p. ej. Merge (cupo diario de la cuenta)
 
 
 def usage_records(last=20000):
@@ -513,7 +522,7 @@ def models_catalog(user=None):
                        (m["provider"] != "local" and cfg["default_active"] == m["key"])
     provs = [{"id": "local", "name": f"{hostinfo.label()} (local)", "available": True}] + \
             [{"id": p.id, "name": p.name, "available": p.available(), "rpm_limit": p.rpm_limit,
-              "limits_per_model": p.limits_per_model, "updated": int(p.cache["t"] * 1000)} for p in providers.PROVIDERS.values()]
+              "limits_per_model": p.limits_per_model, "updated": int(p.cache["t"] * 1000)} for p in providers.installed()]
     rules = {"table": [{"rule": label, "q": q} for _rx, q, label in router.QUALITY],
              "size": [{"min": lim, "q": q} for lim, q in router.SIZE_RULES], "aa": router.aa_info()}
     return {"providers": provs, "models": models, "now": now_ms(), "capacity_rules": rules}
@@ -1212,6 +1221,8 @@ KEY_HELP = {
     "gm": ("https://aistudio.google.com/apikey", "Gemini: rápido, con imágenes y contexto muy largo."),
     "gq": ("https://console.groq.com/keys", "Groq: respuestas muy rápidas."),
     "nv": ("https://build.nvidia.com/settings/api-keys", "NVIDIA NIM: modelos grandes gratuitos."),
+    "mr": ("https://docs.merge.dev/merge-gateway/get-started", "Merge Gateway: 15 consultas al día gratis con sus modelos «starter» (plan Free, sin tarjeta)."),
+    "kl": (None, "Kilo: sin clave ni cuenta; unos pocos modelos gratuitos, 200 consultas por hora para toda esta web."),
     "cf": ("https://dash.cloudflare.com/profile/api-tokens", "Cloudflare Workers AI: dictado, voz e imágenes (token con permiso «Workers AI»)."),
     "cf-account": ("https://dash.cloudflare.com/", "ID de cuenta de Cloudflare (se ve en la página principal del panel)."),
     "tavily": ("https://app.tavily.com/home", "Búsqueda en internet: 1.000 búsquedas al mes gratis."),
@@ -1233,6 +1244,14 @@ def key_slots():
     for k in out:
         k["url"], k["help"] = KEY_HELP.get(k["id"], (None, ""))
     return out
+
+
+def providers_admin():
+    """Proveedores en la nube para el administrador: si tienen clave y cómo se usan."""
+    return [{"id": x.id, "name": x.name, "state": providers.provider_state(x.id), "configured": bool(x.configured()),
+             "needs_key": bool(x.key_file), "url": KEY_HELP.get(x.id, (None, ""))[0],
+             "help": getattr(x, "about", "") or KEY_HELP.get(x.id, (None, ""))[1]}
+            for x in providers.PROVIDERS.values()]
 
 
 # ------------------------------------------------------- escritorio: aviso de versión nueva
@@ -2309,7 +2328,7 @@ class Handler(BaseHTTPRequestHandler):
                 save_auth(a)
             return self.send_json({"ok": True})
         # el modelo (Local/OpenRouter y archivo local) lo puede cambiar cualquiera; el resto de ajustes, sólo el admin
-        admin_only = p[:2] in (["api", "users"], ["api", "models"], ["api", "keys"], ["api", "downloads"], ["api", "hf"]) or p == ["api", "restart"]
+        admin_only = p[:2] in (["api", "users"], ["api", "models"], ["api", "keys"], ["api", "downloads"], ["api", "hf"], ["api", "providers"]) or p == ["api", "restart"]
         ctx = self.gate(admin=admin_only)
         if not ctx:
             return
@@ -2332,7 +2351,7 @@ class Handler(BaseHTTPRequestHandler):
             q = self.query()
             pid = q.get("provider", [""])[0]
             out = []
-            for prov in providers.PROVIDERS.values():
+            for prov in providers.installed():
                 if pid and prov.id != pid:
                     continue
                 force = q.get("force", [""])[0] == "1" and time.time() - prov.cache["t"] > 30
@@ -2366,8 +2385,11 @@ class Handler(BaseHTTPRequestHandler):
         elif p == ["api", "keys"]:
             if not DESKTOP:
                 return self.err(404, "Las claves se configuran en el servidor (ver README).")
+            off = {x.id for x in providers.PROVIDERS.values() if providers.provider_state(x.id) == "off"}
             self.send_json([{k: v for k, v in x.items() if k != "file"} | {"set": keystore.exists(x["file"])}
-                            for x in key_slots()])
+                            for x in key_slots() if x["id"].split("-")[0] not in off])  # los desinstalados no se ven
+        elif p == ["api", "providers"]:
+            self.send_json(providers_admin())
         elif p == ["api", "telegram"]:
             if DESKTOP or ctx["role"] != "admin":
                 return self.err(403, "Sólo el administrador puede hacer esto.")
@@ -2407,7 +2429,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"config": cfg, "my_active": user_active(ctx["user"], cfg),
                             "own_choice": ctx["user"] in load_user_models(), "models": models, "ctx_options": CTX_OPTIONS,
                             "ncpu": os.cpu_count(),
-                            "providers": [dict(p.public(), models=p.models()) for p in providers.PROVIDERS.values()],
+                            "providers": [dict(p.public(), models=p.models()) for p in providers.installed()],
                             "auto_profiles": [router.public(x["id"]) for x in router.PROFILES]})
         elif p == ["api", "auto-preview"]:
             prof = self.query().get("profile", ["auto"])[0]
@@ -2698,6 +2720,12 @@ class Handler(BaseHTTPRequestHandler):
             for prov in providers.PROVIDERS.values():  # que vuelvan a pedir la lista de modelos con la clave nueva
                 prov.cache["t"] = 0
             return self.send_json({"ok": True, "set": True})
+        if len(p) == 3 and p[:2] == ["api", "providers"]:  # Miolo automático / sólo a mano / desinstalado
+            try:
+                providers.set_provider_state(p[2], str(self.body_json().get("state", "")))
+            except (ValueError, OSError) as e:
+                return self.err(400, str(e))
+            return self.send_json(providers_admin())
         if p == ["api", "provider-limits"]:  # límites gratuitos de un modelo (los copia el admin de la web del proveedor)
             if ctx["role"] != "admin":
                 return self.err(403, "Sólo el administrador puede cambiar los límites.")
