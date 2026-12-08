@@ -4,7 +4,7 @@ Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y
 
 ## 2.0.5 (8 de diciembre de 2026)
 
-- **Borrar una pregunta**: junto al lápiz de cada pregunta hay ahora una papelera que quita de la sesión esa pregunta y su respuesta; el resto de la conversación se queda como está. Pide confirmación antes de borrar y no se puede deshacer.
+- **Borrar una pregunta**: elimina de la sesión esa pregunta y su respuesta; el resto de la conversación se queda como está. Pide confirmación antes de borrar y no se puede deshacer.
 
 ## 2.0.4 (5 de diciembre de 2026)
 
