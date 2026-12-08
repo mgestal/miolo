@@ -333,12 +333,13 @@ footer .media .ic,#attachBtn .ic{width:20px;height:20px}
 @media print{.stats .rate{display:none}}
 /* ↻ otra respuesta (sólo en la última) y ✎ editar la pregunta */
 #chat .msg.assistant:not(:last-child) .mregen{display:none}
-.msg.user .medit{position:absolute;left:-34px;top:4px;padding:3px 5px;border-radius:6px;color:var(--muted);line-height:1;display:inline-flex;opacity:0;transition:opacity .15s}
-.msg.user:hover .medit,.msg.user .medit:focus-visible{opacity:1}.msg.user .medit:hover{color:var(--accent)}.msg.user .medit .ic{width:15px;height:15px}
-@media (max-width:1100px),(hover:none){.msg.user .medit{position:static;opacity:.7;float:right;margin:-4px -6px 0 6px}}
+.msg.user .mtools{position:absolute;left:-34px;top:4px;display:flex;flex-direction:column;gap:2px;opacity:0;transition:opacity .15s}
+.msg.user .mtools button{padding:3px 5px;border-radius:6px;color:var(--muted);line-height:1;display:inline-flex}
+.msg.user:hover .mtools,.msg.user .mtools:focus-within{opacity:1}.msg.user .medit:hover{color:var(--accent)}.msg.user .mdelq:hover{color:var(--danger,#d33)}.msg.user .mtools .ic{width:15px;height:15px}
+@media (max-width:1100px),(hover:none){.msg.user .mtools{position:static;opacity:.7;float:right;flex-direction:row;margin:-4px -6px 0 6px}}
 .msg.user.editing{width:min(720px,85%)}.msg.user .edbox{width:100%;min-height:80px;resize:vertical;font:inherit;box-sizing:border-box}
 .msg.user .edacts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px;align-items:center}.msg.user .edacts .muted{margin-right:auto}
-@media print{.mregen,.medit{display:none!important}}
+@media print{.mregen,.mtools{display:none!important}}
 .stats .macts .ic{width:15px;height:15px}
 .stats .macts button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .stats .mname{display:inline-flex;align-items:center;gap:4px;max-width:280px;min-width:0}
@@ -2096,7 +2097,7 @@ function filesHtml(m){
   return imgs + (m.files||[]).map(f => `<details class="file"><summary>${f.pdf ? "📕" : "📄"} ${esc(f.name)} <span class="muted">(${fmtB(f.size ?? f.text.length)}, ~${fmtN(estTok(f.text))} tokens)</span></summary><pre><code>${esc(f.text)}</code></pre></details>`).join("");
 }
 function msgHtml(m){
-  if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : `<button type="button" class="ghost medit" title="Editar la pregunta y volver a enviarla">${I("pencil")}</button>`) + render(m.content) + filesHtml(m);
+  if (m.role==="user") return (m.gen==="image" ? `<div class="lbl gen">🖼️ Imagen pedida a FLUX</div>` : `<span class="mtools"><button type="button" class="ghost medit" title="Editar la pregunta y volver a enviarla">${I("pencil")}</button><button type="button" class="ghost mdelq" title="Borrar esta pregunta y su respuesta de la sesión">${I("trash")}</button></span>`) + render(m.content) + filesHtml(m);
   if (m.gen==="image") return (m.content ? render(m.content) : "") + filesHtml(m).replace('<div class="imgs">', '<div class="imgs gen">') + statsHtml(m.stats);
   if (m.clear) return `<div class="lbl">✂ Contexto borrado</div><div class="small">El modelo ya no ve los mensajes anteriores: empieza de cero desde aquí.</div>`;
   if (m.role==="summary") return `<div class="lbl">🗜 Resumen de la conversación anterior${m.auto?" (automático)":""}</div>` + render(m.content) + statsHtml(m.stats);
@@ -2746,6 +2747,21 @@ $("chat").addEventListener("click", async e => {
     if (ev.key === "Escape"){ ev.preventDefault(); cancel(); }
     else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); ok(); }
   });
+});
+
+// 🗑 Borrar una pregunta y su respuesta (todo hasta la siguiente pregunta), con confirmación
+$("chat").addEventListener("click", async e => {
+  const b = e.target.closest(".msg.user .mdelq"); if (!b || !cur) return;
+  const sess = cur, i = +b.closest(".msg").dataset.idx, um = sess.messages[i];
+  if (!um || um.role !== "user") return;
+  if (busy) return uiAlert("Espera a que termine la respuesta (o detenla) para borrar una pregunta.");
+  let j = i + 1; while (j < sess.messages.length && sess.messages[j].role !== "user") j++;
+  const n = j - i - 1, q = (um.content || "").trim().replace(/\s+/g, " ");
+  if (!await uiConfirm(`¿Borrar esta pregunta${n ? (n > 1 ? ` y sus ${n} respuestas` : " y su respuesta") : ""} de la sesión?\n\n«${q.length > 120 ? q.slice(0, 120) + "…" : q || "(sin texto)"}»\n\nEsta acción no se puede deshacer.`, "Borrar", true)) return;
+  if (busy || cur !== sess || sess.messages[i] !== um) return;
+  sess.messages.splice(i, j - i);
+  renderChat();
+  await saveSession(sess); loadTree();
 });
 
 /* ---------- Cloudflare Workers AI: dictado (Whisper), imágenes (FLUX) y lectura en voz alta ---------- */

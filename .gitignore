@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 *.bak*
 desktop/version.txt
+# Instrucciones y contexto para agentes (sólo locales)
+CLAUDE.md
+contexto/

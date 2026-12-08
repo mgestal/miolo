@@ -2,6 +2,10 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.5 (8 de diciembre de 2026)
+
+- **Borrar una pregunta**: junto al lápiz de cada pregunta hay ahora una papelera que quita de la sesión esa pregunta y su respuesta; el resto de la conversación se queda como está. Pide confirmación antes de borrar y no se puede deshacer.
+
 ## 2.0.4 (5 de diciembre de 2026)
 
 - **Otra respuesta**: un botón nuevo en la última respuesta repite la pregunta con el modelo elegido en ese momento y sustituye la respuesta.
