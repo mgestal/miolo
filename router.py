@@ -37,7 +37,11 @@ PROFILES = [
     {"id": "consensus", "name": "Miolo Consensus", "short": "Consenso",
      "desc": "Pregunta a tres modelos distintos a la vez y un cuarto redacta la respuesta común, "
              "señalando las discrepancias. Más lento y gasta cuatro consultas."},
+    {"id": "mynetwork", "name": "Miolo MyNetwork", "short": "En casa", "home": True,
+     "desc": "Sólo los modelos de casa que escojas: los equipos que comparten su modelo con este servidor y el del "
+             "propio servidor. Nunca usa la nube."},
 ]
+HOME = "mynetwork"  # el único perfil que usa los equipos de casa (y nunca la nube)
 BY_ID = {p["id"]: p for p in PROFILES}
 PREFIX = "auto:"
 

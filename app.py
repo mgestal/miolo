@@ -37,6 +37,7 @@ from pathlib import Path
 import catalog  # noqa: E402  (modelos que se pueden descargar desde la web)
 import engine  # noqa: E402  (arrancar y parar llama-server)
 import hostinfo  # noqa: E402  (datos del equipo)
+import home  # noqa: E402  (🏠 equipos de casa: un escritorio presta su modelo al servidor)
 import keystore  # noqa: E402  (claves de los servicios en la nube)
 import pdftext  # noqa: E402
 import sync  # noqa: E402  (escritorio: uso centralizado en un servidor Miolo)
@@ -385,6 +386,9 @@ def status(user=None):
                           "limits_per_model": False, "limits": {}}
         st["remote"] = {"id": prof["id"], "name": prof["name"], "context": 131072, "vision": True,
                         "reasoning": True, "temperature": True, "default_temperature": None}
+        if prof.get("home") and not DESKTOP:  # 🏠 el contexto del mayor de los modelos de casa
+            ctxs = [d["ctx"] for d in home.visible(user) if d["ctx"]] + [int(cfg.get("ctx") or 0)]
+            st["remote"]["context"] = max(ctxs) or 16384
     prov, rid = providers.of(cfg.get("active", "local"))
     if prov:
         st["provider"] = prov.public()
@@ -880,6 +884,22 @@ def admins(u):
 # su SHA-256: {sha256(token): {"user", "id", "name", "created", "seen"}}.
 DEVICES = DATA_DIR / "devices.json"
 devices_lock = threading.Lock()
+MYNETWORK = DATA_DIR / "mynetwork.json"  # 🏠 Miolo MyNetwork: {usuario: [ids de equipos de casa y "local"]}
+mynetwork_lock = threading.Lock()
+
+
+def load_mynetwork():
+    try:
+        return json.loads(MYNETWORK.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def home_local_public():
+    """El modelo de este servidor, como un «modelo de casa» más para Miolo MyNetwork."""
+    cfg = load_config()
+    return {"id": "local", "name": hostinfo.label() or "Este servidor", "model": modelname_local(cfg["model"]),
+            "ctx": cfg.get("ctx"), "vision": bool(local_vision(cfg)), "state": "ready" if llm_health() == "ok" else "stopped"}
 sync_batches = deque(maxlen=5000)  # lotes ya recibidos (por si un equipo reintenta el mismo envío)
 SYNC_FIELDS = {"t": int, "source": str, "cloud": str, "kind": str, "selected": str, "model": str, "provider": str,
                "prompt": int, "completion": int, "ok": bool, "amount": (int, float), "neurons": (int, float),
@@ -1221,6 +1241,79 @@ def set_sock_timeout(resp, t):
         resp.fp.raw._sock.settimeout(t)
     except Exception:
         pass
+
+
+class OwnStream:
+    """Respuesta del modelo local a su dueño: mientras está abierta, este equipo no atiende preguntas de otros."""
+    busy = 0
+    lock = threading.Lock()
+
+    def __init__(self, resp):
+        self.resp, self.open = resp, True
+        with OwnStream.lock:
+            OwnStream.busy += 1
+
+    def read1(self, n=4096):
+        return self.resp.read1(n)
+
+    def close(self):
+        if self.open:
+            self.open = False
+            with OwnStream.lock:
+                OwnStream.busy -= 1
+        self.resp.close()
+
+
+def home_local_state():
+    """🏠 Escritorio: lo que este equipo anuncia al servidor cuando comparte su modelo."""
+    cfg = load_config()
+    health = llm_health()
+    info = model_cache.get("info") or {}
+    st = "ready" if health == "ok" else "loading" if service_metrics()["state"] == "active" else "stopped"
+    if st == "ready" and OwnStream.busy:
+        st = "busy"
+    size = providers.param_size(cfg["model"]) or {}
+    return {"model": modelname_local(cfg["model"]), "ctx": info.get("n_ctx") or cfg["ctx"],
+            "vision": bool(local_vision(cfg)), "state": st, "size": size.get("total") or size.get("active") or 0,
+            "can_start": (MODELS_DIR / cfg["model"]).exists()}
+
+
+def home_run_job(payload, cancelled):
+    """🏠 Escritorio: responde con el modelo de este equipo a una pregunta que llega del servidor (arrancándolo si
+    está parado). Devuelve ("notice", "loading") y trozos ("data", bytes) del SSE de llama.cpp o MLX."""
+    global last_activity
+    if llm_health() != "ok":
+        yield "notice", "loading"
+        if service_metrics()["state"] != "active":
+            code, msg = local_start()
+            if code:
+                raise RuntimeError(msg)
+        t0 = time.time()
+        while llm_health() != "ok":
+            if cancelled():
+                return
+            if time.time() - t0 > 180 or service_metrics()["state"] == "failed":
+                raise RuntimeError("El modelo no ha terminado de cargar.")
+            time.sleep(1)
+    p = {k: v for k, v in payload.items() if k not in ("model", "folder")}
+    clamp_sampling(p, (model_cache.get("info") or {}).get("n_ctx") or load_config()["ctx"])
+    p["stream"] = True
+    p["stream_options"] = {"include_usage": True}
+    last_activity = time.time()
+    try:
+        resp = urllib.request.urlopen(llm_request("/v1/chat/completions", json.dumps(p).encode(),
+                                                  {"Content-Type": "application/json"}), timeout=900)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"el modelo respondió con un error {e.code}")
+    try:
+        while not cancelled():
+            c = resp.read1(4096)
+            if not c:
+                break
+            last_activity = time.time()
+            yield "data", c
+    finally:
+        resp.close()
 
 
 def read_first(resp, t):
@@ -1979,6 +2072,8 @@ class Handler(BaseHTTPRequestHandler):
             except (ConnectionError, RuntimeError, ValueError) as e:
                 return self.err(502, str(e))
             return self.send_json({"ok": True, "report": rep})
+        if p == ["api", "server", "share"]:  # 🏠 compartir el modelo de este equipo con el servidor
+            return self.send_json(home.set_conf(self.body_json()) if self.command == "PUT" else home.status())
         if p == ["api", "server", "logout"] and self.command == "POST":
             sync.forget() if self.body_json().get("forget") else sync.logout()
             return self.send_json(sync.status())
@@ -2001,6 +2096,68 @@ class Handler(BaseHTTPRequestHandler):
                 save_devices(d)
         touch_seen(dev["user"])
         return dict(dev, key=key, role=u[dev["user"]]["role"])
+
+    def share_routes(self, p, dev):
+        """🏠 El equipo que comparte su modelo: anunciarse, pedir trabajo y devolver la respuesta a trozos."""
+        if int(self.headers.get("Content-Length") or 0) > 2_000_000:
+            return self.err(413, "Envío demasiado grande.")
+        b = self.body_json()
+        if p == ["hello"]:
+            return self.send_json(home.hello(dev["key"], dev["user"], dev.get("name"), b, dev.get("share_ok")))
+        if p == ["bye"]:
+            home.bye(dev["key"])
+            return self.send_json({"ok": True})
+        if p == ["next"]:
+            job = home.next_job(dev["key"])
+            if not job:
+                return self.send_json({})
+            return self.send_json({"job": {"id": job.id, "payload": job.payload}})
+        if len(p) == 2 and p[0] == "chunk":
+            data = b.get("data")
+            ok = home.chunk(dev["key"], p[1], data if isinstance(data, str) else None, bool(b.get("done")),
+                            b.get("error"), b.get("notice"))
+            return self.send_json({"ok": ok})
+        return self.send_error(404)
+
+    def home_routes(self, p, ctx):
+        """🏠 Navegador (servidor): equipos de casa que puedo usar, los que escojo para MyNetwork y permisos (admin)."""
+        user, admin = ctx["user"], ctx["role"] == "admin"
+        if p == ["api", "home"] and self.command == "GET":
+            mine = load_mynetwork().get(user)
+            return self.send_json({"devices": [home.public(d) for d in home.visible(user)],
+                                   "local": home_local_public(), "chosen": mine})
+        if p == ["api", "home", "mine"] and self.command == "PUT":
+            ids = [str(x)[:20] for x in (self.body_json().get("chosen") or [])][:50]
+            with mynetwork_lock:
+                m = load_mynetwork()
+                m[user] = ids
+                write_atomic(MYNETWORK, json.dumps(m, indent=1))
+            return self.send_json({"ok": True, "chosen": ids})
+        if not admin:
+            return self.err(403, "Sólo el administrador.")
+        if p == ["api", "home", "admin"] and self.command == "GET":
+            with home.cond:
+                live = {k: home.public(d) for k, d in home.devices.items()}
+            out = []
+            for k, x in load_devices().items():
+                if k in live or x.get("share_ok"):
+                    out.append(dict(live.get(k) or {"id": home.dev_id(k), "name": x.get("name"), "owner": x.get("user"),
+                                                    "online": False, "all": False}, share_ok=bool(x.get("share_ok"))))
+            return self.send_json({"devices": out})
+        if len(p) == 4 and p[:3] == ["api", "home", "admin"] and self.command == "PUT":
+            ok = bool(self.body_json().get("share_ok"))
+            with devices_lock:
+                d = load_devices()
+                key = next((k for k in d if home.dev_id(k) == p[3]), None)
+                if not key:
+                    return self.err(404, "No existe ese equipo.")
+                d[key]["share_ok"] = ok
+                save_devices(d)
+            with home.cond:
+                if key in home.devices:
+                    home.devices[key]["share_ok"] = ok
+            return self.send_json({"ok": True})
+        return self.send_error(404)
 
     def device_routes(self, p):
         if p == ["api", "device", "login"] and self.command == "POST":
@@ -2038,7 +2195,10 @@ class Handler(BaseHTTPRequestHandler):
                 d = load_devices()
                 d.pop(dev["key"], None)
                 save_devices(d)
+            home.bye(dev["key"])
             return self.send_json({"ok": True})
+        if p[:2] == ["api", "share"] and self.command == "POST":
+            return self.share_routes(p[2:], dev)
         if p == ["api", "sync", "usage"] and self.command == "POST":
             if int(self.headers.get("Content-Length") or 0) > 4_000_000:
                 return self.err(413, "Envío demasiado grande.")
@@ -2295,7 +2455,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if p == ["api", "ping"]:
             return self.send_json({"ok": True, "app": "miolo"})
-        if not DESKTOP and p[:2] in (["api", "device"], ["api", "sync"]):
+        if not DESKTOP and p[:2] in (["api", "device"], ["api", "sync"], ["api", "share"]):
             return self.device_routes(p)
         if self.command == "GET" and (not p or p == ["index.html"]):
             return self.serve_index()
@@ -2358,6 +2518,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.err(404, "No hay cuentas en la versión de escritorio.")
             r = self.users_routes(p, ctx)
             return self.send_error(404) if r is False else None
+        if p[:2] == ["api", "home"]:
+            if DESKTOP:
+                return self.err(404, "Los equipos de casa sólo están en el servidor.")
+            return self.home_routes(p, ctx)
         self.ctx = ctx
         getattr(self, "app_" + self.command)(p, ctx)
 
@@ -2451,10 +2615,11 @@ class Handler(BaseHTTPRequestHandler):
                             "own_choice": ctx["user"] in load_user_models(), "models": models, "ctx_options": CTX_OPTIONS,
                             "ncpu": os.cpu_count(),
                             "providers": [dict(p.public(), models=p.models()) for p in providers.installed()],
-                            "auto_profiles": [router.public(x["id"]) for x in router.PROFILES]})
+                            "auto_profiles": [router.public(x["id"]) for x in router.PROFILES
+                                              if not (DESKTOP and x.get("home"))]})
         elif p == ["api", "auto-preview"]:
             prof = self.query().get("profile", ["auto"])[0]
-            if prof not in router.BY_ID:
+            if prof not in router.BY_ID or prof == router.HOME:
                 return self.err(400, "perfil desconocido")
             self.send_json({"profile": router.public(prof), "samples": router.preview(prof), "now": now_ms()})
         elif p == ["api", "memory"]:
@@ -3332,7 +3497,12 @@ class Handler(BaseHTTPRequestHandler):
         log_usage(rec)
 
     def open_local(self, payload):
-        """Petición a llama-server (el modelo local). Devuelve (respuesta, error)."""
+        """Petición a llama-server (el modelo local). Devuelve (respuesta, error).
+        La respuesta va envuelta para contar las preguntas del dueño en curso (🏠 no acepta trabajo ajeno mientras)."""
+        resp, error = self._open_local(payload)
+        return (OwnStream(resp) if resp else None), error
+
+    def _open_local(self, payload):
         global last_activity
         last_activity = time.time()
         p = dict(payload)
@@ -3508,10 +3678,16 @@ class Handler(BaseHTTPRequestHandler):
                 a["need_ctx"] += int(len(mem_blk_l) / 3.2)
             if prof == "consensus":
                 cands = self.consensus_step(a, payload, ctx)
+            elif prof == router.HOME:
+                cands = self.home_plan(a, ctx)
             else:
                 cands = router.plan(prof, a)
         except (BrokenPipeError, ConnectionResetError):
             return
+        if not cands and prof == router.HOME:
+            return self.chat_error(503, "Ninguno de tus modelos de casa está disponible ahora para esta pregunta "
+                                        "(apagados, sin conexión, sin visión para imágenes o con poco contexto). "
+                                        "Revisa cuáles usa Miolo MyNetwork en 🤖 Modelos.")
         if not cands:
             return self.chat_error(503, "Ahora mismo no hay ningún modelo gratuito disponible para esta pregunta "
                                         "(cupos agotados, proveedores saturados o la conversación es demasiado larga). "
@@ -3520,15 +3696,23 @@ class Handler(BaseHTTPRequestHandler):
         wait_first = {"fast": 12, "think": 45}.get(prof, 25)  # espera máxima hasta el primer dato (s)
         rec = {}
         for c in cands[:4]:
-            local = bool(c.get("local"))
-            rec = {"t": now_ms(), "user": ctx.get("user"), "source": "local" if local else "remote",
-                   "cloud": None if local else c["pid"], "selected": load_config()["model"] if local else c["id"],
+            local, dev = bool(c.get("local")), c.get("home")
+            rec = {"t": now_ms(), "user": ctx.get("user"), "source": "local" if local or dev else "remote",
+                   "cloud": None if local or dev else c["pid"],
+                   "selected": load_config()["model"] if local else c["name"] if dev else c["id"],
                    "model": None, "provider": None, "prompt": None, "completion": None, "ok": False, "auto": prof}
+            if dev:
+                rec["home"] = dev["name"]  # 🏠 respondió un equipo de casa
             if ctx.get("as"):
                 rec["by"] = ctx.get("real")
             try:
-                self.sse_send({"llm_notice": {"type": "auto_try", "name": c["name"], "provider": c["provider"], "wait": wait_first}})
-                if local:
+                self.sse_send({"llm_notice": {"type": "auto_try", "name": c["name"], "provider": c["provider"],
+                                              "wait": home.START_WAIT if dev else wait_first}})
+                if dev:
+                    upstream, first, error = self.open_home(dev, payload, ctx, mem_blk, mem_blk_l)
+                    if upstream:
+                        rec["_t0"] = upstream.t
+                elif local:
                     if llm_health() != "ok":
                         error = (503, "El modelo local está detenido: arráncalo con «Arrancar modelo».")
                     elif has_images and not local_vision():
@@ -3561,7 +3745,7 @@ class Handler(BaseHTTPRequestHandler):
             first_error = first_error or error
             rec.update(error=error[0], model=rec["selected"])
             self.log_chat(rec)
-            if not local and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410)):
+            if not local and not dev and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410)):
                 router.penalize(c["pid"], c["id"], error[0])
             try:
                 self.sse_send({"llm_notice": {"type": "auto_retry", "from": c["name"], "code": error[0]}})
@@ -3571,18 +3755,48 @@ class Handler(BaseHTTPRequestHandler):
             return self.chat_error(first_error[0] if first_error else 503,
                                    f"Miolo no ha conseguido respuesta de ningún modelo (probados: {', '.join(tried)}). "
                                    + (f"Primer error: {first_error[1]} " if first_error else "") + "Prueba de nuevo en un rato.")
+        own = bool(chosen.get("local")) or bool(chosen.get("home") and chosen["home"]["user"] == ctx.get("user"))
         info = {"profile": prof, "profile_name": router.BY_ID[prof]["name"], "key": chosen["key"], "id": chosen["id"],
                 "name": chosen["name"], "provider": chosen["provider"], "local": bool(chosen.get("local")),
+                "home": bool(chosen.get("home")),
                 "reason": chosen.get("reason", ""), "category": a["category"], "skipped": tried}
         router.last_choice[ctx.get("user")] = dict(info, t=now_ms())
         try:
             if mem_info:
-                self.sse_send({"llm_memory": mem_info_l if chosen.get("local") else mem_info})
+                self.sse_send({"llm_memory": mem_info_l if own else mem_info})
             self.sse_send({"llm_auto": info})
         except (BrokenPipeError, ConnectionResetError):
             upstream.close()
             return
-        self.relay(upstream, None if chosen.get("local") else chosen["prov"], body, rec, first or b"")
+        self.relay(upstream, None if chosen.get("local") or chosen.get("home") else chosen["prov"], body, rec, first or b"")
+
+    def home_plan(self, a, ctx):
+        """🏠 Miolo MyNetwork: los modelos de casa que ha escogido esta persona (todos si no ha escogido), en orden.
+        Nunca la nube."""
+        user = ctx.get("user")
+        chosen = load_mynetwork().get(user)  # None: todos
+        devs = [d for d in home.visible(user) if chosen is None or home.dev_id(d["key"]) in chosen]
+        out = [{"home": d, "pid": "hm", "id": home.dev_id(d["key"]), "key": "hm:" + home.dev_id(d["key"]),
+                "name": d["model"] or "modelo local", "provider": d["name"], "reason": home.reason(d)}
+               for d in home.rank(devs, a["need_ctx"], a["vision"], lambda d: d.get("size") or 0)]
+        if chosen is None or "local" in chosen:
+            loc = local_state()
+            if loc["ready"] and a["need_ctx"] <= (loc.get("ctx") or 0) and (loc.get("vision") or not a["vision"]):
+                out.append({"local": True, "pid": "local", "id": loc["file"], "key": "local", "name": loc["name"],
+                            "provider": loc.get("host") or "este servidor", "reason": "el modelo de este servidor"})
+        return out
+
+    def open_home(self, dev, payload, ctx, blk, blk_l):
+        """Manda la pregunta a un equipo de casa y espera su primer trozo. (trabajo, primeros bytes, error)."""
+        own = dev["user"] == ctx.get("user")  # las notas 🔒 sólo van al equipo de quien pregunta
+        pl = self.local_memory(payload, blk, blk_l) if own else payload
+        pl = {k: v for k, v in pl.items() if k not in ("model", "folder")}
+        try:
+            job = home.submit(dev, pl, ctx.get("user"))
+        except ValueError as e:
+            return None, b"", (503, str(e))
+        first, error = home.wait_first(job, lambda n: self.sse_send({"llm_notice": n}))
+        return (None, b"", error) if error else (job, first, None)
 
     def consensus_step(self, a, payload, ctx):
         """Miolo Consensus: pregunta a la vez a tres modelos distintos, manda sus respuestas al navegador
@@ -3694,6 +3908,9 @@ def start_server(host=HOST, port=PORT):
     if DESKTOP:
         sync.kfs_fn = all_kfs
         sync.init(DATA_DIR)
+        home.request, home.logged_in = sync._request, lambda: bool(sync.user())
+        home.local_state, home.run_job, home.owner_busy = home_local_state, home_run_job, lambda: OwnStream.busy > 0
+        home.init(DATA_DIR)
     ThreadingHTTPServer.daemon_threads = True
     return ThreadingHTTPServer((host, port), Handler)
 

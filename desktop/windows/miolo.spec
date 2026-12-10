@@ -7,7 +7,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent.parent  # noqa: F821  (SPECPATH lo define PyInstaller)
 VERSION = (ROOT / "desktop" / "version.txt").read_text().strip() if (ROOT / "desktop" / "version.txt").exists() else ""
-APP_MODULES = ["app", "providers", "router", "memory", "links", "hostinfo", "engine", "catalog", "keystore", "pdftext", "sync", "transfer"]
+APP_MODULES = ["app", "providers", "router", "memory", "links", "hostinfo", "engine", "catalog", "keystore", "pdftext", "sync", "transfer", "home"]
 
 datas = [
     (str(ROOT / "index.html"), "."),

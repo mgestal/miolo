@@ -19,6 +19,7 @@ Se puede usar de dos formas, con el mismo código:
 
 - Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
 - ✨ **Miolo automático**: modelos «virtuales» que eligen en cada pregunta el modelo gratuito más adecuado según la pregunta (código, razonamiento, imágenes, longitud), la capacidad de cada modelo, los cupos que quedan y la velocidad medida, con seis perfiles: Auto (equilibrio), Fast (latencia), Think (razonamiento), Code (programación), Research (busca y contrasta fuentes) y Consensus (tres modelos a la vez y un cuarto redacta la respuesta común). Si el elegido falla, prueba el siguiente.
+- 🏠 **Miolo MyNetwork**: la web del servidor usa el modelo local de los equipos con Miolo de escritorio (Windows o Mac) que lo comparten, además del modelo del propio servidor; nunca la nube. El equipo se conecta al servidor (no hace falta abrir puertos), arranca su modelo al llegar una pregunta y da prioridad a su dueño. Cada dueño elige si lo comparte sólo para sí o para todos (esto último, con permiso del administrador); las notas 🔒 sólo van a equipos de su dueño.
 - 🧠 **Memoria personal** por usuario: notas cortas (nombre, familia, preferencias…) que se activan por sesión; con cada pregunta se envían las fijas y las relacionadas con ella (por palabras y temas, hasta ~800 tokens). Las marcadas 🔒 sólo van a modelos locales. Miolo propone notas cuando cuentas algo de ti, siempre con confirmación.
 - Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
 - Con Cloudflare: 🎤 dictado por voz (Whisper), 🖼️ generación de imágenes (FLUX.1 schnell) y 🔊 lectura en voz alta de las respuestas (voz del navegador, gratis, o Deepgram Aura en español).
@@ -42,7 +43,9 @@ Se puede usar de dos formas, con el mismo código:
 ```
 Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio systemd de usuario llm-webui)
                                    ├─► llama-server (127.0.0.1:8081, servicio llama-qwen, bajo demanda)
-                                   └─► APIs de los proveedores en la nube (las claves solo están en el servidor)
+                                   ├─► APIs de los proveedores en la nube (las claves solo están en el servidor)
+                                   └─◄ equipos de escritorio que comparten su modelo (Miolo MyNetwork):
+                                       ellos se conectan y piden las preguntas (/api/share/*)
 ```
 
 | Fichero | Qué es |
@@ -54,6 +57,7 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `keystore.py` | Lectura y escritura de las claves de API (ficheros 600 en el servidor; cifradas con DPAPI en Windows) |
 | `pdftext.py` | Texto de los PDF: `pdftotext` si está, si no `pypdf` |
 | `sync.py` | Escritorio: conexión con un servidor Miolo para centralizar el uso (cola sin conexión, huellas de las claves) y sincronizar sesiones, carpetas, plantillas, memoria y claves |
+| `home.py` | Miolo MyNetwork: en el servidor, el registro de equipos que comparten su modelo y sus colas de preguntas; en el escritorio, el bucle que las recoge, arranca el modelo si hace falta y devuelve la respuesta (y lo de no dormir y sólo enchufado) |
 | `transfer.py` | Exportar/importar la configuración en un fichero cifrado con contraseña (scrypt + SHAKE-256 + HMAC-SHA256) |
 | `providers.py` | Proveedores en la nube: una clase por proveedor, registrados en `init()` |
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
@@ -232,6 +236,7 @@ Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada d
 
 - **Sin cuentas locales.** El servidor sólo escucha en `127.0.0.1`, comprueba la cabecera `Host` y exige un token aleatorio que el lanzador genera en cada arranque y sólo conoce su ventana (pywebview, con WebView2).
 - **Servidor de uso (opcional):** en Menú → ☁ Servidor y cuenta se escribe la dirección de un servidor Miolo (no va en el código) y se entra con una cuenta de ese servidor. El PC sube su registro de uso (`/api/sync/usage`) y baja el de los otros equipos que usan las mismas claves, identificadas sólo por una huella HMAC-SHA256, para que los cupos y las estadísticas cuadren. Las preguntas siguen saliendo del PC con sus claves. El servidor guarda el último inicio de sesión de cada usuario; del token de cada equipo sólo guarda su SHA-256 (`data/devices.json`). Exige `https://` salvo en la red local o Tailscale.
+- **Compartir el modelo (Miolo MyNetwork, opcional):** en esa misma ventana, «Compartir mi modelo local con el servidor» (opciones en `data/share.json`). El equipo se anuncia con `POST /api/share/hello` (modelo, contexto, visión, estado), espera preguntas con `POST /api/share/next` (espera larga de 25 s) y devuelve la respuesta por trozos con `POST /api/share/chunk/<id>`; si el modelo está parado lo arranca. Se autentica con el mismo token de equipo. En el servidor, cada usuario elige qué modelos de casa usa (`data/mynetwork.json`) y el administrador aprueba qué equipos sirven también a los demás (`share_ok` en `data/devices.json`). El uso se apunta en el servidor como uso local.
 - **Sincronizar datos (bajo demanda):** «Sincronizar ahora» abre un menú con casillas (sesiones, carpetas, plantillas, memoria y, para administradores, claves). El PC compara las versiones (`GET /api/sync/data`), baja y sube por partes lo que haya cambiado (`/api/sync/data/get` y `/put`) y aplica las mismas reglas en los dos lados: gana la versión más reciente, lo borrado se recuerda 60 días para que no vuelva, y una sesión cambiada en los dos sitios se conserva dos veces («copia del servidor»). Las claves (`/api/sync/keys`, sólo administradores) sólo se añaden donde falten.
 - **Modelo local:** incluye llama.cpp en dos versiones (Vulkan y sólo procesador). Al arrancar se usa la de Vulkan si `llama-server --list-devices` encuentra alguna gráfica; se puede forzar en 🤖 Modelos. Los modelos se descargan desde la web (⬇ Descargar…).
 - **Claves:** se escriben en Menú → 🔑 Claves de servicios y se guardan cifradas con DPAPI (sólo las puede leer ese usuario de Windows en ese PC). Nunca se devuelven a la página.
@@ -301,7 +306,7 @@ systemctl --user restart llm-webui.service
 python3 -m unittest discover -s tests -v
 ```
 
-Sólo usan la biblioteca estándar (también las ejecuta `pytest`, si está instalado) y no tocan nada real: carpeta de claves vacía y temporal, sin conexión a los proveedores. Cubren la memoria personal (notas que se envían, 🔒 locales, límite de tokens, sugerencias repetidas), los estados de cada proveedor, la elección de Miolo automático (cupo, enfriamiento tras un error) el inicio de sesión (contraseña, cookie y bloqueo tras 8 fallos) y lo que llega al modelo local (las notas de memoria, delante de la última pregunta), con un Miolo aparte en un puerto libre y un llama.cpp falso. Las compilaciones de Windows y Mac las ejecutan antes de empaquetar: si alguna falla, no se publica la versión.
+Sólo usan la biblioteca estándar (también las ejecuta `pytest`, si está instalado) y no tocan nada real: carpeta de claves vacía y temporal, sin conexión a los proveedores. Cubren la memoria personal (notas que se envían, 🔒 locales, límite de tokens, sugerencias repetidas), los estados de cada proveedor, la elección de Miolo automático (cupo, enfriamiento tras un error) el inicio de sesión (contraseña, cookie y bloqueo tras 8 fallos) lo que llega al modelo local (las notas de memoria, delante de la última pregunta) y Miolo MyNetwork (un servidor y dos escritorios: permisos, notas 🔒, cola y arranque del modelo al llegar una pregunta), con un Miolo aparte en un puerto libre y un llama.cpp falso. Las compilaciones de Windows y Mac las ejecutan antes de empaquetar: si alguna falla, no se publica la versión.
 
 ## Añadir otro proveedor
 

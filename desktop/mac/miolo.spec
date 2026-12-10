@@ -8,7 +8,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_sub
 
 ROOT = Path(SPECPATH).parent.parent  # noqa: F821  (SPECPATH lo define PyInstaller)
 APP_MODULES = ["app", "providers", "router", "memory", "links", "hostinfo", "engine", "catalog", "keystore", "pdftext",
-               "sync", "transfer", "mlxserve"]
+               "sync", "transfer", "mlxserve", "home"]
 VERSION = (ROOT / "desktop" / "version.txt").read_text().strip() if (ROOT / "desktop" / "version.txt").exists() else "0.0.0"
 
 datas = [

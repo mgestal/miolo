@@ -2,6 +2,14 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.7 (10 de diciembre de 2026)
+
+- **Miolo MyNetwork**: un modo nuevo en ✨ Miolo automático que usa sólo los **modelos de casa**: el modelo local de los PC y Mac con Miolo de escritorio que lo comparten con el servidor, y el del propio servidor. Nunca usa la nube. Así, desde la web o el móvil se puede preguntar al modelo grande del ordenador de casa.
+- En Miolo de escritorio, **☁ Servidor y cuenta → 🏠 Compartir el modelo de este equipo**: sólo para ti o también para las demás personas (esto último, con permiso del administrador), sólo cuando esté enchufado y sin dejar que el equipo se duerma. No hace falta abrir puertos: es el equipo el que se conecta al servidor.
+- Si el modelo del equipo está parado, se arranca al llegar la pregunta; si está ocupado, la pregunta espera su turno, y el dueño del equipo siempre tiene prioridad.
+- En **Escoger modelos** cada persona marca qué modelos de casa usa. El administrador ve los equipos en 🤖 Modelos → Servidor → Equipos de casa.
+- Las notas de memoria 🔒 sólo llegan a un equipo de su propio dueño.
+
 ## 2.0.6 (10 de diciembre de 2026)
 
 - **Imágenes con el modelo local**: los modelos locales con visión (Qwen 3.5 y 3.6, Gemma 4, MedGemma…) ya pueden ver las imágenes que adjuntas. Al descargarlos desde ⬇ Descargar… se baja también su proyector de visión (`mmproj`); a los que ya tenías se les añade con el botón **👁 Añadir visión**, que descarga sólo ese archivo. Antes Miolo rechazaba cualquier imagen con un modelo local.
