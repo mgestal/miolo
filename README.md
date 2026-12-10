@@ -23,7 +23,7 @@ Se puede usar de dos formas, con el mismo código:
 - Cada usuario elige su modelo; si varios eligen el local, todos comparten una sola instancia de llama-server.
 - Con Cloudflare: 🎤 dictado por voz (Whisper), 🖼️ generación de imágenes (FLUX.1 schnell) y 🔊 lectura en voz alta de las respuestas (voz del navegador, gratis, o Deepgram Aura en español).
 - Buscador de modelos en todos los proveedores a la vez (por nombre, «razona», «imágenes» o «local»): pulsar un resultado lo activa.
-- Chat con streaming, razonamiento visible (🧠), imágenes en los modelos de visión (👁), PDF a texto, carpetas con documentos e instrucciones, plantillas, búsqueda y modo oscuro.
+- Chat con streaming, razonamiento visible (🧠), imágenes en los modelos de visión (👁), también en los locales con su proyector de visión (`mmproj`), PDF a texto, carpetas con documentos e instrucciones, plantillas, búsqueda y modo oscuro.
 - Página **Detalles de los modelos** (`/modelos`): un catálogo de todos los modelos por proveedor (contexto, parámetros, razonamiento, visión y límites), que se actualiza solo.
 - Límites de cada proveedor visibles en la web, una cola cuando se alcanza el límite por minuto y un modelo de reserva si el elegido está saturado.
 - Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas del equipo en el que se ejecuta (sistema, procesador, gráfica, RAM, uso de CPU y, según el equipo, temperatura o uso de la gráfica).

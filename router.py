@@ -539,7 +539,7 @@ def plan(prof, a, n=5):
         out.append({"prov": orp, "pid": "or", "id": orp.auto_id, "key": "or:" + orp.auto_id, "name": "Automático de OpenRouter",
                     "provider": orp.name, "reason": "último recurso: cualquier modelo gratuito libre"})
     loc = Ctx.local()
-    if loc.get("ready") and not a["vision"] and a["need_ctx"] <= (loc.get("ctx") or 0):
+    if loc.get("ready") and (not a["vision"] or loc.get("vision")) and a["need_ctx"] <= (loc.get("ctx") or 0):
         out.append({"local": True, "pid": "local", "id": loc.get("file"), "key": "local", "name": loc.get("name"),
                     "provider": loc.get("host") or "este equipo", "reason": "último recurso: el modelo local"})
     return out

@@ -1991,7 +1991,7 @@ $("exportPdf").onclick = () => {
 
 /* ---------- adjuntos ---------- */
 const MAX_FILE = 1024*1024, MAX_PDF = 25*1024*1024, MAX_IMG = 15*1024*1024;
-const canVision = () => isRemote() && !!st.remote?.vision;
+const canVision = () => isRemote() ? !!st.remote?.vision : !!st.model?.vision;  // local: si tiene proyector de visión (mmproj)
 function renderChips(){
   $("chips").innerHTML = attachments.map((f,i) => f.kind === "image"
     ? `<span class="chip" title="${esc(f.name)} · ${fmtB(f.size)}"><img src="api/files/${f.id}" alt=""> ${esc(f.name)}<button class="ghost" data-rm="${i}" title="Quitar">✕</button></span>`
@@ -2025,7 +2025,7 @@ async function addFiles(files){
   for (const f of files){
     try{
       if (f.type.startsWith("image/")){
-        if (!canVision()){ await uiAlert(`El modelo activo no admite imágenes, así que «${f.name}» no se puede adjuntar.\n\nEl administrador puede elegir en 🤖 Modelos un modelo en la nube con visión (marcado con 👁).`); continue; }
+        if (!canVision()){ await uiAlert(`El modelo activo no admite imágenes, así que «${f.name}» no se puede adjuntar.\n\nEl administrador puede elegir en 🤖 Modelos un modelo con visión (marcado con 👁). A un modelo local se le añade descargando su proyector de visión en «Descargar…» (botón «👁 Añadir visión»).`); continue; }
         if (f.size > MAX_IMG) throw new Error(`«${f.name}» es demasiado grande (${fmtB(f.size)}, máx. ${fmtB(MAX_IMG)}).`);
         const data = f.type === "image/gif" ? await readDataURL(f) : await shrinkImage(f);
         const r = await api("files", "POST", {name: f.name, data});
@@ -3342,14 +3342,15 @@ async function renderDownloads(){
     const j = m.job, running = j && (j.state === "descargando" || j.state === "comprobando");
     active ||= running;
     const pct = j && j.total ? j.done / j.total : 0;
-    const btn = m.installed ? `<span class="muted small">✓ Descargado</span>`
-      : running ? `<button type="button" data-cancel="${esc(m.id)}">Cancelar</button>`
-      : `<button type="button" class="${m.fit === "no" ? "" : "primary"}" data-dl="${esc(m.id)}" ${m.fit === "no" ? 'title="Probablemente no cabe en la memoria de este equipo"' : ""}>${I("download")} Descargar · ${fmtB(m.size)}</button>`;
+    const btn = running ? `<button type="button" data-cancel="${esc(m.id)}">Cancelar</button>`
+      : m.vision_missing ? `<button type="button" data-dl="${esc(m.id)}" title="Descarga sólo el proyector de visión (mmproj) para que el modelo vea imágenes">👁 Añadir visión · ${fmtB(m.mmproj_size)}</button>`
+      : m.installed ? `<span class="muted small">✓ Descargado${m.vision ? " · 👁" : ""}</span>`
+      : `<button type="button" class="${m.fit === "no" ? "" : "primary"}" data-dl="${esc(m.id)}" ${m.fit === "no" ? 'title="Probablemente no cabe en la memoria de este equipo"' : ""}>${I("download")} Descargar · ${fmtB(m.size + (m.mmproj_size || 0))}</button>`;
     const prog = running ? `<div class="dbar">${meter(pct, 2, 2)}<span class="small muted">${j.state === "comprobando" ? "Comprobando el archivo…" : `${fmtB(j.done)} de ${fmtB(j.total)} · ${Math.floor(pct*100)} %` + (j.speed ? ` · ${fmtB(j.speed)}/s` : "")}</span></div>`
       : j && j.state === "error" ? `<div class="dbar small" style="color:var(--danger)">${esc(j.error)}</div>` : "";
     return head + `<div class="dlrow"><div><span class="dn">${esc(m.name)}</span>
         <span class="fit ${m.recommended ? "rec" : m.fit}" title="${esc(m.why)}">${m.recommended ? "Recomendado" : label[m.fit]}</span>
-        <div class="dd2">${esc(m.params)} parámetros · ${esc(m.desc)}</div><div class="dd2">${esc(m.why)} <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Ficha ↗</a></div></div>
+        <div class="dd2">${esc(m.params)} parámetros${m.vision ? " · 👁 ve imágenes" : ""} · ${esc(m.desc)}</div><div class="dd2">${esc(m.why)} <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Ficha ↗</a></div></div>
       <div>${btn}</div>${prog}</div>`;
   }).join("");
   if (fsel) $("dlList").querySelector(fsel)?.focus();
@@ -3429,12 +3430,13 @@ async function hfVars(repo){
     const j = v.job, running = j && (j.state === "descargando" || j.state === "comprobando");
     active ||= running;
     const pct = j && j.total ? j.done / j.total : 0;
-    const btn = v.installed ? `<span class="muted small">✓ Descargado</span>`
-      : running ? `<button type="button" data-cancel="${esc(v.id)}">Cancelar</button>`
+    const btn = running ? `<button type="button" data-cancel="${esc(v.id)}">Cancelar</button>`
+      : v.vision_missing ? `<button type="button" data-dl="${esc(v.id)}" title="Descarga sólo el proyector de visión (mmproj) para que el modelo vea imágenes">👁 Añadir visión · ${fmtB(v.mmproj_size)}</button>`
+      : v.installed ? `<span class="muted small">✓ Descargado${v.vision ? " · 👁" : ""}</span>`
       : `<button type="button" class="${v.fit === "no" || bad ? "" : "primary"}" data-dl="${esc(v.id)}" ${bad ? "disabled" : ""}>${I("download")} Descargar</button>`;
     const prog = running ? `<div class="dbar">${meter(pct, 2, 2)}<span class="small muted">${j.state === "comprobando" ? "Comprobando los archivos…" : `${fmtB(j.done)} de ${fmtB(j.total)} · ${Math.floor(pct*100)} %` + (j.speed ? ` · ${fmtB(j.speed)}/s` : "")}</span></div>`
       : j && j.state === "error" ? `<div class="dbar small" style="color:var(--danger)">${esc(j.error)}</div>` : "";
-    return `<div class="hfv"><div><b>${esc(v.label)}</b> · ${fmtB(v.size)}<span class="fit ${v.fit}" title="${esc(v.why)}">${label[v.fit]}</span><div class="dd2">${esc(v.why)}</div></div><div>${btn}</div>${prog}</div>`;
+    return `<div class="hfv"><div><b>${esc(v.label)}</b> · ${fmtB(v.size)}${v.vision ? ` + 👁 ${fmtB(v.mmproj_size)}` : ""}<span class="fit ${v.fit}" title="${esc(v.why)}">${label[v.fit]}</span><div class="dd2">${esc(v.why)}</div></div><div>${btn}</div>${prog}</div>`;
   }).join("");
   box.innerHTML = note + (rows || `<p class="small muted">Este repositorio no tiene nada que Miolo sepa usar (${d.format === "gguf" ? "un archivo .gguf de una sola pieza" : "una carpeta MLX completa"}).</p>`);
   if (fid) box.querySelector(`[data-dl="${CSS.escape(fid)}"],[data-cancel="${CSS.escape(fid)}"]`)?.focus();

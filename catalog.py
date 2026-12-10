@@ -65,8 +65,23 @@ MODELS = [
      "size": 18323733440, "sha256": "38bd64c852c4b460434cc7162fa9bdcf242faf86502581a754cb72956bb17f84",
      "params": "31B", "desc": "El mayor de Google. Excelente redacción; necesita una gráfica de 24 GB."},
 ]
+# proyector de visión (mmproj, F16) de los modelos que ven imágenes: archivo en el repositorio, bytes, sha256.
+# Se guarda junto al modelo como «mmproj-<archivo del modelo>» y llama-server lo carga con --mmproj.
+MMPROJ = {
+    "qwen3.5-0.8b": ["mmproj-F16.gguf", 204987232, "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453"],
+    "qwen3.5-2b": ["mmproj-F16.gguf", 668227264, "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7"],
+    "qwen3.5-4b": ["mmproj-F16.gguf", 672423616, "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864"],
+    "gemma-4-e4b": ["mmproj-F16.gguf", 990372672, "ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51"],
+    "qwen3.5-9b": ["mmproj-F16.gguf", 918166080, "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"],
+    "gemma-4-12b": ["mmproj-F16.gguf", 175115840, "91f086971e56d7a7d8d39e271873fccdb49541bd259d6e02c401a4f1cb7a219e"],
+    "qwen3.6-35b-a3b": ["mmproj-F16.gguf", 899283680, "8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f"],
+    "qwen3.6-27b": ["mmproj-F16.gguf", 927607360, "eacf610d1ee4bd5ed0197a0777dd8f4fceb8eefa27009067c7d496cb68fbde45"],
+    "gemma-4-31b": ["mmproj-F16.gguf", 1198957024, "6edcca228213c28d3567a35d22f849eea52d8360875093851959adf5d2f270eb"],
+}
 for _m in MODELS:
     _m["format"] = "gguf"
+    if _m["id"] in MMPROJ:
+        _m["mmproj"] = MMPROJ[_m["id"]]
 
 
 def _load_mlx():
@@ -87,6 +102,36 @@ BY_ID = {m["id"]: m for m in MODELS + MLX_MODELS}
 
 def entries():
     return MODELS + (MLX_MODELS if MLX else [])
+
+
+_QUANT = re.compile(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", re.I)
+
+
+def mmproj_name(model_file):
+    return "mmproj-" + model_file
+
+
+def find_mmproj(models_dir, model_file):
+    """El proyector de visión de un modelo GGUF: «mmproj-<archivo>» o, si se copió a mano, cualquier mmproj*.gguf
+    cuyo nombre lleve el del modelo sin la cuantización. None si no hay (o si es MLX)."""
+    if not model_file or not model_file.lower().endswith(".gguf") or "/" in model_file:
+        return None
+    d = Path(models_dir)
+    p = d / mmproj_name(model_file)
+    if p.is_file():
+        return p
+    base = _QUANT.sub("", model_file).removesuffix(".gguf").lower()
+    try:
+        return next((x for x in sorted(d.glob("mmproj*.gguf")) if base in x.name.lower()), None)
+    except OSError:
+        return None
+
+
+def vision_view(m, models_dir, installed):
+    """vision: el modelo puede ver imágenes; vision_missing: está descargado pero le falta el mmproj."""
+    v = bool(m.get("mmproj"))
+    return {"vision": v, "vision_missing": v and installed and not find_mmproj(models_dir, m["file"]),
+            "mmproj_size": m["mmproj"][1] if v else None}
 
 
 def is_installed(m, models_dir):
@@ -135,8 +180,9 @@ def view(models_dir, host, sysm, gpu_ok=True):
     for m in entries():
         f, why = fit(m, host, sysm, gpu_ok)
         e = {k: m[k] for k in ("id", "name", "file", "size", "params", "desc", "repo", "format")}
-        e.update(moe=bool(m.get("moe")), fit=f, why=why, installed=is_installed(m, models_dir),
-                 url=f"https://huggingface.co/{m['repo']}", job=public(jobs.get(m["id"])))
+        inst = is_installed(m, models_dir)
+        e.update(moe=bool(m.get("moe")), fit=f, why=why, installed=inst,
+                 url=f"https://huggingface.co/{m['repo']}", job=public(jobs.get(m["id"])), **vision_view(m, models_dir, inst))
         if f == "fluido":
             best[m["format"]] = m["id"]  # cada lista va de menor a mayor: el último que va fluido
         out.append(e)
@@ -162,18 +208,19 @@ def start(mid, models_dir):
         raise ValueError("modelo desconocido")
     models_dir = Path(models_dir)
     models_dir.mkdir(parents=True, exist_ok=True)
-    if (models_dir / m["file"]).exists():
+    mm = m.get("mmproj") if m["format"] == "gguf" and not find_mmproj(models_dir, m["file"]) else None
+    if (models_dir / m["file"]).exists() and not mm:
         raise ValueError("Ese modelo ya está descargado.")
-    part = _part(m, models_dir)
-    have = _have(m, part)
+    total = (0 if (models_dir / m["file"]).exists() else m["size"]) + (mm[1] if mm else 0)
+    have = 0 if (models_dir / m["file"]).exists() else _have(m, _part(m, models_dir))
     free = shutil.disk_usage(models_dir).free
-    if free < (m["size"] - have) + 1 * GB:
-        raise ValueError(f"No hay espacio en el disco: hacen falta {(m['size'] - have) / GB:.1f} GB y quedan {free / GB:.1f} GB.")
+    if free < (total - have) + 1 * GB:
+        raise ValueError(f"No hay espacio en el disco: hacen falta {(total - have) / GB:.1f} GB y quedan {free / GB:.1f} GB.")
     with _lock:
         j = jobs.get(mid)
         if j and j["state"] in ("descargando", "comprobando"):
             raise ValueError("Ya se está descargando.")
-        j = jobs[mid] = {"state": "descargando", "done": have, "total": m["size"], "speed": None, "error": None,
+        j = jobs[mid] = {"state": "descargando", "done": have, "total": total, "speed": None, "error": None,
                          "t": time.time(), "cancel": False}
     threading.Thread(target=_download, args=(m, models_dir, j), daemon=True).start()
     return public(j)
@@ -262,6 +309,7 @@ def _safe_name(fn):
 
 def _download(m, models_dir, j):
     part = _part(m, models_dir)
+    mpart = Path(models_dir) / (mmproj_name(m["file"]) + ".part")
     try:
         if m["format"] == "mlx":
             part.mkdir(parents=True, exist_ok=True)
@@ -274,9 +322,19 @@ def _download(m, models_dir, j):
                 base += size
             j["state"] = "comprobando"
         else:
-            url = f"https://huggingface.co/{m['repo']}/resolve/{m.get('rev', 'main')}/{urllib.parse.quote(m['file'])}"
-            _fetch(url, part, m["size"], m["sha256"], j, 0)
-            j["state"] = "comprobando"
+            base = 0
+            if not (Path(models_dir) / m["file"]).exists():  # si ya está, sólo falta el proyector de visión
+                url = f"https://huggingface.co/{m['repo']}/resolve/{m.get('rev', 'main')}/{urllib.parse.quote(m['file'])}"
+                _fetch(url, part, m["size"], m["sha256"], j, 0)
+                part.replace(Path(models_dir) / m["file"])
+                base = m["size"]
+            mm = m.get("mmproj")
+            if mm and not find_mmproj(models_dir, m["file"]):
+                url = f"https://huggingface.co/{m['repo']}/resolve/{m.get('rev', 'main')}/{urllib.parse.quote(mm[0])}"
+                _fetch(url, mpart, mm[1], mm[2], j, base)
+                mpart.replace(Path(models_dir) / mmproj_name(m["file"]))
+            j.update(state="hecho", done=j["total"], speed=None)
+            return
         part.replace(Path(models_dir) / m["file"])
         j.update(state="hecho", done=m["size"], speed=None)
     except InterruptedError:
@@ -284,6 +342,7 @@ def _download(m, models_dir, j):
             shutil.rmtree(part, ignore_errors=True)
         else:
             part.unlink(missing_ok=True)
+        mpart.unlink(missing_ok=True)
         j.update(state="cancelado", done=0, speed=None)
     except (ValueError, OSError) as e:
         j.update(state="error", error=str(e), speed=None)
@@ -404,6 +463,13 @@ def hf_files(repo, fmt, models_dir, host, sysm, gpu_ok=True):
     entries_ = []
     if fmt == "gguf":
         info["arch"] = (d.get("gguf") or {}).get("architecture")
+        mms = {s["rfilename"].lower(): [s["rfilename"], s["size"], (s.get("lfs") or {}).get("sha256")] for s in sib
+               if "/" not in s["rfilename"] and s["rfilename"].lower().startswith("mmproj")
+               and s["rfilename"].lower().endswith(".gguf") and (s.get("lfs") or {}).get("sha256")}
+        mmproj = next((mms[k] for k in ("mmproj-f16.gguf", "mmproj-bf16.gguf", "mmproj-f32.gguf") if k in mms),
+                      next(iter(mms.values()), None))  # visión: el proyector del repositorio (F16 si lo hay)
+        if mmproj:
+            _safe_name(mmproj[0])
         for s in sib:
             fn = s["rfilename"]
             low = fn.lower()
@@ -417,7 +483,7 @@ def hf_files(repo, fmt, models_dir, host, sysm, gpu_ok=True):
                 name.lower().removesuffix("-gguf")) else quant
             entries_.append({"id": _hf_id(repo, fn), "name": f"{name.removesuffix('-GGUF')} · {quant or fn}",
                              "label": quant or fn, "repo": repo, "rev": rev, "file": fn, "size": s["size"],
-                             "sha256": sha, "format": "gguf", "moe": _is_moe(repo), "hf": True})
+                             "sha256": sha, "format": "gguf", "moe": _is_moe(repo), "hf": True, "mmproj": mmproj})
         entries_.sort(key=lambda e: e["size"])
     else:
         info["arch"] = cfg.get("model_type")
@@ -445,6 +511,7 @@ def hf_files(repo, fmt, models_dir, host, sysm, gpu_ok=True):
         if not (old and j and j["state"] in ("descargando", "comprobando")):
             HF[e["id"]] = e  # mientras se descarga se queda la revisión con la que empezó
         f, why = fit(e, host, sysm, gpu_ok)
+        inst = is_installed(e, models_dir)
         info["variants"].append({"id": e["id"], "label": e["label"], "name": e["name"], "size": e["size"], "fit": f,
-                                 "why": why, "installed": is_installed(e, models_dir), "job": public(j)})
+                                 "why": why, "installed": inst, "job": public(j), **vision_view(e, models_dir, inst)})
     return info

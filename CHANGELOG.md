@@ -2,6 +2,11 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.6 (10 de diciembre de 2026)
+
+- **Imágenes con el modelo local**: los modelos locales con visión (Qwen 3.5 y 3.6, Gemma 4, MedGemma…) ya pueden ver las imágenes que adjuntas. Al descargarlos desde ⬇ Descargar… se baja también su proyector de visión (`mmproj`); a los que ya tenías se les añade con el botón **👁 Añadir visión**, que descarga sólo ese archivo. Antes Miolo rechazaba cualquier imagen con un modelo local.
+- Miolo automático también puede recurrir al modelo local para preguntas con imágenes si este tiene visión.
+
 ## 2.0.5 (8 de diciembre de 2026)
 
 - **Borrar una pregunta**: elimina de la sesión esa pregunta y su respuesta; el resto de la conversación se queda como está. Pide confirmación antes de borrar y no se puede deshacer.

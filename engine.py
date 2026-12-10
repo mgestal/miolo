@@ -20,6 +20,7 @@ import threading
 import time
 from pathlib import Path
 
+import catalog
 import hostinfo
 
 WINDOWS = sys.platform == "win32"
@@ -240,6 +241,9 @@ class ProcessEngine:
                     "--cors-origins", f"http://127.0.0.1:{self.port}"]  # ninguna página web puede leer sus respuestas
             if backend == "cpu":
                 args += ["-ngl", "0"]
+            mmproj = catalog.find_mmproj(mp.parent, mp.name)
+            if mmproj:  # proyector de visión: el modelo podrá ver imágenes
+                args += ["--mmproj", str(mmproj)]
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         log = open(self.log_path, "w", encoding="utf-8", errors="replace")
         log.write(" ".join(f'"{a}"' if " " in a else a for a in args) + "\n\n")

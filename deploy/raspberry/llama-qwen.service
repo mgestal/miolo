@@ -4,12 +4,13 @@ Description=LLM local (llama.cpp llama-server), arrancado bajo demanda por la we
 [Service]
 # Valores por defecto; la web los sobrescribe en ~/.config/llm-web/llama.env
 # (modelo, contexto e hilos se eligen en la ventana «Modelos»).
-Environment=LLM_MODEL=%h/llm/models/Qwen3.5-4B-Q4_K_M.gguf LLM_CTX=16384 LLM_THREADS=4
+Environment=LLM_MODEL=%h/llm/models/Qwen3.5-4B-Q4_K_M.gguf LLM_CTX=16384 LLM_THREADS=4 LLM_MMPROJ_ARGS=
+# LLM_MMPROJ_ARGS: «--mmproj <ruta>» si el modelo tiene proyector de visión (sin llaves: vacío = ningún argumento)
 EnvironmentFile=-%h/.config/llm-web/llama.env
 # --no-repack: ahorra ~1 GB de RAM con la misma velocidad en la Raspberry Pi 5
 ExecStart=%h/llm/llama.cpp/build/bin/llama-server \
   -m ${LLM_MODEL} -c ${LLM_CTX} -t ${LLM_THREADS} \
-  --host 127.0.0.1 --port 8081 -np 1 --no-repack --jinja --no-ui --metrics
+  --host 127.0.0.1 --port 8081 -np 1 --no-repack --jinja --no-ui --metrics $LLM_MMPROJ_ARGS
 Restart=on-failure
 RestartSec=5
 Nice=5

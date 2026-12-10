@@ -179,7 +179,14 @@ def write_env(cfg):
         "# Generado por Miolo (no editar a mano: usa Ajustes en la web)\n"
         f"LLM_MODEL={MODELS_DIR / cfg['model']}\n"
         f"LLM_CTX={int(cfg['ctx'])}\n"
-        f"LLM_THREADS={int(cfg['threads'])}\n"))
+        f"LLM_THREADS={int(cfg['threads'])}\n"
+        f"LLM_MMPROJ_ARGS={mmproj_args(cfg['model'])}\n"))
+
+
+def mmproj_args(name):
+    """«--mmproj <ruta>» si el modelo tiene proyector de visión (la unidad systemd lo usa como $LLM_MMPROJ_ARGS)."""
+    p = catalog.find_mmproj(MODELS_DIR, name)
+    return f"--mmproj {p}" if p and " " not in str(p) else ""
 
 
 def save_config(cfg):
@@ -254,6 +261,7 @@ def model_info(pid):
             "slots": props.get("total_slots"),
             "build": props.get("build_info"),
             "loaded_file": Path(props.get("model_path", "")).name or None,
+            "vision": bool((props.get("modalities") or {}).get("vision")),
         })
     except Exception:
         pass
@@ -265,6 +273,17 @@ def model_info(pid):
     if info.get("n_ctx"):
         model_cache.update(key=pid, info=info)
     return info
+
+
+def local_vision(cfg=None, running=None):
+    """¿Ve imágenes el modelo local? Si está cargado, lo dice llama-server (/props); si no, si tiene mmproj."""
+    cfg = cfg or load_config()
+    if running is None:
+        running = service_metrics()["state"] == "active"
+    info = model_cache.get("info") or {}
+    if running and info.get("loaded_file") == Path(cfg["model"]).name and "vision" in info:
+        return bool(info["vision"])
+    return bool(catalog.find_mmproj(MODELS_DIR, cfg["model"]))
 
 
 def llm_counters():
@@ -395,6 +414,7 @@ def status(user=None):
             st["counters"] = llm_counters()
         if cfg["idle_minutes"] > 0:
             st["idle_left_s"] = max(0, round(cfg["idle_minutes"] * 60 - (time.time() - last_activity)))
+    st["model"]["vision"] = local_vision(cfg, svc["state"] == "active")
     return st
 
 
@@ -459,7 +479,7 @@ def local_state():
     ready = service_metrics()["state"] == "active" and llm_health() == "ok"
     info = model_cache.get("info") or {}
     return {"ready": ready, "file": cfg["model"], "name": modelname_local(cfg["model"]),
-            "ctx": info.get("n_ctx") or cfg["ctx"], "host": hostinfo.label()}
+            "ctx": info.get("n_ctx") or cfg["ctx"], "host": hostinfo.label(), "vision": ready and local_vision(cfg, True)}
 
 
 router.init(usage_records, lambda pid, mid, tz: local_daily_count(pid, mid, tz),
@@ -506,7 +526,8 @@ def models_catalog(user=None):
         models.append({"provider": "local", "id": m["file"], "key": "local:" + m["file"], "name": modelname_local(m["file"]),
                        "file_size": m["size"], "quant": quant_of(m["file"]), "context": cfg["ctx"],
                        "context_loaded": info.get("n_ctx") if info.get("loaded_file") == m["file"] else None,
-                       "reasoning": bool(re.search(r"qwen3|deepseek|qwq|thinking", m["file"], re.I)), "vision": False,
+                       "reasoning": bool(re.search(r"qwen3|deepseek|qwq|thinking", m["file"], re.I)),
+                       "vision": bool(catalog.find_mmproj(MODELS_DIR, m["file"])),
                        "available": True, "size": providers.param_size(m["file"]), "listed": True})
     models += providers.catalog_view()
     for m in models:
@@ -3278,8 +3299,9 @@ class Handler(BaseHTTPRequestHandler):
                         time.sleep(1)
                 prov.after_chat()
             else:
-                if has_images:
-                    return self.err(400, "El modelo local no admite imágenes. Elige en Ajustes un modelo en la nube con visión 👁.")
+                if has_images and not local_vision():
+                    return self.err(400, "El modelo local no admite imágenes: le falta el proyector de visión (mmproj). "
+                                         "Descárgalo en 🤖 Modelos o elige un modelo con visión 👁.")
                 rec["_t0"] = time.time()
                 upstream, error = self.open_local(payload)
         except (BrokenPipeError, ConnectionResetError):
@@ -3507,8 +3529,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.sse_send({"llm_notice": {"type": "auto_try", "name": c["name"], "provider": c["provider"], "wait": wait_first}})
                 if local:
-                    if has_images or llm_health() != "ok":
+                    if llm_health() != "ok":
                         error = (503, "El modelo local está detenido: arráncalo con «Arrancar modelo».")
+                    elif has_images and not local_vision():
+                        error = (400, "El modelo local no admite imágenes.")
                     else:
                         rec["_t0"] = time.time()
                         upstream, error = self.open_local(self.local_memory(payload, mem_blk, mem_blk_l))
