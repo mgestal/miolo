@@ -283,6 +283,20 @@ logged_in = lambda: False            # noqa: E731
 CONF = None
 DEFAULTS = {"on": False, "all": False, "awake": True, "ac_only": True}
 wake = threading.Event()
+announce_lock = threading.Lock()  # «hello» y «bye» en orden: un «hello» en curso no vuelve a dar de alta tras un «bye»
+
+
+def _announce(body):
+    """Se anuncia al servidor sólo si compartir sigue activado (lo comprueba con el candado cogido)."""
+    with announce_lock:
+        if not conf()["on"]:
+            return None
+        return _call("hello", body)
+
+
+def _bye():
+    with announce_lock:
+        _call("bye", {})
 state = {"active": False, "error": None, "served": 0, "last": None, "all_ok": None, "why": None}
 HELLO_EVERY = 60
 FLUSH_EVERY = 0.3
@@ -305,16 +319,16 @@ def set_conf(b):
     tmp.write_text(json.dumps(c), encoding="utf-8")
     os.replace(tmp, CONF)
     if was_on and not c["on"] and logged_in():  # que deje de ofrecerse ya, sin esperar a que acabe la espera larga
-        threading.Thread(target=lambda: _quiet_call("bye"), daemon=True).start()
+        threading.Thread(target=lambda: _quiet(_bye), daemon=True).start()
     if c["on"] and logged_in() and not _why_not(c):  # anunciar ya las opciones nuevas («Todos»…), sin esperar al bucle
-        threading.Thread(target=lambda: _quiet_call("hello", dict(local_state() or {}, all=c["all"])), daemon=True).start()
+        threading.Thread(target=lambda: _quiet(lambda: _announce(dict(local_state() or {}, all=c["all"]))), daemon=True).start()
     wake.set()
     return status()
 
 
-def _quiet_call(path, body=None):
+def _quiet(fn):
     try:
-        _call(path, body or {})
+        fn()
     except Exception:
         pass
 
@@ -415,10 +429,7 @@ def _loop():
             if why:
                 awake.set(False)
                 if announced and logged_in():
-                    try:
-                        _call("bye", {})
-                    except Exception:
-                        pass
+                    _quiet(_bye)
                 announced = False
                 state.update(active=False, why=None if why == "desactivado" else why)
                 wake.wait(30)
@@ -427,7 +438,9 @@ def _loop():
             awake.set(c["awake"])
             ls = local_state() or {}
             if time.time() - last_hello > HELLO_EVERY or not announced:
-                d = _call("hello", dict(ls, all=c["all"]))
+                d = _announce(dict(ls, all=c["all"]))
+                if d is None:  # lo acaban de desactivar
+                    continue
                 last_hello, announced = time.time(), True
                 state.update(active=True, error=None, why=None, all_ok=d.get("all_ok"))
             if owner_busy() or ls.get("state") not in ("ready", "stopped") or \

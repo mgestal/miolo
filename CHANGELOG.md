@@ -2,6 +2,10 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.8 (10 de diciembre de 2026)
+
+- **Miolo MyNetwork**: al desmarcar «Compartir mi modelo local», el equipo deja de ofrecerse siempre. Antes, a veces se volvía a anunciar al servidor justo después y seguía recibiendo preguntas.
+
 ## 2.0.7 (10 de diciembre de 2026)
 
 - **Miolo MyNetwork**: un modo nuevo en ✨ Miolo automático que usa sólo los **modelos de casa**: el modelo local de los PC y Mac con Miolo de escritorio que lo comparten con el servidor, y el del propio servidor. Nunca usa la nube. Así, desde la web o el móvil se puede preguntar al modelo grande del ordenador de casa.
