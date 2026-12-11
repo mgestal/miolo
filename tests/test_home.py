@@ -16,6 +16,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import _env
+import keystore  # noqa: E402  (después de _env: carpeta de claves temporal)
 
 RECEIVED = []
 PROCS, FAKE = [], None
@@ -303,7 +304,7 @@ class WebKeysTest(unittest.TestCase):
                            headers={"X-Forwarded-For": "8.8.8.8", "X-Forwarded-Proto": "https"})
         self.assertEqual(code, 200, r)
         f = _env.TMP / "keys-srv-home" / "openrouter.key"
-        self.assertEqual(f.read_text().strip(), "sk-prueba-ana")
+        self.assertEqual(keystore.read(f), "sk-prueba-ana")  # en Windows, cifrada con DPAPI (openrouter.key.dpapi)
         if sys.platform != "win32":
             self.assertEqual(f.stat().st_mode & 0o777, 0o600)
         code, ks = ANA.call("GET", "api/keys")
@@ -311,7 +312,7 @@ class WebKeysTest(unittest.TestCase):
         self.assertTrue(k["set"])
         self.assertNotIn("sk-prueba-ana", json.dumps(ks))  # nunca se devuelve
         self.assertEqual(ANA.call("DELETE", "api/keys/or")[0], 200)  # 127.0.0.1: red local
-        self.assertFalse(f.exists())
+        self.assertIsNone(keystore.read(f))
 
 
 if __name__ == "__main__":
