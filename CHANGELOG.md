@@ -2,6 +2,10 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.9 (11 de diciembre de 2026)
+
+- **Adjuntos de texto sin límite de tamaño** (antes, 1 MB). Si el archivo no cabe en el contexto del modelo, conviene elegir uno de contexto amplio.
+
 ## 2.0.8 (10 de diciembre de 2026)
 
 - **Miolo MyNetwork**: al desmarcar «Compartir mi modelo local», el equipo deja de ofrecerse siempre. Antes, a veces se volvía a anunciar al servidor justo después y seguía recibiendo preguntas.

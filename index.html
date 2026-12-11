@@ -2046,7 +2046,7 @@ $("exportPdf").onclick = () => {
 };
 
 /* ---------- adjuntos ---------- */
-const MAX_FILE = 1024*1024, MAX_PDF = 25*1024*1024, MAX_IMG = 15*1024*1024;
+const MAX_PDF = 25*1024*1024, MAX_IMG = 15*1024*1024;  // los de texto, sin límite
 const canVision = () => isRemote() ? !!st.remote?.vision : !!st.model?.vision;  // local: si tiene proyector de visión (mmproj)
 function renderChips(){
   $("chips").innerHTML = attachments.map((f,i) => f.kind === "image"
@@ -2070,7 +2070,6 @@ async function fileToText(f){
     if (r.error) throw new Error(`«${f.name}»: ${r.error}`);
     return {text: r.text, pdf: true, truncated: r.truncated};
   }
-  if (f.size > MAX_FILE) throw new Error(`«${f.name}» es demasiado grande (${fmtB(f.size)}, máx. ${fmtB(MAX_FILE)}).`);
   const text = await f.text();
   if (/\u0000/.test(text.slice(0, 4096))) throw new Error(`«${f.name}» no parece un archivo de texto, PDF ni imagen.`);
   return {text, pdf: false};
