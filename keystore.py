@@ -1,7 +1,8 @@
 """Claves de los servicios en la nube (OpenRouter, Gemini, Tavily…): dónde se guardan y cómo se leen.
 
-* En la Raspberry (servidor) cada clave es un fichero de texto en ~/.config/llm-web/<nombre>.key con permisos 600,
-  que pone a mano el administrador. La web nunca las muestra ni las recibe.
+* En la Raspberry (servidor) cada clave es un fichero de texto en ~/.config/llm-web/<nombre>.key con permisos 600.
+  Lo puede poner a mano el administrador o escribirlo desde la web (Menú → Configuración → Claves de servicios,
+  sólo el administrador y sólo por https, Tailscale o la red local). La web nunca las muestra.
 * En la versión de escritorio para Windows se escriben desde Ajustes y se guardan cifradas con la cuenta de
   Windows (DPAPI): el fichero <nombre>.key.dpapi sólo lo puede descifrar el mismo usuario en el mismo PC.
   En macOS y Linux de escritorio se guardan como en el servidor (fichero con permisos 600 en la carpeta del usuario).

@@ -70,6 +70,7 @@ aside .top button{flex:1}
 header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
 .titlebox{display:flex;align-items:center;gap:8px;flex:1 1 140px;min-width:140px;margin-right:auto}
 #mhealth{flex:none;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:help}
+#hmServe{color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help}
 @media (max-width:700px){#mhealth{display:none}}
 #gauges{display:inline-flex;gap:2px;align-items:center}
 #gauges[hidden]{display:none}
@@ -278,7 +279,8 @@ pre code{padding:0;background:none}
 a.mdlink:hover{text-decoration-thickness:2px}
 .mdtable{overflow-x:auto;margin:6px 0}.msg .mdtable table{border-collapse:collapse;font-size:.95em}.msg .mdtable th,.msg .mdtable td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;word-break:normal;overflow-wrap:normal}.msg .mdtable th{background:var(--code);text-align:left}.msg ul,.msg ol{margin:4px 0;padding-left:1.4em}.msg li{margin:2px 0}.stats .mcont{padding:1px 6px;font-size:inherit;color:inherit}.msg .mathblk{overflow-x:auto;overflow-y:hidden;margin:0}.msg .mathblk .katex-display{margin:.2em 0}.msg .katex{font-size:1.08em}.msg hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 footer{padding:8px 14px 10px;background:var(--panel);border-top:1px solid var(--line)}
-#chips{max-width:var(--colw,48em);margin:0 auto;display:flex;flex-wrap:wrap;gap:6px}
+#chips{max-width:var(--colw,48em);margin:0 auto;display:flex;flex-wrap:wrap;gap:6px;max-height:6.6em;overflow-y:auto}  /* muchos adjuntos: barra de desplazamiento, sin tapar la caja de texto */
+@media (max-width:700px){#chips{max-height:4.4em}}
 #chips:not(:empty){margin-bottom:6px}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 10px}
 footer form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--colw,48em)) minmax(0,1fr);gap:10px;align-items:end}
@@ -400,11 +402,38 @@ dialog .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin
 #impbar.show{display:flex}
 #impbar button{background:#fff;color:#000;border-color:#fff}
 #profDd .menu{min-width:220px}
+#profDd .menu .msub button{white-space:nowrap}
+#mCfg .mchev{margin-left:auto;transform:rotate(-90deg);transition:transform .15s}
+#mCfg[aria-expanded=true] .mchev{transform:none}
+.msub{margin:0 0 2px 14px;padding-left:4px;border-left:2px solid var(--line)}
+#aboutDlg{width:min(400px,94vw);text-align:center}
+#aboutDlg .ablogo{display:block;margin:6px auto 4px}
+#aboutDlg h2{margin:4px 0 2px;font-size:26px}
+#aboutDlg .btag b{color:var(--accent)}
+#aboutDlg .abver{margin:12px 0 4px;font-weight:600}
+#aboutDlg .ablinks{display:flex;gap:6px 14px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px}
+#aboutDlg .ablinks a{display:inline-flex;align-items:center;gap:5px}
 table.users{width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:14px}
-table.users th,table.users td{text-align:left;padding:5px 6px;white-space:nowrap;border-bottom:1px solid var(--line);vertical-align:middle}
+table.users th,table.users td{text-align:left;padding:4px 5px;white-space:nowrap;border-bottom:1px solid var(--line);vertical-align:middle}
 table.users th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 table.users td.acts2{white-space:nowrap;text-align:right}
 table.users td.acts2 button{padding:2px 7px;font-size:12.5px}
+table.users td.acts2 .udel{color:var(--danger)}
+table.users td:first-child{white-space:normal;max-width:250px}
+table.users .udev{flex-wrap:wrap;white-space:normal}
+table.users .check{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;cursor:pointer}
+@media (max-width:700px){  /* móvil: cada usuario es una ficha, sin barra horizontal */
+  table.users thead{display:none}
+  table.users,table.users tbody{display:block}
+  table.users tr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+  table.users td{display:block;border:0;padding:1px 0;white-space:normal}
+  table.users td:first-child,table.users td.acts2{flex:1 1 100%}
+  table.users td:nth-child(3)::before{content:"Sesiones: ";color:var(--muted)}
+  table.users td:nth-child(4){min-width:0!important;max-width:none!important}
+  table.users td:nth-child(4) br{display:none}
+  table.users td:nth-child(4) .muted::before{content:" "}
+  table.users td.acts2{text-align:left;white-space:normal;padding-top:4px}
+}
 .badge{font-size:11.5px;padding:1px 7px;border-radius:9px;background:var(--accent-soft)}
 .badge.admin{background:var(--accent);color:#fff}
 .newuser{display:grid;grid-template-columns:1fr 1fr auto auto;gap:6px;align-items:center}
@@ -412,6 +441,9 @@ table.users td.acts2 button{padding:2px 7px;font-size:12.5px}
 @media (max-width:560px){.newuser{grid-template-columns:1fr 1fr}}
 dialog.wide{width:min(980px,96vw)}
 dialog.wide form{overflow-x:auto}
+#usersDlg{width:min(1180px,96vw)}
+.dlgx{position:absolute;top:10px;right:10px;padding:6px;min-height:0;line-height:0}
+.dlgx .ic{width:18px;height:18px}
 :root{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#9aa3ad}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--s7:#6b7480}}
 :root[data-theme=dark]{--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--s7:#6b7480}
@@ -457,6 +489,7 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 .seg label{white-space:nowrap}
 #cfgAdmin .seg{flex-wrap:nowrap;gap:6px}
 #cfgAdmin .seg label{flex:1 1 auto;justify-content:center;padding:7px 8px;min-width:0}
+@media (max-width:560px){#cfgAdmin .seg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#cfgAdmin .seg label{justify-content:flex-start;padding:7px 8px;font-size:13.5px;white-space:normal;line-height:1.2}#cfgAdmin .seg label .ic{display:none}}  /* móvil: los cuatro modos en dos filas */
 #srcAuto{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:6px;margin-bottom:6px}
 #srcAuto label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:8px 10px;cursor:pointer;font-weight:400;white-space:normal}
 #srcAuto label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
@@ -466,12 +499,10 @@ dialog .row .limbox button{padding:2px 9px;font-size:12.5px}
 #srcAuto small{display:block;color:var(--muted);font-size:12px;line-height:1.35;margin-top:2px}
 #srcAuto .seeprev{margin-top:4px;padding:1px 0;border:0;background:none;color:var(--accent);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
 #srcAuto .seeprev .ic{width:12px;height:12px}
-#autoPrev .hmrow{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line)}
-#autoPrev .hmrow input{margin-top:3px}#autoPrev .hmrow .hmst{font-size:12px;color:var(--muted)}
-#cfgHomeList .hmadm{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:3px 0;border-top:1px solid var(--line)}
-#cfgHomeList .hmadm:first-child{border-top:0}
-#autoPrev{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:6px;font-size:13px;background:var(--panel)}
-#autoPrev .aphead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+#autoPrev .hmrow,#homePick .hmrow{font-weight:400;white-space:normal;display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line)}
+#autoPrev .hmrow input,#homePick .hmrow input{margin-top:3px;width:auto;flex:none}#autoPrev .hmrow .hmst,#homePick .hmrow .hmst{font-weight:400;font-size:12px;color:var(--muted)}
+#autoPrev,#homePick{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:6px;font-size:13px;background:var(--panel)}
+#autoPrev .aphead,#homePick .aphead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
 #autoPrev .aprow{display:grid;grid-template-columns:110px 1fr;gap:6px;padding:3px 0;border-top:1px solid var(--line);align-items:start}
 #autoPrev .apcat{color:var(--muted);padding-top:2px}
 #autoPrev .apchips{display:flex;flex-wrap:wrap;gap:4px}
@@ -523,7 +554,14 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 .cfgpane{min-height:240px}
 .cfgpane[hidden]{display:none}
 .cfgpane .row.off{opacity:.55}
-#cfgSrvNote{margin:0 0 12px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#cfgForm{overflow-x:hidden}  /* sin barra horizontal: nada se sale, pero la barra vertical restaba unos px */
+.cfghead{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-bottom:12px}
+.cfghead h2{margin:0}
+.cfghead h2{margin-right:auto}
+.cfgtabs #cfgDetails{margin-left:auto;align-self:center;white-space:nowrap}
+@media (max-width:560px){.cfgtabs{flex-wrap:wrap}.cfgtabs #cfgDetails{margin:4px 0 6px}}
+.cfghead .cfgbtns{margin:0}
+#srcHome,#srcAutoAdmin{margin-top:8px}
 #cfgDelRow .delrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #cfgProvList .provsel{display:flex;gap:6px;flex-wrap:wrap}
 #cfgProvSel{flex:2 1 200px;min-width:0}
@@ -572,7 +610,7 @@ footer .tools{gap:4px}
 </style>
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-up" viewBox="0 0 24 24"><path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M17 14V2M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8 4 4 0 0 0 .5 6.6A4 4 0 1 0 12 18z"/><path d="M12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8 4 4 0 0 1-.5 6.6A4 4 0 1 1 12 18z"/><path d="M12 5v13"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol></svg>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-up" viewBox="0 0 24 24"><path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M17 14V2M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol><symbol id="i-install" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4.5-6.5"/></symbol><symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h1.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v2"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6M7 13h10M7 17h6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol><symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol><symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol><symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8 4 4 0 0 0 .5 6.6A4 4 0 1 0 12 18z"/><path d="M12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8 4 4 0 0 1-.5 6.6A4 4 0 1 1 12 18z"/><path d="M12 5v13"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol></svg>
 <div id="login">
   <form id="loginForm" class="lbox" autocomplete="on">
     <div class="lhead">
@@ -618,7 +656,7 @@ footer .tools{gap:4px}
 <div class="mainwrap">
   <header>
     <button id="menu" class="ghost" title="Sesiones"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
-    <div class="titlebox"><div class="trow"><h1 id="mtitle">Miolo</h1><span id="mhealth" hidden></span></div><span class="pill"><span id="dot" class="dot"></span><span id="status">…</span></span></div>
+    <div class="titlebox"><div class="trow"><h1 id="mtitle">Miolo</h1><span id="mhealth" hidden></span></div><span class="pill"><span id="dot" class="dot"></span><span id="status">…</span><span id="hmServe" hidden></span></span></div>
     <button id="power" disabled>…</button>
     <span id="gauges" hidden><button type="button" class="gauge na" id="gCpu"><svg viewBox="0 0 32 18" aria-hidden="true"><path class="gtrack" d="M4 17A12 12 0 0 1 28 17"/><path class="gval" pathLength="100" stroke-dasharray="0 100" d="M4 17A12 12 0 0 1 28 17"/><line class="gneedle" x1="16" y1="17" x2="16" y2="7" style="transform:rotate(-90deg)"/><circle class="ghub" cx="16" cy="17" r="1.8"/></svg><span class="glbl">CPU</span></button><button type="button" class="gauge na" id="gRam"><svg viewBox="0 0 32 18" aria-hidden="true"><path class="gtrack" d="M4 17A12 12 0 0 1 28 17"/><path class="gval" pathLength="100" stroke-dasharray="0 100" d="M4 17A12 12 0 0 1 28 17"/><line class="gneedle" x1="16" y1="17" x2="16" y2="7" style="transform:rotate(-90deg)"/><circle class="ghub" cx="16" cy="17" r="1.8"/></svg><span class="glbl">RAM</span></button></span>
     <span id="usageBox"><span id="webUsage" hidden></span><span id="orUsage" hidden></span><span id="cfUsage" hidden></span></span>
@@ -628,16 +666,19 @@ footer .tools{gap:4px}
       <span class="menu">
         <button id="mUpd" hidden><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span id="mUpdTxt">Nueva versión</span></button>
         <button id="mMem"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg>Mi memoria…</button>
-        <button id="mKeys" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves de servicios…</button>
-        <button id="mSrv" hidden><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg>Servidor y cuenta…</button>
+        <button id="mCfg" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Configuración<svg class="ic mchev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+        <div id="mCfgSub" class="msub" hidden>
+          <button id="mKeys" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves de servicios…</button>
+          <button id="mSrv" hidden><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg>Servidor y cuenta…</button>
+          <button id="mTg" hidden><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Avisos por Telegram…</button>
+          <button id="mImp"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Importar configuración…</button>
+          <button id="mExp"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Exportar configuración…</button>
+        </div>
         <button id="mPw"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Cambiar contraseña</button>
         <button id="mManual"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Manual</button>
+        <button id="mAbout"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Acerca de Miolo</button>
         <button id="mUsage"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Uso…</button>
         <button id="mUsers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>Usuarios…</button>
-        <button id="mTg" hidden><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Avisos por Telegram…</button>
-        <button id="mExp"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Exportar configuración…</button>
-        <button id="mImp"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Importar configuración…</button>
-        <button id="mAs"><svg class="ic" aria-hidden="true"><use href="#i-login"/></svg>Conectarse como…</button>
         <button id="mBack"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Volver a mi usuario</button>
         <div class="themesel" title="Apariencia de la web en este navegador">
           <button type="button" data-theme="auto" title="Igual que el sistema"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg>Auto</button><button type="button" data-theme="light"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg>Claro</button><button type="button" data-theme="dark"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg>Oscuro</button>
@@ -698,35 +739,51 @@ footer .tools{gap:4px}
 
 <dialog id="cfgDlg">
   <form method="dialog" id="cfgForm">
-    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 id="cfgTitle" style="margin:0">Modelos</h2><a href="modelos" target="_blank" rel="noopener" id="cfgDetails" style="font-size:13.5px;color:var(--accent);display:inline-flex;align-items:center;gap:5px"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Detalles de los modelos <svg class="ic" aria-hidden="true"><use href="#i-external"/></svg></a></div>
-    <div class="cfgtabs" role="tablist"><button type="button" role="tab" data-tab="model" class="on">Modelo</button><button type="button" role="tab" data-tab="srv" id="tabSrv">Servidor</button><button type="button" role="tab" data-tab="nav">Este navegador</button></div>
+    <div class="cfghead"><h2 id="cfgTitle">Modelos</h2>
+      <div class="btns cfgbtns"><button value="cancel" formnovalidate>Cancelar</button><button id="cfgSave" value="save">Guardar</button><button id="cfgApply" value="apply" class="primary">Guardar y reiniciar modelo</button></div></div>
+    <div class="cfgtabs" role="tablist"><button type="button" role="tab" data-tab="model" class="on">Modelo</button><button type="button" role="tab" data-tab="srv" id="tabSrv">Modelo local</button><button type="button" role="tab" data-tab="nav">Este dispositivo</button><a href="modelos" target="_blank" rel="noopener" id="cfgDetails" style="font-size:13.5px;color:var(--accent);display:inline-flex;align-items:center;gap:5px"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Detalles de los modelos <svg class="ic" aria-hidden="true"><use href="#i-external"/></svg></a></div>
     <div class="cfgpane" data-pane="model">
     <div id="cfgAdmin">
     <div class="row"><label>Tu modelo (para todas tus sesiones)</label>
       <div class="msearch"><input id="cfgFind" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Buscar en todos los proveedores: «qwen», «imágenes», «razona»…" aria-label="Buscar modelo">
         <div id="cfgFindRes" hidden></div></div>
       <div class="seg">
-        <label id="srcAutoLbl" title="Miolo elige el modelo en cada pregunta"><input type="radio" name="cfgSrc" value="auto"> <svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg> Miolo automático</label>
         <label title="El modelo de este equipo: las preguntas no salen de él"><input type="radio" name="cfgSrc" value="local"> <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg> Local</label>
         <label id="srcOrLbl" title="Eliges tú un modelo gratuito concreto de un proveedor en la nube"><input type="radio" name="cfgSrc" value="cloud"> <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg> Nube gratis</label>
+        <label id="srcHomeLbl" hidden title="Los modelos de casa: equipos que comparten su modelo con el servidor"><input type="radio" name="cfgSrc" value="home"> <svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg> MyNetwork</label>
+        <label id="srcAutoLbl" title="Miolo elige el modelo en cada pregunta"><input type="radio" name="cfgSrc" value="auto"> <svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg> Miolo automático</label>
       </div>
       <div id="srcAuto" hidden role="radiogroup" aria-label="Perfil automático"></div>
       <div id="autoPrev" hidden></div>
       <div class="help" id="srcAutoHelp" hidden>Miolo elige en cada pregunta el modelo gratuito más adecuado según lo que preguntas (código, razonamiento, imágenes, longitud), lo que queda de cada cupo y la velocidad medida. Si el elegido falla, prueba con el siguiente. Debajo de cada respuesta verás qué modelo contestó y por qué.</div>
-      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select><button type="button" id="cfgDl" class="adminonly" title="Descargar modelos de Hugging Face (con lo que cabe en este equipo)"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar…</button></div>
-      <div class="help" id="cfgNoModels" hidden>Todavía no hay ningún modelo local. Pulsa <b>Descargar…</b> para elegir uno según la memoria de este equipo.</div>
+      <div id="srcLocal" style="display:flex;gap:6px"><select id="cfgModel" style="flex:1;min-width:0" aria-label="Modelo local"></select></div>
+      <div class="help" id="cfgNoModels" hidden>Todavía no hay ningún modelo local. Pulsa <b>Descargar…</b> en la pestaña <b>Modelo local</b> para elegir uno según la memoria de este equipo.</div>
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
         <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Actualizar lista</button></div>
         <div class="help" id="cfgRemoteInfo" style="margin-top:4px"></div>
         <div id="cfgLimits" class="limbox" hidden></div>
         <div class="help">☁ Gratuitos y ejecutados en la nube: las preguntas salen de este equipo.</div></div>
+      <div id="srcAutoAdmin" hidden>
+    <div class="row" id="cfgProvRow"><label for="cfgProvSel">Proveedores que usa Miolo automático <span class="muted small" style="font-weight:400">(para todos)</span></label>
+      <div id="cfgProvList"><div class="provsel"><select id="cfgProvSel" aria-label="Proveedor"></select><select id="cfgProvState" aria-label="Uso del proveedor"></select></div>
+        <div class="help" id="cfgProvInfo"></div></div>
+      <span class="help">Para todas las personas. <b>Automático</b>: Miolo automático puede elegir sus modelos. <b>Sólo a mano</b>: sus modelos se ven en «Nube gratis», pero Miolo automático no los usa. <b>Desinstalado</b>: desaparece de toda la app (modelos, cupos, claves); la clave se conserva y se puede volver a instalar aquí (también la quita de «Nube gratis»).</span></div>
+      </div>
+      <div id="srcHome" hidden>
+        <div id="homePick"></div>
+      </div>
       <div class="help" id="cfgShared">Cada usuario elige su modelo: el cambio sólo te afecta a ti. Los límites de cada proveedor sí se comparten entre todos. El modelo local es uno solo para todos: si otra persona le está preguntando, tu pregunta espera a que termine.</div>
       <label class="check adminonly" id="cfgDefaultLbl" style="font-weight:400;margin-top:4px;white-space:normal;align-items:flex-start"><input type="checkbox" id="cfgDefault"> Usarlo también como modelo por defecto (para quien no haya elegido el suyo)</label>
       <div class="help adminonly" id="cfgDefaultInfo"></div>
-      <span class="help localonly adminonly" id="cfgModelsHelp">Archivos .gguf de la carpeta de modelos del servidor (<code>MODELS_DIR</code>). Descárgalos con <b>Descargar…</b> o copia ahí otros para que aparezcan.</span></div>
+      <span class="help localonly adminonly" id="cfgModelsHelp">Archivos .gguf de la carpeta de modelos del servidor (<code>MODELS_DIR</code>). Descárgalos en la pestaña <b>Modelo local</b> o copia ahí otros para que aparezcan.</span></div>
     </div></div>
     <div class="cfgpane" data-pane="srv" hidden>
-    <p class="help" id="cfgSrvNote" hidden>Son los ajustes del modelo local de este equipo. Ahora usas un modelo en la nube: para cambiarlos, elige <b>Local</b> en la pestaña <b>Modelo</b>.</p>
+    <div class="row" id="cfgDlRow"><label>Modelos de este equipo</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="cfgDl" title="Descargar modelos de Hugging Face (con lo que cabe en este equipo)"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar…</button><button type="button" id="cfgHf"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Buscar en Hugging Face…</button></div>
+      <span class="help"><b>Descargar…</b> abre el catálogo con lo que cabe en este equipo; <b>Buscar en Hugging Face…</b>, el mismo catálogo con el buscador de más modelos (de autores de confianza y sin probar con Miolo).</span></div>
+    <div class="row localonly adminonly" id="cfgDelRow"><label>Modelo local seleccionado</label>
+      <div class="delrow"><span id="cfgDelName"></span><button type="button" id="cfgDel" class="danger" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar del disco</button></div>
+      <span class="help">Borra el archivo del disco para todos. Para volver a usarlo habría que descargarlo otra vez.</span></div>
     <div class="row localonly adminonly"><label for="cfgCtx">Tamaño de contexto (tokens)</label><select id="cfgCtx"></select>
       <span class="help">Más contexto = conversaciones más largas pero más RAM por cada 1.000 tokens: Qwen3-4B ≈ 150 MB, Qwen3.5-4B ≈ 35 MB.</span></div>
     <div class="row localonly adminonly"><label for="cfgThreads">Hilos de CPU</label><input type="number" id="cfgThreads" min="1" max="4">
@@ -735,19 +792,19 @@ footer .tools{gap:4px}
         <option value="auto">Automático (la gráfica si se puede usar)</option><option value="vulkan">Tarjeta gráfica (Vulkan)</option><option value="cpu">Sólo el procesador</option></select>
       <span class="help" id="cfgBackendHelp"></span></div>
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
-    <div class="row localonly adminonly" id="cfgDelRow"><label>Modelo local seleccionado</label>
-      <div class="delrow"><span id="cfgDelName"></span><button type="button" id="cfgDel" class="danger" title="Eliminar del disco el modelo seleccionado"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Eliminar del disco</button></div>
-      <span class="help">Borra el archivo del disco para todos. Para volver a usarlo habría que descargarlo otra vez.</span></div>
-    <div class="row adminonly" id="cfgProvRow"><label for="cfgProvSel">Proveedores en la nube</label>
-      <div id="cfgProvList"><div class="provsel"><select id="cfgProvSel" aria-label="Proveedor"></select><select id="cfgProvState" aria-label="Uso del proveedor"></select></div>
-        <div class="help" id="cfgProvInfo"></div></div>
-      <span class="help">Para todas las personas. <b>Automático</b>: Miolo automático puede elegir sus modelos. <b>Sólo a mano</b>: sus modelos se ven en «Nube gratis», pero Miolo automático no los usa. <b>Desinstalado</b>: desaparece de toda la app (modelos, cupos, claves); la clave se conserva y se puede volver a instalar aquí.</span></div>
-    <div class="row adminonly" id="cfgHomeRow" hidden><label>Equipos de casa</label>
-      <div id="cfgHomeList"></div>
-      <span class="help">Equipos de Miolo de escritorio que comparten su modelo con este servidor (Miolo MyNetwork). Su dueño siempre puede usarlos; marca <b>Para todos</b> para que también los usen las demás personas cuando el dueño lo pida. Sus preguntas se procesan en ese equipo.</span></div>
-    <div class="row adminonly" id="cfgHfRow"><label>Más modelos</label>
-      <div><button type="button" id="cfgHf"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Buscar en Hugging Face…</button></div>
-      <span class="help">Abre el catálogo de <b>Descargar…</b> con el buscador: los modelos de siempre y, debajo, los que encuentres en Hugging Face (de autores de confianza y sin probar con Miolo).</span></div>
+  <div id="shareBox" hidden>
+    <h3 style="margin:14px 0 4px;font-size:15px;padding-top:10px;border-top:1px solid var(--line)">🏠 Compartir el modelo de este equipo</h3>
+    <div class="help" id="shareNoSrv" hidden>Para compartirlo con tu servidor Miolo (modo <b>MyNetwork</b> de su web), conéctate antes en <b>Menú → Configuración → Servidor y cuenta…</b></div>
+    <div id="shareIn">
+    <div class="row"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="shOn"><span>Compartir mi modelo local con el servidor <span class="small muted" style="font-weight:400">— lo usa el modo <b>MyNetwork</b> de la web del servidor. Si el modelo está parado, se arranca al llegar una pregunta.</span></span></label></div>
+    <div id="shOpts">
+      <div class="row"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="shAll"><span>También para las demás personas del servidor <span class="small muted" style="font-weight:400">— sus preguntas se procesan en este equipo. Cada persona decide si lo usa.</span></span></label></div>
+      <div class="row"><label class="check"><input type="checkbox" id="shAc"><span>Sólo cuando esté enchufado</span></label></div>
+      <div class="row"><label class="check"><input type="checkbox" id="shAwake"><span>No dejar que el equipo se duerma mientras comparte</span></label></div>
+    </div>
+    <div id="shState" class="small"></div>
+    </div>
+  </div>
     </div>
     <div class="cfgpane" data-pane="nav" hidden>
     <div class="row"><label for="cfgTts">Voz para «Escuchar» las respuestas</label>
@@ -760,11 +817,6 @@ footer .tools{gap:4px}
       <span class="help">Tokens, velocidad y tiempos de cada respuesta. Se guarda en este navegador.</span></div>
     </div>
     <div id="cfgMsg" class="help"></div>
-    <div class="btns">
-      <button value="cancel" formnovalidate>Cancelar</button>
-      <button id="cfgSave" value="save">Guardar</button>
-      <button id="cfgApply" value="apply" class="primary">Guardar y reiniciar modelo</button>
-    </div>
   </form>
 </dialog>
 
@@ -795,16 +847,6 @@ footer .tools{gap:4px}
     <div class="row"><label for="sUrl">Dirección del servidor</label><input id="sUrl" type="url" placeholder="https://…/miolo" autocomplete="off" spellcheck="false"></div>
     <div class="row"><label for="sUser">Usuario</label><input id="sUser" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
     <div class="row"><label for="sPass">Contraseña</label><input id="sPass" type="password" autocomplete="current-password"></div>
-  </div>
-  <div id="shareBox" hidden>
-    <h3 style="margin:14px 0 4px">🏠 Compartir el modelo de este equipo</h3>
-    <div class="row"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="shOn"><span>Compartir mi modelo local con el servidor <span class="small muted" style="font-weight:400">— lo usa el modo <b>Miolo MyNetwork</b> de la web del servidor. Si el modelo está parado, se arranca al llegar una pregunta.</span></span></label></div>
-    <div id="shOpts">
-      <div class="row"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="shAll"><span>También para las demás personas del servidor <span class="small muted" style="font-weight:400">— hace falta además el permiso del administrador. Sus preguntas se procesan en este equipo.</span></span></label></div>
-      <div class="row"><label class="check"><input type="checkbox" id="shAc"><span>Sólo cuando esté enchufado</span></label></div>
-      <div class="row"><label class="check"><input type="checkbox" id="shAwake"><span>No dejar que el equipo se duerma mientras comparte</span></label></div>
-    </div>
-    <div id="shState" class="small"></div>
   </div>
   <div class="ferr" id="sErr"></div>
   <div class="btns"><button type="button" id="sForget" class="ghost" hidden>Olvidar servidor</button><button type="button" id="sOut" class="danger" hidden>Cerrar sesión</button><button type="button" id="sNow" hidden>Sincronizar ahora</button><button value="close">Cerrar</button><button type="button" id="sIn" class="primary">Entrar</button></div>
@@ -948,8 +990,25 @@ footer .tools{gap:4px}
   <div id="uTip" hidden></div>
 </dialog>
 <div id="sliderPop" class="spop" hidden></div>
+<dialog id="aboutDlg">
+  <form method="dialog">
+    <button value="close" class="ghost dlgx" title="Cerrar" aria-label="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <img class="ablogo" src="icons/icon.svg" alt="" width="76" height="76">
+    <h2>Miolo</h2>
+    <div class="btag small muted"><b>M</b>odelos <b>I</b>nteligentes <b>O</b>perando en <b>L</b>ocal y <b>O</b>nline</div>
+    <div class="abver" id="aboutVer"></div>
+    <div class="small muted" id="aboutWhere"></div>
+    <div class="ablinks">
+      <a href="https://github.com/mgestal/miolo" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-external"/></svg>github.com/mgestal/miolo</a>
+      <a href="https://github.com/mgestal/miolo/releases" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Novedades</a>
+      <a href="manual/" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Manual</a>
+    </div>
+    <p class="small muted" style="margin:14px 0 0">© Marcos Gestal · Software libre (licencia MIT)</p>
+  </form>
+</dialog>
 <dialog id="usersDlg" class="wide">
   <form method="dialog">
+    <button value="close" class="ghost dlgx" title="Cerrar" aria-label="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
     <h2>Usuarios</h2>
     <table class="users"><thead><tr><th>Usuario</th><th>Rol</th><th>Sesiones</th><th>Modelo</th><th>Última conexión</th><th></th></tr></thead><tbody id="usersBody"></tbody></table>
     <h2 style="font-size:15px">Nuevo usuario</h2>
@@ -961,7 +1020,6 @@ footer .tools{gap:4px}
     </div>
     <p class="help" style="margin:6px 0 0">Al entrar por primera vez se le pedirá cambiar la contraseña.</p>
     <div class="ferr" id="uErr"></div>
-    <div class="btns"><button value="close">Cerrar</button></div>
   </form>
 </dialog>
 
@@ -972,15 +1030,6 @@ footer .tools{gap:4px}
     <div class="row"><label class="check"><input type="radio" name="duMode" value="transfer" checked><span>Pasarlas a mi usuario</span></label></div>
     <div class="row"><label class="check"><input type="radio" name="duMode" value="delete"><span>Borrarlas también</span></label></div>
     <div class="btns"><button value="cancel">Cancelar</button><button value="ok" class="danger">Borrar usuario</button></div>
-  </form>
-</dialog>
-
-<dialog id="asDlg">
-  <form method="dialog">
-    <h2>Conectarse como…</h2>
-    <div class="row"><label for="asUser">Usuario</label><select id="asUser"></select>
-      <span class="help">Verás sus carpetas, sesiones y preguntas, y actuarás con su cuenta y sus permisos hasta que pulses «Volver».</span></div>
-    <div class="btns"><button value="cancel">Cancelar</button><button value="ok" class="primary">Conectarse</button></div>
   </form>
 </dialog>
 
@@ -1179,9 +1228,22 @@ async function refresh(){
   p.hidden = isRemote() && !on;  // en la nube no hace falta arrancar el modelo local
   if (st.pending_restart){ $("noticeText").textContent = "Has cambiado el modelo, el contexto o los hilos. Reinicia el modelo para aplicarlo."; $("notice").classList.add("show"); }
   else $("notice").classList.remove("show");
+  renderHomeServing();
   renderModelBadge(); renderChatHint(); updateSamplingHints();
   updateSend(); renderInfo(); renderCtx(); renderGauges();
   $("hdrMore").classList.toggle("hasupd", $("profBtn").classList.contains("hasupd"));
+}
+// 🏠 escritorio: aviso mientras el modelo de este equipo responde una pregunta que llega del servidor (quién, no el qué)
+function renderHomeServing(){
+  const h = st.home_serving, el = $("hmServe");
+  el.hidden = !h;
+  if (!h) return;
+  const who = h.mine ? "ti (desde el servidor)" : h.user ? h.user : "alguien del servidor";
+  el.textContent = ` · 🏠 Respondiendo a ${who}…` + (h.queue ? ` (+${h.queue} en cola)` : "");
+  el.title = `Este equipo comparte su modelo con el servidor (Miolo MyNetwork) y ahora está respondiendo una pregunta ` +
+    `de ${h.mine ? "tu cuenta, hecha desde la web" : h.user || "otra persona"}, desde ${new Date(h.since * 1000).toLocaleTimeString()}. ` +
+    `Mientras tanto el modelo está ocupado y puede ir más lento.` + (h.queue ? `\nHay ${h.queue} pregunta${h.queue === 1 ? "" : "s"} más esperando.` : "") +
+    `\nNo se muestra el contenido de la pregunta. Se configura en ☁ Servidor y cuenta.`;
 }
 /* móvil: botón ⋯ con lo que no cabe en la cabecera (arrancar, Info, Modelos y el menú del perfil) */
 function proxyBtn(src, html, cls=""){
@@ -1201,6 +1263,8 @@ $("hdrMore").onclick = () => {
   box.append(proxyBtn($("infoBtn"), I("chart") + " Info: memoria, contexto y gráficas"), proxyBtn($("cfgBtn"), I("bot") + " Modelos"));
   box.append(document.createElement("hr"));
   for (const el of document.querySelectorAll("#profDd .menu > *")) {
+    if (el.id === "mCfg") continue;
+    if (el.classList.contains("msub")) { el.querySelectorAll("button").forEach(x => { if (!x.hidden) box.append(proxyBtn(x, x.innerHTML)); }); continue; }
     if (el.hidden) continue;
     if (el.classList.contains("themesel")) {
       const t = document.createElement("div"); t.className = "themesel";
@@ -1402,6 +1466,9 @@ async function openCfg(msg=""){
   if (provOf(act)) $("cfgRemote").value = act;
   $("srcOrLbl").hidden = !avail.length;
   fillAuto(act);
+  cfgSrv = me?.desktop ? await api("server").catch(() => null) : null;
+  $("srcHomeLbl").hidden = !!me?.desktop || !homeProf();  // en el escritorio, compartir está en la pestaña Modelo local
+  showShare();
   document.querySelector(`input[name=cfgSrc][value=${srcOf(act)}]`).checked = true;
   showSrc(); showRemoteInfo();
   $("cfgCtx").innerHTML = c.ctx_options.map(n => `<option value="${n}" ${n===c.config.ctx?"selected":""}>${fmtN(n)}</option>`).join("");
@@ -1428,7 +1495,7 @@ async function openCfg(msg=""){
   $("cfgFind").value = ""; renderFind();
   fillTtsCfg();
   updateCfgDel();
-  if (isAdmin){ loadProvAdmin(); loadHomeAdmin(); }
+  if (isAdmin) loadProvAdmin();
   if (!$("cfgDlg").open) $("cfgDlg").showModal();
 }
 /* Proveedores en la nube (administrador): Miolo automático / sólo a mano / desinstalado */
@@ -1472,9 +1539,10 @@ $("cfgProvState").addEventListener("change", async e => {
 });
 /* Miolo automático: perfiles que eligen el modelo en cada pregunta */
 const autoOf = act => (cfgData?.auto_profiles || []).find(p => p.key === act);
-const srcOf = act => autoOf(act) ? "auto" : provOf(act) ? "cloud" : "local";
+const srcOf = act => autoOf(act)?.home ? "home" : autoOf(act) ? "auto" : provOf(act) ? "cloud" : "local";
+const homeProf = () => (cfgData?.auto_profiles || []).find(p => p.home);
 function fillAuto(act){
-  const ps = cfgData?.auto_profiles || [], cloud = (cfgData?.providers || []).some(p => p.available);
+  const ps = (cfgData?.auto_profiles || []).filter(p => !p.home), cloud = (cfgData?.providers || []).some(p => p.available);  // MyNetwork es un modo aparte
   $("srcAutoLbl").hidden = !ps.length;
   $("srcAuto").innerHTML = ps.map(p => {
     const off = !cloud && !p.home;
@@ -1490,41 +1558,34 @@ let autoPrevFor = null;
 /* 🏠 Miolo MyNetwork: qué modelos de casa usa (los equipos que comparten y el de este servidor) */
 const HOME_ST = {ready: "listo", busy: "ocupado con su dueño", loading: "cargando el modelo", stopped: "parado: se arranca al preguntar (tarda en cargar)", battery: "con batería: no comparte"};
 async function showHomePick(){
-  const box = $("autoPrev");
-  if (autoPrevFor === "home" && !box.hidden){ box.hidden = true; autoPrevFor = null; return; }
-  autoPrevFor = "home"; box.hidden = false;
-  box.innerHTML = `<div class="aphead"><b>Modelos de casa para Miolo MyNetwork</b><span class="muted">${I("spin", "spin")}</span></div>`;
-  box.scrollIntoView({block: "nearest"});
+  const box = $("homePick");
+  box.innerHTML = `<div class="aphead"><b>Modelos usados por Miolo MyNetwork</b><span class="muted">${I("spin", "spin")}</span></div>`;
   const r = await api("home").catch(e => ({error: e.message}));
-  if (autoPrevFor !== "home") return;
   if (r.error){ box.innerHTML = `⚠️ ${esc(r.error)}`; return; }
   const all = [{...r.local, id: "local", name: r.local.name + " (este servidor)", self: true}, ...r.devices];
-  const on = id => r.chosen == null || r.chosen.includes(id);
-  box.innerHTML = `<div class="aphead"><b>Modelos de casa para Miolo MyNetwork</b><span class="muted small">usa los marcados; nunca la nube</span></div>` +
-    all.map(d => `<label class="hmrow"><input type="checkbox" class="hmck" value="${esc(d.id)}" ${on(d.id) ? "checked" : ""}><span><b>${esc(d.model || "modelo local")}</b> · ${esc(d.name)}${d.vision ? " 👁" : ""}` +
+  const on = d => d.on;  // el servidor dice cuáles usa (sin escoger: los propios y el del servidor)
+  box.innerHTML = `<div class="aphead"><b>Modelos usados por Miolo MyNetwork</b><span class="muted small">usa los marcados; nunca la nube</span></div>` +
+    all.map(d => `<label class="hmrow"><input type="checkbox" class="hmck" value="${esc(d.id)}" ${on(d) ? "checked" : ""}><span><b>${esc(d.model || "modelo local")}</b> · ${esc(d.name)}${d.vision ? " 👁" : ""}` +
       `<br><span class="hmst">${esc(d.self && d.state === "stopped" ? "parado: pulsa «Arrancar modelo» para usarlo" : HOME_ST[d.state] || d.state)}${d.busy ? ` · ${d.busy} en cola` : ""}${d.ctx ? ` · contexto ${fmtK(d.ctx)}` : ""}${d.owner && !d.self ? ` · de ${esc(d.owner)}` : ""}</span></span></label>`).join("") +
-    `<div class="help" style="margin-top:6px">${r.devices.length ? "" : "Ahora no hay ningún equipo compartiendo su modelo. "}Un equipo aparece aquí cuando su dueño marca «Compartir mi modelo local» en Miolo de escritorio (Menú → ☁ Servidor y cuenta). Primero se usa el que está listo y libre; si no, el más grande.</div>`;
+    `<div class="help" style="margin-top:6px">${r.devices.length ? "" : "Ahora no hay ningún equipo compartiendo su modelo. "}Un equipo aparece aquí cuando su dueño lo comparte desde Miolo de escritorio (🤖 Modelos → Modelo local): los tuyos, y los de otras personas si los ofrecen a todos. Los de otras personas vienen sin marcar: tus preguntas se procesarían en su equipo. Primero se usa el que está listo y libre; si no, el más grande.</div>`;
   box.querySelectorAll(".hmck").forEach(c => c.onchange = async () => {
     const chosen = [...box.querySelectorAll(".hmck")].filter(x => x.checked).map(x => x.value);
     const res = await api("home/mine", "PUT", {chosen});
     if (res.error) uiAlert(res.error);
-    else if (!chosen.length) $("cfgMsg").textContent = "Sin ningún modelo de casa marcado, Miolo MyNetwork no podrá responder.";
+    else if (!chosen.length) $("cfgMsg").textContent = "Sin ningún modelo de casa marcado, MyNetwork no podrá responder.";
   });
 }
-async function loadHomeAdmin(){
-  const r = await api("home/admin").catch(() => null);
-  const devs = r?.devices || [];
-  $("cfgHomeRow").hidden = !devs.length;
-  $("cfgHomeList").innerHTML = devs.map(d => `<div class="hmadm"><span><b>${esc(d.name || "Equipo")}</b> de ${esc(d.owner || "?")}${d.model ? ` · ${esc(d.model)}` : ""}` +
-    `<span class="muted small"> · ${d.online ? (d.all ? "lo ofrece para todos" : "sólo para su dueño") : "desconectado"}</span></span>` +
-    `<label class="check"><input type="checkbox" class="hmok" data-id="${esc(d.id)}" ${d.share_ok ? "checked" : ""}><span>Para todos</span></label></div>`).join("");
-  $("cfgHomeList").querySelectorAll(".hmok").forEach(c => c.onchange = async () => {
-    const res = await api("home/admin/" + encodeURIComponent(c.dataset.id), "PUT", {share_ok: c.checked});
-    if (res.error){ uiAlert(res.error); c.checked = !c.checked; }
-  });
+// MyNetwork (sólo en la web): los modelos que usa
+function showHome(){ showHomePick(); }
+// escritorio: compartir este equipo, al final de la pestaña Modelo local
+function showShare(){
+  const inn = !!(cfgSrv?.user && !cfgSrv.expired);
+  $("shareBox").hidden = !me?.desktop;
+  $("shareNoSrv").hidden = inn; $("shareIn").hidden = !inn;
+  if (me?.desktop && inn) loadShare();
 }
+let cfgSrv = null;  // escritorio: conexión con el servidor (para compartir el modelo)
 $("srcAuto").addEventListener("click", async e => {
-  if (e.target.closest(".seehome")){ e.preventDefault(); e.stopPropagation(); return showHomePick(); }
   const b = e.target.closest(".seeprev"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
   const id = b.dataset.prof, box = $("autoPrev");
@@ -1661,9 +1722,13 @@ $("cfgRefresh").onclick = async () => {
 };
 const cfgSrc = () => document.querySelector("input[name=cfgSrc]:checked")?.value || "local";
 function showSrc(){
-  const local = cfgSrc()==="local", auto = cfgSrc()==="auto";
-  $("srcLocal").style.display = local ? "flex" : "none"; $("srcRemote").hidden = local || auto;
+  const local = cfgSrc()==="local", auto = cfgSrc()==="auto", home = cfgSrc()==="home";
+  $("srcLocal").style.display = local ? "flex" : "none"; $("srcRemote").hidden = local || auto || home;
   $("srcAuto").hidden = $("srcAutoHelp").hidden = !auto;
+  if (!auto) $("autoPrev").hidden = true;
+  $("srcAutoAdmin").hidden = !auto || me?.role !== "admin";
+  $("srcHome").hidden = !home;
+  if (home) showHome();
   updateCfgDel();
 }
 document.querySelectorAll("input[name=cfgSrc]").forEach(r => r.addEventListener("change", showSrc));
@@ -1715,9 +1780,9 @@ function updateCfgDel(){
   $("cfgNoModels").hidden = !local || !none;
   if (!cfgBackendOk) $("cfgBackendRow").hidden = true;  // sólo en el escritorio con la versión de gráfica de llama.cpp
   if (me?.desktop) ["cfgShared","cfgDefaultLbl","cfgDefaultInfo","cfgModelsHelp"].forEach(id => $(id).hidden = true);  // un solo usuario
-  $("tabSrv").hidden = me?.role !== "admin";
+  // ajustes del modelo local: en la web, sólo el admin y con Local marcado; en el escritorio, siempre (ahí también se comparte)
+  $("tabSrv").hidden = me?.desktop ? false : me?.role !== "admin" || !local;
   if ($("tabSrv").hidden && $("tabSrv").classList.contains("on")) cfgTab("model");
-  $("cfgSrvNote").hidden = local;
   $("cfgDelName").textContent = $("cfgModel").value || "–";
 }
 let cfgBackendOk = false;
@@ -1741,7 +1806,8 @@ $("cfgDlg").addEventListener("close", async () => {
   lsSet("showStats", $("cfgStats").checked ? "1" : "0");
   lsSet("notifyDone", $("cfgNotify").checked ? "1" : "0");
   const admin = me?.role==="admin";
-  const choice = cfgSrc()==="local" ? {active:"local", ...(admin && $("cfgModel").value ? {model: $("cfgModel").value} : {})}
+  const choice = cfgSrc()==="home" ? {active: homeProf()?.key || cfgData?.my_active || cfgData?.config.active || "local"}  // escritorio: sólo se configura compartir
+    : cfgSrc()==="local" ? {active:"local", ...(admin && $("cfgModel").value ? {model: $("cfgModel").value} : {})}
     : cfgSrc()==="auto" ? {active: document.querySelector("input[name=cfgAuto]:checked")?.value || "auto:auto"} : {active: $("cfgRemote").value};
   const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked,
                          ...($("cfgBackendRow").hidden ? {} : {backend: $("cfgBackend").value})} : {};
@@ -3131,7 +3197,7 @@ function applyRole(){
   $("profName").textContent = me.as ? `${me.real} → ${me.as}` : me.user;
   $("mUsers").hidden = me.role!=="admin";
   $("mTg").hidden = me.role!=="admin" || !!me.desktop || !!me.as;
-  $("mAs").hidden = !(me.real_role==="admin" && !me.as);
+  $("mKeys").hidden = me.role!=="admin" || !!me.as;  // en el servidor, las claves de toda la web: sólo el administrador
   $("mBack").hidden = !me.as;
   $("impbar").classList.toggle("show", !!me.as);
   $("impUser").textContent = me.as || ""; $("impReal").textContent = me.real;
@@ -3140,7 +3206,7 @@ function applyRole(){
   if (me.desktop){  // versión de escritorio: sin contraseñas propias; la cuenta, si la hay, es la del servidor
     const su = me.server?.user;
     $("profName").textContent = su || "Menú"; $("profBtn").title = su ? `Conectado al servidor como ${su}` : "Memoria, claves, uso, manual y apariencia";
-    ["mPw","mUsers","mAs","mBack","mInstall"].forEach(id => $(id).hidden = true);
+    ["mPw","mUsers","mBack","mInstall"].forEach(id => $(id).hidden = true);
     $("mLogout").hidden = !su;
     $("mKeys").hidden = false; $("mSrv").hidden = false;
     document.body.classList.add("desktop");
@@ -3154,7 +3220,8 @@ async function openKeys(sel){
   const ks = await api("keys");
   if (!Array.isArray(ks)) return uiAlert(ks.error || "No se pudieron leer las claves.");
   keySlots = ks;
-  $("keysWhere").textContent = st.host?.kind === "pc" ? "Se guardan sólo en este equipo, cifradas con tu cuenta de Windows, y no se vuelven a mostrar."
+  $("keysWhere").textContent = !me?.desktop ? "Son las claves de todo el servidor (sirven a todas las personas). Se guardan en el servidor, en un archivo que sólo puede leer su usuario, y no se vuelven a mostrar."
+    : st.host?.kind === "pc" ? "Se guardan sólo en este equipo, cifradas con tu cuenta de Windows, y no se vuelven a mostrar."
     : "Se guardan sólo en este equipo, en un archivo que sólo puede leer tu usuario, y no se vuelven a mostrar.";
   const prev = sel || $("keySel").value;
   $("keySel").innerHTML = ks.map(k => `<option value="${esc(k.id)}">${esc(k.name)} — ${k.set ? "✓ registrada" : "sin registrar"}</option>`).join("");
@@ -3249,8 +3316,6 @@ async function openSrv(note){
   if (!inn || s.expired){ $("sUrl").value = s.url || ""; $("sUser").value = s.user || ""; $("sPass").value = ""; }
   $("sIn").hidden = inn && !s.expired; $("sOut").hidden = !inn; $("sNow").hidden = !inn || s.expired;
   $("sForget").hidden = inn || !s.url; $("sErr").textContent = "";
-  $("shareBox").hidden = !inn || s.expired;
-  if (inn && !s.expired) loadShare();
   if (!$("srvDlg").open) $("srvDlg").showModal();
   if (!inn) setTimeout(() => ($("sUrl").value ? $("sUser").value ? $("sPass") : $("sUser") : $("sUrl")).focus(), 50);
 }
@@ -3270,8 +3335,7 @@ function renderShare(c){
   $("shState").innerHTML = !c.on ? "" :
     c.error ? `<span class="off">⚠ ${esc(c.error)}</span>` :
     c.why ? `<span class="muted">⏸ ${esc(c.why)}</span>` :
-    c.active ? `<span class="on">✓ Compartiendo con el servidor.</span>` + (c.served ? ` Ha respondido ${fmtN(c.served)} pregunta${c.served === 1 ? "" : "s"}${c.last ? ` (la última, ${ago(c.last)})` : ""}.` : "") +
-               (c.all && c.all_ok === false ? `<br><span class="muted">Para las demás personas, falta el permiso del administrador del servidor.</span>` : "")
+    c.active ? `<span class="on">✓ Compartiendo con el servidor.</span>` + (c.served ? ` Ha respondido ${fmtN(c.served)} pregunta${c.served === 1 ? "" : "s"}${c.last ? ` (la última, ${ago(c.last)})` : ""}.` : "") 
              : `<span class="muted">Conectando con el servidor…</span>`;
 }
 async function loadShare(){ renderShare(await api("server/share").catch(() => null)); }
@@ -3545,10 +3609,21 @@ async function refreshCfgModels(){  // sólo la lista de modelos locales: lo dem
   updateCfgDel();
 }
 $("mInstall").onclick = async () => { $("profDd").classList.remove("open"); if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("mInstall").hidden = true; };
-$("profBtn").onclick = e => { e.stopPropagation(); $("profDd").classList.toggle("open"); };
+$("profBtn").onclick = e => { e.stopPropagation(); $("profDd").classList.toggle("open"); $("mCfgSub").hidden = true; $("mCfg").setAttribute("aria-expanded", false); };
 document.addEventListener("click", () => $("profDd").classList.remove("open"));
 $("mLogout").onclick = () => logout();
 $("mManual").onclick = () => window.open("manual/", "_blank", "noopener");
+$("mCfg").onclick = e => {  // Configuración: se despliega dentro del menú (también vale en pantallas táctiles)
+  e.stopPropagation();
+  const open = $("mCfgSub").hidden;
+  $("mCfgSub").hidden = !open; $("mCfg").setAttribute("aria-expanded", open);
+};
+$("mAbout").onclick = () => {
+  $("profDd").classList.remove("open");
+  $("aboutVer").textContent = me?.version ? `Versión ${me.version}` : "Versión de desarrollo";
+  $("aboutWhere").textContent = me?.desktop ? "Aplicación de escritorio" : "Servidor web";
+  $("aboutDlg").showModal();
+};
 
 /* cambiar contraseña */
 $("mPw").onclick = () => {
@@ -3835,25 +3910,25 @@ async function loadUsers(){
   usersList = await api("users");
   $("usersBody").innerHTML = usersList.map(u => `<tr data-u="${esc(u.username)}">
     <td><b>${esc(u.username)}</b>${u.username===me.real ? ' <span class="muted small">(tú)</span>' : ""}${u.must_change ? ' <span class="muted small" title="Debe cambiar la contraseña al entrar">🔑</span>' : ""}${(u.devices || []).map(d => `<div class="udev small" title="Miolo de escritorio conectado a este servidor&#10;Conectado: ${fmtDate(d.created)}&#10;Último uso: ${d.seen ? fmtDate(d.seen) : "–"}">${I("monitor")} ${esc(d.name || "Equipo")} <span class="muted">${lastSeenText(d.seen)}</span> <button type="button" class="ghost" data-a="dev" data-dev="${esc(d.id)}" title="Desconectar este equipo: tendrá que volver a entrar con la contraseña">✕</button></div>`).join("")}</td>
-    <td><span class="badge ${u.role}">${u.role==="admin" ? "admin" : "usuario"}</span></td>
+    <td><label class="check" title="Administrador: gestiona usuarios, modelos, claves y el servidor"><input type="checkbox" data-a="role" ${u.role==="admin" ? "checked" : ""}><span>admin</span></label></td>
     <td>${u.sessions}</td>
-    <td class="small" style="white-space:normal;min-width:140px;max-width:210px" title="${u.own_model ? "Elegido por el usuario" : "No ha elegido: usa el modelo por defecto"}">${u.model === "local" ? "🏠 Local" : "☁ " + esc(orName((u.model || "").replace(/^[a-z]{2}:/, "")))}${u.own_model ? "" : '<br><span class="muted">(por defecto)</span>'}</td>
+    <td class="small" style="white-space:normal;min-width:140px;max-width:210px" title="${u.own_model ? "Elegido por el usuario" : "No ha elegido: usa el modelo por defecto"}">${u.model === "local" ? "🏠 Local" : u.model_name ? "✨ " + esc(u.model_name) : "☁ " + esc(orName((u.model || "").replace(/^[a-z]{2}:/, "")))}${u.own_model ? "" : '<br><span class="muted">(por defecto)</span>'}</td>
     <td class="small" title="${u.last_seen ? "Última actividad: " + fmtDate(u.last_seen) + (u.last_login ? "&#10;Último inicio de sesión: " + fmtDate(u.last_login) : "") : "No consta ninguna conexión"}">${lastSeenText(u.last_seen)}</td>
     <td class="acts2">
-      <button type="button" data-a="role">${u.role==="admin" ? "Quitar admin" : "Hacer admin"}</button>
+      ${u.username===me.real || me.as ? "" : `<button type="button" data-a="as" title="Ver sus carpetas, sesiones y preguntas, y actuar con su cuenta hasta pulsar «Volver»">${I("login")} Conectarse</button>`}
       <button type="button" data-a="reset">Resetear contraseña</button>
-      ${u.username===me.real ? "" : '<button type="button" data-a="del" class="danger">Borrar</button>'}
+      ${u.username===me.real ? "" : `<button type="button" data-a="del" class="ghost udel" title="Borrar usuario" aria-label="Borrar usuario ${esc(u.username)}">${I("trash")}</button>`}
     </td></tr>`).join("");
 }
 $("mUsers").onclick = async () => { $("uErr").textContent = ""; await loadUsers(); $("usersDlg").showModal(); };
 $("usersBody").addEventListener("click", async e => {
-  const a = e.target.dataset.a; if (!a) return;
-  const name = e.target.closest("tr").dataset.u, u = usersList.find(x => x.username===name);
+  const t = e.target.closest("[data-a]"), a = t?.dataset.a; if (!a) return;
+  const name = t.closest("tr").dataset.u, u = usersList.find(x => x.username===name);
   $("uErr").textContent = "";
   let r;
   if (a==="role"){
     const role = u.role==="admin" ? "user" : "admin";
-    if (!await uiConfirm(role==="admin" ? `¿Dar rol de administrador a ${name}?` : `¿Quitar el rol de administrador a ${name}?`)) return;
+    if (!await uiConfirm(role==="admin" ? `¿Dar rol de administrador a ${name}?` : `¿Quitar el rol de administrador a ${name}?`)){ t.checked = u.role==="admin"; return; }
     r = await api("users/"+encodeURIComponent(name), "PUT", {role});
   } else if (a==="reset"){
     const pw = await uiPrompt(`Nueva contraseña provisional para ${name} (deberá cambiarla al entrar).\nVacía = su nombre de usuario:`, "");
@@ -3861,9 +3936,15 @@ $("usersBody").addEventListener("click", async e => {
     r = await api("users/"+encodeURIComponent(name), "PUT", {password: pw || name});
     if (!r.error) $("uErr").textContent = `Contraseña de ${name} restablecida.`;
   } else if (a==="dev"){
-    const d = (u.devices || []).find(x => x.id === e.target.dataset.dev);
+    const d = (u.devices || []).find(x => x.id === t.dataset.dev);
     if (!await uiConfirm(`¿Desconectar el equipo «${d?.name || ""}» de ${name}? Tendrá que volver a entrar con su contraseña en Miolo de escritorio.`, "Desconectar", true)) return;
-    r = await api("users/"+encodeURIComponent(name)+"/devices/"+encodeURIComponent(e.target.dataset.dev), "DELETE");
+    r = await api("users/"+encodeURIComponent(name)+"/devices/"+encodeURIComponent(t.dataset.dev), "DELETE");
+  } else if (a==="as"){
+    if (!await uiConfirm(`¿Conectarte como ${name}?\n\nVerás sus carpetas, sesiones y preguntas, y actuarás con su cuenta y sus permisos hasta que pulses «Volver».`, "Conectarse")) return;
+    r = await api("impersonate","POST",{username:name});
+    if (r.error) return await uiAlert(r.error);
+    $("usersDlg").close(); resetView(); boot();
+    return;
   } else if (a==="del"){
     $("duName").textContent = name; $("duCount").textContent = u.sessions;
     $("delUserDlg").returnValue = ""; $("delUserDlg").showModal();
@@ -3884,18 +3965,7 @@ $("nuCreate").onclick = async () => {
   $("uErr").textContent = `Usuario ${name} creado.`; loadUsers();
 };
 
-/* conectarse como… */
-$("mAs").onclick = async () => {
-  const list = await api("users");
-  $("asUser").innerHTML = list.filter(u => u.username!==me.real).map(u => `<option value="${esc(u.username)}">${esc(u.username)} (${u.sessions} sesiones)</option>`).join("");
-  $("asDlg").returnValue = ""; $("asDlg").showModal();
-};
-$("asDlg").addEventListener("close", async () => {
-  if ($("asDlg").returnValue!=="ok" || !$("asUser").value) return;
-  const r = await api("impersonate","POST",{username:$("asUser").value});
-  if (r.error) return await uiAlert(r.error);
-  resetView(); boot();
-});
+/* conectarse como… (botón de cada usuario en la ventana Usuarios) */
 async function stopAs(){ const r = await api("impersonate/stop","POST"); if (r.error) return await uiAlert(r.error); resetView(); boot(); }
 $("mBack").onclick = stopAs; $("impBack").onclick = stopAs;
 function resetView(){

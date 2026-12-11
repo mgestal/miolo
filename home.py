@@ -55,6 +55,7 @@ class Job:
         self.cancel = False
         self.finished = False
         self.loading = False
+        self.behind = 0  # preguntas que esperaban detrás cuando el equipo la recogió
 
     # ---- lo que usa relay()
     def read1(self, n=4096):
@@ -97,7 +98,7 @@ def _alive(d):
     return time.time() - d["seen"] < HELLO_TTL
 
 
-def hello(key, owner, name, body, share_ok):
+def hello(key, owner, name, body):
     """El equipo se anuncia. body: {model, ctx, vision, state, all, can_start}."""
     st = str(body.get("state") or "")
     with cond:
@@ -105,10 +106,10 @@ def hello(key, owner, name, body, share_ok):
         d.update(user=owner, name=str(name or "Equipo")[:60], model=str(body.get("model") or "")[:120],
                  ctx=int(body.get("ctx") or 0), vision=bool(body.get("vision")), size=float(body.get("size") or 0),
                  state=st if st in ("ready", "stopped", "loading", "busy", "battery") else "ready",
-                 can_start=bool(body.get("can_start")), all=bool(body.get("all")), share_ok=bool(share_ok),
+                 can_start=bool(body.get("can_start")), all=bool(body.get("all")),
                  seen=time.time())
         cond.notify_all()
-        return {"ok": True, "queue": len(d["queue"]), "all_ok": d["share_ok"]}
+        return {"ok": True, "queue": len(d["queue"])}
 
 
 def bye(key):
@@ -134,6 +135,7 @@ def next_job(key, wait=POLL_WAIT):
             if d["queue"] and not d["running"]:
                 job = d["queue"].popleft()
                 job.picked = job.last = time.time()
+                job.behind = len(d["queue"])
                 d["running"] = job
                 return job
             left = end - time.time()
@@ -165,10 +167,10 @@ def chunk(key, job_id, data=None, done=False, error=None, notice=None):
 
 
 def visible(user, include_dead=False):
-    """Equipos que esta persona puede usar: los suyos y los que comparten con todos con permiso del administrador."""
+    """Equipos que esta persona puede usar: los suyos y los que su dueño comparte con todos (lo decide él)."""
     with cond:
         return [d for d in devices.values() if (include_dead or _alive(d)) and
-                (d["user"] == user or (d["all"] and d["share_ok"]))]
+                (d["user"] == user or d["all"])]
 
 
 def public(d):
@@ -176,7 +178,7 @@ def public(d):
         busy = len(d["queue"]) + (1 if d["running"] else 0)
     return {"id": dev_id(d["key"]), "name": d["name"], "owner": d["user"], "model": d["model"], "ctx": d["ctx"],
             "vision": d["vision"], "state": d["state"], "can_start": d["can_start"], "busy": busy,
-            "all": d["all"], "share_ok": d["share_ok"], "online": _alive(d)}
+            "all": d["all"], "online": _alive(d)}
 
 
 def by_id(did):
@@ -297,7 +299,8 @@ def _announce(body):
 def _bye():
     with announce_lock:
         _call("bye", {})
-state = {"active": False, "error": None, "served": 0, "last": None, "all_ok": None, "why": None}
+state = {"active": False, "error": None, "served": 0, "last": None, "why": None,
+         "serving": None}  # serving: {user, since, queue} mientras responde una pregunta del servidor
 HELLO_EVERY = 60
 FLUSH_EVERY = 0.3
 
@@ -442,7 +445,7 @@ def _loop():
                 if d is None:  # lo acaban de desactivar
                     continue
                 last_hello, announced = time.time(), True
-                state.update(active=True, error=None, why=None, all_ok=d.get("all_ok"))
+                state.update(active=True, error=None, why=None)
             if owner_busy() or ls.get("state") not in ("ready", "stopped") or \
                     (ls.get("state") == "stopped" and not ls.get("can_start")):
                 wake.wait(3)
@@ -480,6 +483,8 @@ def _serve(job):
         if not ok:
             stop["v"] = True
 
+    # para el aviso de la app: quién pregunta (no el qué)
+    state["serving"] = {"user": job.get("user"), "since": int(time.time()), "queue": int(job.get("queue") or 0)}
     try:
         for kind, val in run_job(job["payload"], lambda: stop["v"]):
             if stop["v"]:
@@ -499,3 +504,5 @@ def _serve(job):
     except Exception as e:
         if not stop["v"]:
             send(error=str(e) or type(e).__name__)
+    finally:
+        state["serving"] = None

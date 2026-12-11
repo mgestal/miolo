@@ -2,6 +2,23 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.10 (11 de diciembre de 2026)
+
+- **Aviso de preguntas remotas** (Miolo de escritorio que comparte su modelo): mientras el equipo responde una pregunta que llega del servidor, la barra superior muestra «🏠 Respondiendo a ana…» y cuántas más esperan. Sólo se ve quién pregunta, nunca lo que pregunta.
+- **Muchos adjuntos**: con decenas de imágenes, la lista de adjuntos ya no tapa la caja de texto; se desplaza con su propia barra.
+- **Ventana Usuarios más compacta**: «Conectarse como» pasa a ser un botón de cada usuario (sale del menú), el rol de administrador es una casilla y borrar, un icono de papelera. Ya no hace falta desplazarse a los lados, tampoco en el móvil, donde cada usuario se muestra como una ficha. El botón de cerrar pasa a la esquina superior derecha, y el modelo de quien usa Miolo automático aparece con su nombre («✨ Miolo MyNetwork») en vez de «auto:mynetwork».
+- **MyNetwork: decide el dueño del equipo**. Ya no hace falta el permiso del administrador para compartir con todos: basta con que el dueño marque «También para las demás personas del servidor». Para proteger a quien pregunta, los equipos de otras personas aparecen sin marcar y cada uno decide si los usa; de entrada se usan el del servidor y los equipos propios.
+- **Acerca de Miolo** (menú de usuario): logo, versión, si es la web del servidor o la aplicación de escritorio, y enlaces a GitHub, a las novedades y al manual.
+- **Menú de usuario más corto**: Claves de servicios, Servidor y cuenta, Avisos por Telegram, Importar configuración y Exportar configuración se agrupan en **⚙ Configuración**, que se despliega dentro del menú.
+- **Claves de servicios desde la web del servidor** (sólo el administrador): ya no hace falta crear los ficheros `.key` a mano en la Raspberry. Se guardan igual (archivo con permisos 600), nunca se vuelven a mostrar y sólo se aceptan por `https://`, por Tailscale o desde la red local.
+- **Ventana Modelos reorganizada**:
+  - Los modos son, por este orden, **Local, Nube gratis, MyNetwork y Miolo automático**. MyNetwork deja de ser un perfil de Miolo automático y pasa a ser un modo propio, con la lista «Modelos usados por Miolo MyNetwork».
+  - En Miolo de escritorio, las opciones de **compartir el modelo de este equipo** salen de «☁ Servidor y cuenta» y pasan al final de la pestaña **Modelo local**, que ahí se ve siempre (se puede compartir aunque tú uses la nube). El modo MyNetwork sólo aparece en la web del servidor, que es desde donde se usa.
+  - La pestaña «Servidor» se llama **Modelo local**. En la web sólo la ve el administrador y sólo con Local elegido. Empieza con Descargar…, Buscar en Hugging Face… y Eliminar del disco.
+  - Los proveedores en la nube («Proveedores que usa Miolo automático») pasan al panel de Miolo automático.
+  - «Este navegador» pasa a llamarse **Este dispositivo**.
+  - Cancelar y Guardar suben a la esquina superior derecha, como en las demás ventanas. En el móvil, los cuatro modos se reparten en dos filas.
+
 ## 2.0.9 (11 de diciembre de 2026)
 
 - **Adjuntos de texto sin límite de tamaño** (antes, 1 MB). Si el archivo no cabe en el contexto del modelo, conviene elegir uno de contexto amplio.

@@ -83,8 +83,8 @@ class Client:
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         self.cookie = cookie
 
-    def call(self, method, path, body=None, raw=False, timeout=60):
-        h = {"X-LLM": "1", "Content-Type": "application/json"}
+    def call(self, method, path, body=None, raw=False, timeout=60, headers=None):
+        h = {"X-LLM": "1", "Content-Type": "application/json", **(headers or {})}
         if self.cookie:
             h["Cookie"] = self.cookie
         req = urllib.request.Request(self.base + "/" + path, None if body is None else json.dumps(body).encode(), h,
@@ -177,7 +177,7 @@ def setUpModule():
     PC = Client(DESK, cookie=f"llm_sess={DESK_TOKEN}")
     code, r = PC.call("POST", "api/server/login", {"url": SRV, "username": "zzana", "password": "clave-ana-123"})
     assert code == 200, r
-    # comparte con todos (hace falta además el permiso del administrador); sin batería ni «mantener despierto»
+    # comparte con todos (lo decide el dueño); sin batería ni «mantener despierto»
     code, r = PC.call("PUT", "api/server/share", {"on": True, "all": True, "ac_only": False, "awake": False})
     assert code == 200 and r["on"], r
     wait(lambda: ANA.call("GET", "api/home")[1]["devices"])
@@ -205,7 +205,7 @@ class HomeTest(unittest.TestCase):
 
     def test_1_owner_sees_and_uses_the_device(self):
         d = ANA.call("GET", "api/home")[1]["devices"][0]
-        self.assertEqual((d["owner"], d["state"], d["all"], d["share_ok"]), ("zzana", "ready", True, False))
+        self.assertEqual((d["owner"], d["state"], d["all"], d["on"]), ("zzana", "ready", True, True))  # suyo: marcado
         code, content, auto, err = chat(ANA, "¿Qué tal?")
         self.assertEqual(code, 200, err)
         self.assertEqual(content, "Hola desde el equipo de casa ñandú.")
@@ -213,15 +213,15 @@ class HomeTest(unittest.TestCase):
         self.assertEqual(auto["profile"], "mynetwork")
         self.assertEqual(len(RECEIVED), 1)
 
-    def test_2_others_need_admin_permission(self):
-        self.assertEqual(BEA.call("GET", "api/home")[1]["devices"], [])
+    def test_2_others_choose_shared_devices(self):
+        # el dueño lo ofrece a todos (sin permiso del administrador); los demás lo ven, pero sin marcar
+        devs = BEA.call("GET", "api/home")[1]["devices"]
+        self.assertEqual([(d["owner"], d["on"]) for d in devs], [("zzana", False)])
         code, _c, _a, err = chat(BEA, "Hola")
         self.assertEqual(code, 503)
         self.assertIn("Ninguno de tus modelos de casa", err)
-        self.assertEqual(BEA.call("GET", "api/home/admin")[0], 403)
-        did = ANA.call("GET", "api/home/admin")[1]["devices"][0]["id"]
-        self.assertEqual(ANA.call("PUT", "api/home/admin/" + did, {"share_ok": True})[0], 200)
-        self.assertEqual(len(BEA.call("GET", "api/home")[1]["devices"]), 1)
+        BEA.call("PUT", "api/home/mine", {"chosen": [devs[0]["id"]]})
+        self.assertTrue(BEA.call("GET", "api/home")[1]["devices"][0]["on"])
         code, content, _a, err = chat(BEA, "Hola")
         self.assertEqual((code, content), (200, "Hola desde el equipo de casa ñandú."), err)
 
@@ -271,7 +271,8 @@ class HomeTest(unittest.TestCase):
         self.assertEqual(code, 200, out)
         self.assertIn('"home_loading"', out)            # «Arrancando el modelo en …»
         self.assertIn("Recien arrancado.", out)
-        BEA.call("PUT", "api/home/mine", {"chosen": None})
+        BEA.call("PUT", "api/home/mine", {"chosen": None})  # vuelve a lo de entrada: sólo los suyos
+        self.assertIsNone(BEA.call("GET", "api/home")[1]["chosen"])
         pc2.call("PUT", "api/server/share", {"on": False})
         pc2.call("POST", "api/stop")
 
@@ -284,6 +285,33 @@ class HomeTest(unittest.TestCase):
         PC.call("PUT", "api/server/share", {"on": False})
         wait(lambda: not ANA.call("GET", "api/home")[1]["devices"])
         self.assertEqual(chat(ANA, "Hola")[0], 503)
+
+
+class WebKeysTest(unittest.TestCase):
+    """🔑 Claves de servicios desde la web del servidor: sólo el administrador y sólo por una conexión segura."""
+
+    def test_admin_writes_keys(self):
+        self.assertEqual(BEA.call("GET", "api/keys")[0], 403)
+        self.assertEqual(BEA.call("PUT", "api/keys/or", {"value": "sk-prueba-bea"})[0], 403)
+        code, ks = ANA.call("GET", "api/keys")
+        self.assertEqual(code, 200)
+        self.assertFalse(next(k for k in ks if k["id"] == "or")["set"])
+        # desde Internet sin https (la última IP la pone Apache): rechazada
+        code, r = ANA.call("PUT", "api/keys/or", {"value": "sk-prueba-ana"}, headers={"X-Forwarded-For": "8.8.8.8"})
+        self.assertEqual(code, 403, r)
+        code, r = ANA.call("PUT", "api/keys/or", {"value": "sk-prueba-ana"},
+                           headers={"X-Forwarded-For": "8.8.8.8", "X-Forwarded-Proto": "https"})
+        self.assertEqual(code, 200, r)
+        f = _env.TMP / "keys-srv-home" / "openrouter.key"
+        self.assertEqual(f.read_text().strip(), "sk-prueba-ana")
+        if sys.platform != "win32":
+            self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+        code, ks = ANA.call("GET", "api/keys")
+        k = next(k for k in ks if k["id"] == "or")
+        self.assertTrue(k["set"])
+        self.assertNotIn("sk-prueba-ana", json.dumps(ks))  # nunca se devuelve
+        self.assertEqual(ANA.call("DELETE", "api/keys/or")[0], 200)  # 127.0.0.1: red local
+        self.assertFalse(f.exists())
 
 
 if __name__ == "__main__":

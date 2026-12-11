@@ -16,6 +16,7 @@ import calendar
 import copy
 import hashlib
 import hmac
+import ipaddress
 import json
 import secrets
 import os
@@ -419,6 +420,8 @@ def status(user=None):
         if cfg["idle_minutes"] > 0:
             st["idle_left_s"] = max(0, round(cfg["idle_minutes"] * 60 - (time.time() - last_activity)))
     st["model"]["vision"] = local_vision(cfg, svc["state"] == "active")
+    if DESKTOP and home.state.get("serving"):  # 🏠 respondiendo ahora una pregunta que llega del servidor
+        st["home_serving"] = dict(home.state["serving"], mine=home.state["serving"].get("user") == sync.user())
     return st
 
 
@@ -893,6 +896,12 @@ def load_mynetwork():
         return json.loads(MYNETWORK.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def home_on(d, user, chosen):
+    """¿Usa MyNetwork este equipo para esta persona? Si no ha escogido, sólo los suyos: los de otras personas
+    (sus preguntas se procesan en un equipo ajeno) tiene que marcarlos ella."""
+    return home.dev_id(d["key"]) in chosen if chosen is not None else d["user"] == user
 
 
 def home_local_public():
@@ -1370,6 +1379,17 @@ def providers_admin():
 
 # ------------------------------------------------------- escritorio: aviso de versión nueva
 APP_VERSION = os.environ.get("MIOLO_VERSION") or ""
+
+
+def shown_version():
+    """Versión para «Acerca de»: la de la compilación o, en el servidor, la última publicada (con fecha) de CHANGELOG.md."""
+    if APP_VERSION:
+        return APP_VERSION
+    try:
+        m = re.search(r"^## (\d+\.\d+\.\d+) \(", (BASE / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
+        return m.group(1) if m else None
+    except OSError:
+        return None
 RELEASES_API = "https://api.github.com/repos/mgestal/miolo/releases?per_page=30"
 RELEASES_PAGE = "https://github.com/mgestal/miolo/releases"
 update_cache = {"t": 0, "data": None}
@@ -1818,6 +1838,18 @@ class Handler(BaseHTTPRequestHandler):
         # la ÚLTIMA IP la añade Apache y no la puede falsear el cliente (las anteriores sí)
         return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[-1].strip()
 
+    def keys_channel_ok(self):
+        """¿Puede viajar una clave por esta conexión? En el escritorio, siempre (no sale del equipo). En el servidor:
+        https (también Tailscale Funnel, que llega a Apache por 127.0.0.1), Tailscale (cifrado) o la red local:
+        las mismas reglas que exige Miolo de escritorio para mandar la contraseña (sync.normalize_url)."""
+        if DESKTOP or self.headers.get("X-Forwarded-Proto") == "https":
+            return True
+        try:
+            ip = ipaddress.ip_address(self.client_ip())
+        except ValueError:
+            return False
+        return ip.is_private or ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10")
+
     def display_ip(self):
         """IP para mostrar: por Tailscale Funnel Apache ve 127.0.0.1 y la real viene antes (informativa)."""
         xff = [x.strip() for x in (self.headers.get("X-Forwarded-For") or "").split(",") if x.strip()]
@@ -1875,7 +1907,7 @@ class Handler(BaseHTTPRequestHandler):
     def me(self, ctx):
         return {"user": ctx["user"], "role": ctx["role"], "real": ctx["real"], "real_role": ctx["real_role"],
                 "as": ctx["as"], "must_change": ctx["must_change"], "desktop": DESKTOP,
-                "server": sync.status() if DESKTOP else None, "version": APP_VERSION or None}
+                "server": sync.status() if DESKTOP else None, "version": shown_version()}
 
     def gate(self, admin=False):
         """Devuelve el contexto o responde con el error adecuado (y devuelve None)."""
@@ -2103,7 +2135,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.err(413, "Envío demasiado grande.")
         b = self.body_json()
         if p == ["hello"]:
-            return self.send_json(home.hello(dev["key"], dev["user"], dev.get("name"), b, dev.get("share_ok")))
+            return self.send_json(home.hello(dev["key"], dev["user"], dev.get("name"), b))
         if p == ["bye"]:
             home.bye(dev["key"])
             return self.send_json({"ok": True})
@@ -2111,7 +2143,7 @@ class Handler(BaseHTTPRequestHandler):
             job = home.next_job(dev["key"])
             if not job:
                 return self.send_json({})
-            return self.send_json({"job": {"id": job.id, "payload": job.payload}})
+            return self.send_json({"job": {"id": job.id, "payload": job.payload, "user": job.user, "queue": job.behind}})
         if len(p) == 2 and p[0] == "chunk":
             data = b.get("data")
             ok = home.chunk(dev["key"], p[1], data if isinstance(data, str) else None, bool(b.get("done")),
@@ -2120,43 +2152,24 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_error(404)
 
     def home_routes(self, p, ctx):
-        """🏠 Navegador (servidor): equipos de casa que puedo usar, los que escojo para MyNetwork y permisos (admin)."""
-        user, admin = ctx["user"], ctx["role"] == "admin"
+        """🏠 Navegador (servidor): equipos de casa que puedo usar y los que escojo para MyNetwork."""
+        user = ctx["user"]
         if p == ["api", "home"] and self.command == "GET":
             mine = load_mynetwork().get(user)
-            return self.send_json({"devices": [home.public(d) for d in home.visible(user)],
-                                   "local": home_local_public(), "chosen": mine})
+            devs = [dict(home.public(d), on=home_on(d, user, mine)) for d in home.visible(user)]
+            return self.send_json({"devices": devs, "local": dict(home_local_public(), on=mine is None or "local" in mine),
+                                   "chosen": mine})
         if p == ["api", "home", "mine"] and self.command == "PUT":
-            ids = [str(x)[:20] for x in (self.body_json().get("chosen") or [])][:50]
+            raw = self.body_json().get("chosen")
+            ids = None if raw is None else [str(x)[:20] for x in raw if isinstance(raw, list)][:50]  # None: lo de entrada
             with mynetwork_lock:
                 m = load_mynetwork()
-                m[user] = ids
+                if ids is None:
+                    m.pop(user, None)
+                else:
+                    m[user] = ids
                 write_atomic(MYNETWORK, json.dumps(m, indent=1))
             return self.send_json({"ok": True, "chosen": ids})
-        if not admin:
-            return self.err(403, "Sólo el administrador.")
-        if p == ["api", "home", "admin"] and self.command == "GET":
-            with home.cond:
-                live = {k: home.public(d) for k, d in home.devices.items()}
-            out = []
-            for k, x in load_devices().items():
-                if k in live or x.get("share_ok"):
-                    out.append(dict(live.get(k) or {"id": home.dev_id(k), "name": x.get("name"), "owner": x.get("user"),
-                                                    "online": False, "all": False}, share_ok=bool(x.get("share_ok"))))
-            return self.send_json({"devices": out})
-        if len(p) == 4 and p[:3] == ["api", "home", "admin"] and self.command == "PUT":
-            ok = bool(self.body_json().get("share_ok"))
-            with devices_lock:
-                d = load_devices()
-                key = next((k for k in d if home.dev_id(k) == p[3]), None)
-                if not key:
-                    return self.err(404, "No existe ese equipo.")
-                d[key]["share_ok"] = ok
-                save_devices(d)
-            with home.cond:
-                if key in home.devices:
-                    home.devices[key]["share_ok"] = ok
-            return self.send_json({"ok": True})
         return self.send_error(404)
 
     def device_routes(self, p):
@@ -2352,6 +2365,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "last_seen": (seen.get(n) or {}).get("seen"),
                                     "last_login": (seen.get(n) or {}).get("login"),
                                     "model": user_active(n, cfg), "own_model": n in umodels,
+                                    "model_name": (router.profile_of(user_active(n, cfg)) or {}).get("name"),
                                     "devices": sorted(devs.get(n, []), key=lambda d: -(d.get("seen") or 0))}
                                    for n, x in sorted(u.items())])
         if self.command == "POST" and p == ["api", "users"]:
@@ -2568,8 +2582,6 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 self.err(400, str(e))
         elif p == ["api", "keys"]:
-            if not DESKTOP:
-                return self.err(404, "Las claves se configuran en el servidor (ver README).")
             off = {x.id for x in providers.PROVIDERS.values() if providers.provider_state(x.id) == "off"}
             self.send_json([{k: v for k, v in x.items() if k != "file"} | {"set": keystore.exists(x["file"])}
                             for x in key_slots() if x["id"].split("-")[0] not in off])  # los desinstalados no se ven
@@ -2895,9 +2907,11 @@ class Handler(BaseHTTPRequestHandler):
         if p == ["api", "config"]:
             return self.put_config()
         if len(p) == 3 and p[:2] == ["api", "keys"]:
-            slot = next((x for x in key_slots() if x["id"] == p[2]), None) if DESKTOP else None
+            slot = next((x for x in key_slots() if x["id"] == p[2]), None)
             if not slot:
                 return self.err(404, "no existe")
+            if not self.keys_channel_ok():
+                return self.err(403, "Por seguridad, las claves sólo se pueden escribir con https://, por Tailscale o desde la red local.")
             val = str(self.body_json().get("value") or "").strip()
             if not val or len(val) > 4000 or any(c.isspace() for c in val):
                 return self.err(400, "La clave no es válida (no puede llevar espacios).")
@@ -3072,9 +3086,11 @@ class Handler(BaseHTTPRequestHandler):
         if p == ["api", "telegram"]:
             return self.telegram_route(p, ctx)
         if len(p) == 3 and p[:2] == ["api", "keys"]:
-            slot = next((x for x in key_slots() if x["id"] == p[2]), None) if DESKTOP else None
+            slot = next((x for x in key_slots() if x["id"] == p[2]), None)
             if not slot:
                 return self.err(404, "no existe")
+            if not self.keys_channel_ok():
+                return self.err(403, "Por seguridad, las claves sólo se pueden cambiar con https://, por Tailscale o desde la red local.")
             keystore.delete(slot["file"])
             _kf_cache.clear()
             return self.send_json({"ok": True, "set": False})
@@ -3775,7 +3791,7 @@ class Handler(BaseHTTPRequestHandler):
         Nunca la nube."""
         user = ctx.get("user")
         chosen = load_mynetwork().get(user)  # None: todos
-        devs = [d for d in home.visible(user) if chosen is None or home.dev_id(d["key"]) in chosen]
+        devs = [d for d in home.visible(user) if home_on(d, user, chosen)]
         out = [{"home": d, "pid": "hm", "id": home.dev_id(d["key"]), "key": "hm:" + home.dev_id(d["key"]),
                 "name": d["model"] or "modelo local", "provider": d["name"], "reason": home.reason(d)}
                for d in home.rank(devs, a["need_ctx"], a["vision"], lambda d: d.get("size") or 0)]
