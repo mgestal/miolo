@@ -2,12 +2,13 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
-## 2.0.11 (sin publicar)
+## 2.0.11 (15 de diciembre de 2026)
 
 - **MyNetwork también en Miolo de escritorio**: un PC o un Mac conectado a tu servidor puede usar el modelo que comparte otro equipo de casa. Por ejemplo, el portátil con Windows usa el modelo grande del Mac. Elige **MyNetwork** en 🤖 Modelos (aparece cuando el equipo está conectado al servidor) y marca los modelos que quieres usar; el propio equipo no sale en la lista.
 - La pregunta pasa por el servidor, pero los documentos de la carpeta, los enlaces, la búsqueda en internet y las notas de memoria los prepara el equipo desde el que preguntas. Las notas 🔒 sólo llegan a un equipo de su dueño, como en la web.
 - El uso de estas preguntas se apunta en el servidor.
 - **Adjuntar documentos de Word (.docx) y LibreOffice (.odt)**, en las preguntas y en los documentos de las carpetas, como ya se hacía con los PDF: Miolo saca su texto, con las tablas fila a fila. Los .doc antiguos no se pueden leer; Miolo pide guardarlos como .docx.
+- **Menú del móvil**: ⚙ Configuración se despliega dentro del menú, como en el ordenador.
 
 ## 2.0.10 (11 de diciembre de 2026)
 
