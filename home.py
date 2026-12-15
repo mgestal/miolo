@@ -281,6 +281,7 @@ local_state = lambda: {}             # noqa: E731  {model, ctx, vision, state, c
 owner_busy = lambda: False           # noqa: E731  el dueño está preguntando a su modelo ahora mismo
 request = None                       # sync._request (con el token y la dirección del servidor)
 logged_in = lambda: False            # noqa: E731
+remote_ctx = None  # escritorio en modo MyNetwork: el mayor contexto de sus modelos de casa (para la interfaz)
 
 CONF = None
 DEFAULTS = {"on": False, "all": False, "awake": True, "ac_only": True}

@@ -126,6 +126,28 @@ def _request(method, path, body=None, url=None, token=None, timeout=20):
         raise ConnectionError(f"No se pudo conectar con el servidor ({reason}).")
 
 
+def stream(path, body, timeout=300):
+    """POST al servidor con la sesión del equipo, sin leer la respuesta: (código, respuesta abierta o json de error).
+    Para MyNetwork, cuya respuesta llega a trozos (SSE). ConnectionError si no hay conexión."""
+    url = (conf().get("url") or "").rstrip("/")
+    tok = _token()
+    if not url or not tok:
+        raise ConnectionError("Este equipo no está conectado a un servidor Miolo.")
+    req = urllib.request.Request(url + path, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
+                                 headers={"User-Agent": "Miolo/1.0", "X-LLM": "1", "Content-Type": "application/json",
+                                          "Authorization": "Miolo-Device " + tok})
+    try:
+        return 200, urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read() or b"{}")
+        except ValueError:
+            d = {}
+        return e.code, d if isinstance(d, dict) else {}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise ConnectionError(f"No se pudo conectar con el servidor ({getattr(e, 'reason', None) or e}).")
+
+
 def status():
     c = conf()
     try:

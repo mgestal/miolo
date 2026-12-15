@@ -390,6 +390,8 @@ def status(user=None):
         if prof.get("home") and not DESKTOP:  # 🏠 el contexto del mayor de los modelos de casa
             ctxs = [d["ctx"] for d in home.visible(user) if d["ctx"]] + [int(cfg.get("ctx") or 0)]
             st["remote"]["context"] = max(ctxs) or 16384
+        elif prof.get("home"):  # escritorio: lo último que dijo el servidor
+            st["remote"]["context"] = home.remote_ctx or 16384
     prov, rid = providers.of(cfg.get("active", "local"))
     if prov:
         st["provider"] = prov.public()
@@ -2130,7 +2132,12 @@ class Handler(BaseHTTPRequestHandler):
         return dict(dev, key=key, role=u[dev["user"]]["role"])
 
     def share_routes(self, p, dev):
-        """🏠 El equipo que comparte su modelo: anunciarse, pedir trabajo y devolver la respuesta a trozos."""
+        """🏠 El equipo que comparte su modelo: anunciarse, pedir trabajo y devolver la respuesta a trozos.
+        También el escritorio que usa MyNetwork: preguntar (ask) y ver o escoger sus modelos de casa (home, mine)."""
+        if p == ["ask"]:
+            if int(self.headers.get("Content-Length") or 0) > 64_000_000:
+                return self.err(413, "Envío demasiado grande.")
+            return self.home_ask(dev)
         if int(self.headers.get("Content-Length") or 0) > 2_000_000:
             return self.err(413, "Envío demasiado grande.")
         b = self.body_json()
@@ -2144,6 +2151,10 @@ class Handler(BaseHTTPRequestHandler):
             if not job:
                 return self.send_json({})
             return self.send_json({"job": {"id": job.id, "payload": job.payload, "user": job.user, "queue": job.behind}})
+        if p == ["home"]:
+            return self.send_json(self.home_list(dev["user"], dev["key"]))
+        if p == ["mine"]:
+            return self.send_json(self.home_choose(dev["user"], b.get("chosen"), dev["key"]))
         if len(p) == 2 and p[0] == "chunk":
             data = b.get("data")
             ok = home.chunk(dev["key"], p[1], data if isinstance(data, str) else None, bool(b.get("done")),
@@ -2155,22 +2166,71 @@ class Handler(BaseHTTPRequestHandler):
         """🏠 Navegador (servidor): equipos de casa que puedo usar y los que escojo para MyNetwork."""
         user = ctx["user"]
         if p == ["api", "home"] and self.command == "GET":
-            mine = load_mynetwork().get(user)
-            devs = [dict(home.public(d), on=home_on(d, user, mine)) for d in home.visible(user)]
-            return self.send_json({"devices": devs, "local": dict(home_local_public(), on=mine is None or "local" in mine),
-                                   "chosen": mine})
+            return self.send_json(self.home_list(user))
         if p == ["api", "home", "mine"] and self.command == "PUT":
-            raw = self.body_json().get("chosen")
-            ids = None if raw is None else [str(x)[:20] for x in raw if isinstance(raw, list)][:50]  # None: lo de entrada
-            with mynetwork_lock:
-                m = load_mynetwork()
-                if ids is None:
-                    m.pop(user, None)
-                else:
-                    m[user] = ids
-                write_atomic(MYNETWORK, json.dumps(m, indent=1))
-            return self.send_json({"ok": True, "chosen": ids})
+            return self.send_json(self.home_choose(user, self.body_json().get("chosen")))
         return self.send_error(404)
+
+    def home_desktop_routes(self, p):
+        """🏠 Escritorio: los modelos de casa (y cuáles usa MyNetwork) se piden y se guardan en el servidor."""
+        if p == ["api", "home"] and self.command == "GET":
+            path, body = "/api/share/home", {}
+        elif p == ["api", "home", "mine"] and self.command == "PUT":
+            path, body = "/api/share/mine", {"chosen": self.body_json().get("chosen")}
+        else:
+            return self.send_error(404)
+        if not sync.user():
+            return self.err(409, "Conecta este equipo a tu servidor Miolo (Menú → ⚙ Configuración → Servidor y cuenta).")
+        try:
+            code, d = sync.remote("POST", path, body)
+        except ConnectionError as e:
+            return self.err(503, str(e))
+        if code != 200:
+            return self.err(409 if code == 401 else code, d.get("error") or f"El servidor respondió {code}.")
+        if path == "/api/share/home":  # para la barra de contexto: el mayor de los modelos de casa
+            home.remote_ctx = max([x.get("ctx") or 0 for x in d.get("devices") or []] + [(d.get("local") or {}).get("ctx") or 0]) or None
+        return self.send_json(d)
+
+    @staticmethod
+    def home_list(user, skip=None):
+        """Los modelos de casa de esta persona y cuáles usa. `skip`: el equipo que pregunta (no se usa a sí mismo)."""
+        mine = load_mynetwork().get(user)
+        devs = [dict(home.public(d), on=home_on(d, user, mine)) for d in home.visible(user) if d["key"] != skip]
+        return {"devices": devs, "local": dict(home_local_public(), on=mine is None or "local" in mine), "chosen": mine}
+
+    @staticmethod
+    def home_choose(user, raw, keep=None):
+        """Guarda los modelos de casa escogidos (None: los de entrada). `keep`: el equipo desde el que se escoge, que
+        no sale en su lista: conserva lo que tuviera."""
+        ids = None if raw is None else [str(x)[:20] for x in raw if isinstance(raw, list)][:50]
+        with mynetwork_lock:
+            m = load_mynetwork()
+            if ids is not None and keep:
+                own, before = home.dev_id(keep), m.get(user)
+                if (own in before) if before is not None else True:  # sin escoger: los equipos propios se usan
+                    ids.append(own)
+            if ids is None:
+                m.pop(user, None)
+            else:
+                m[user] = ids
+            write_atomic(MYNETWORK, json.dumps(m, indent=1))
+        return {"ok": True, "chosen": ids}
+
+    def home_ask(self, dev):
+        """🏠 Una pregunta de Miolo de escritorio en modo MyNetwork: se responde como en la web, con el usuario del
+        equipo y sin usar el propio equipo. El escritorio ya ha añadido documentos, enlaces, búsqueda y sus notas de
+        memoria (y manda aparte las 🔒, que sólo van a un equipo de su dueño)."""
+        b = self.body_json()
+        payload = b.get("payload") if isinstance(b.get("payload"), dict) else {}
+        if not isinstance(payload.get("messages"), list):
+            return self.err(400, "Falta la conversación.")
+        for k in ("web", "memory", "folder", "model"):
+            payload.pop(k, None)
+        payload["links"] = False
+        mem = b.get("mem") if isinstance(b.get("mem"), dict) else {}
+        ctx = {"user": dev["user"], "device": dev["key"],
+               "mem": (str(mem.get("blk") or ""), str(mem.get("blk_l") or ""), mem.get("info"), mem.get("info_l"))}
+        return self.auto_chat(router.HOME, payload, ctx)
 
     def device_routes(self, p):
         if p == ["api", "device", "login"] and self.command == "POST":
@@ -2534,7 +2594,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(404) if r is False else None
         if p[:2] == ["api", "home"]:
             if DESKTOP:
-                return self.err(404, "Los equipos de casa sólo están en el servidor.")
+                return self.home_desktop_routes(p)
             return self.home_routes(p, ctx)
         self.ctx = ctx
         getattr(self, "app_" + self.command)(p, ctx)
@@ -2627,8 +2687,8 @@ class Handler(BaseHTTPRequestHandler):
                             "own_choice": ctx["user"] in load_user_models(), "models": models, "ctx_options": CTX_OPTIONS,
                             "ncpu": os.cpu_count(),
                             "providers": [dict(p.public(), models=p.models()) for p in providers.installed()],
-                            "auto_profiles": [router.public(x["id"]) for x in router.PROFILES
-                                              if not (DESKTOP and x.get("home"))]})
+                            "auto_profiles": [router.public(x["id"]) for x in router.PROFILES  # escritorio: MyNetwork
+                                              if not (DESKTOP and x.get("home") and not sync.user())]})  # con servidor
         elif p == ["api", "auto-preview"]:
             prof = self.query().get("profile", ["auto"])[0]
             if prof not in router.BY_ID or prof == router.HOME:
@@ -2804,11 +2864,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"id": fid, "type": mime, "size": len(raw)}, 201)
         elif p == ["api", "pdf2text"]:
             b = self.body_json()
-            try:
+            try:  # PDF, Word (.docx) o LibreOffice (.odt): se reconoce por el contenido
                 mime, raw = decode_data_url(b.get("data"), 25 * 1024 * 1024)
-                if not raw.startswith(b"%PDF"):
-                    raise ValueError("No es un PDF.")
-                text = pdf_to_text(raw)
+                if raw.startswith(b"%PDF"):
+                    text = pdf_to_text(raw)
+                elif pdftext.office_kind(raw):
+                    text = pdftext.office_to_text(raw)
+                    if not text:
+                        raise ValueError("El documento no tiene texto.")
+                elif raw[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":  # .doc de Word 97-2003
+                    raise ValueError("Es un documento de Word antiguo (.doc): ábrelo y guárdalo como .docx para adjuntarlo.")
+                else:
+                    raise ValueError("No es un PDF, un .docx ni un .odt.")
             except ValueError as e:
                 return self.err(400, str(e))
             self.send_json({"text": text[:DOC_MAX], "truncated": len(text) > DOC_MAX})
@@ -3425,6 +3492,8 @@ class Handler(BaseHTTPRequestHandler):
         ctx = getattr(self, "ctx", None) or {}
         active = user_active(ctx.get("user"))  # el modelo elegido por ese usuario (o el por defecto), nunca el que mande el navegador
         prof = router.profile_of(active)
+        if prof and prof.get("home") and DESKTOP:
+            return self.home_remote_chat(payload, ctx)
         if prof:
             return self.auto_chat(prof["id"], payload, ctx)
         prov, rid = providers.of(active)
@@ -3502,6 +3571,57 @@ class Handler(BaseHTTPRequestHandler):
                 upstream.close()
                 return
         self.relay(upstream, prov if remote else None, body, rec)
+
+    def home_remote_chat(self, payload, ctx):
+        """🏠 Escritorio en modo MyNetwork: prepara aquí la pregunta (documentos de la carpeta, imágenes, enlaces,
+        búsqueda y notas de memoria) y la manda al servidor, que la pasa a un equipo de casa. La respuesta llega tal
+        cual al navegador. El uso lo apunta el servidor (con el usuario de este equipo), no este equipo."""
+        if not sync.user():
+            return self.err(409, "Para usar MyNetwork, conecta este equipo a tu servidor Miolo en "
+                                 "Menú → ⚙ Configuración → Servidor y cuenta.")
+        web = payload.pop("web", None)
+        mem = payload.pop("memory", None)
+        read_links = payload.pop("links", True) is not False
+        payload.pop("model", None)
+        try:
+            self.prepare_messages(payload, ctx)
+        except ValueError as e:
+            return self.err(400, str(e))
+        try:
+            if read_links:
+                self.add_link_pages(payload, ctx, 40000)
+            if isinstance(web, dict):
+                self.add_web_results(web, payload, ctx)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        blk, blk_l, info, info_l = self.add_memory(payload, ctx, False) if mem else ("", "", None, None)
+        try:
+            code, r = sync.stream("/api/share/ask", {"payload": payload,
+                                                      "mem": {"blk": blk, "blk_l": blk_l, "info": info, "info_l": info_l}})
+        except ConnectionError as e:
+            return self.chat_error(503, str(e))
+        if code != 200:
+            msg = ("El servidor ha cerrado la sesión de este equipo: vuelve a entrar en «Servidor y cuenta»." if code == 401
+                   else r.get("error") or f"El servidor respondió {code}.")
+            return self.chat_error(code if code != 401 else 409, msg)
+        try:
+            with r:
+                if not getattr(self, "sse_started", False):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    self.sse_started = True
+                while True:
+                    data = r.read1(65536)
+                    if not data:
+                        break
+                    self.wfile.write(data)
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return  # el navegador se fue: al cerrar la conexión con el servidor, este cancela la pregunta
+        except OSError as e:
+            self.chat_error(502, f"Se cortó la conexión con el servidor ({e}).")
 
     @staticmethod
     def log_chat(rec):
@@ -3689,7 +3809,8 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(web, dict):
                 self.add_web_results(web, payload, ctx)
             a = router.analyze(payload["messages"], think, has_images, payload.get("max_tokens"))  # sin las notas
-            mem_blk, mem_blk_l, mem_info, mem_info_l = self.add_memory(payload, ctx, False) if mem else ("", "", None, None)
+            mem_blk, mem_blk_l, mem_info, mem_info_l = self.add_memory(payload, ctx, False) if mem else \
+                ctx.get("mem") or ("", "", None, None)  # ctx["mem"]: las del escritorio, ya puestas en la pregunta
             if mem_blk_l:  # pero sí cuentan para el contexto que hace falta (las 🔒 sólo van al local)
                 a["need_ctx"] += int(len(mem_blk_l) / 3.2)
             if prof == "consensus":
@@ -3791,7 +3912,7 @@ class Handler(BaseHTTPRequestHandler):
         Nunca la nube."""
         user = ctx.get("user")
         chosen = load_mynetwork().get(user)  # None: todos
-        devs = [d for d in home.visible(user) if home_on(d, user, chosen)]
+        devs = [d for d in home.visible(user) if home_on(d, user, chosen) and d["key"] != ctx.get("device")]
         out = [{"home": d, "pid": "hm", "id": home.dev_id(d["key"]), "key": "hm:" + home.dev_id(d["key"]),
                 "name": d["model"] or "modelo local", "provider": d["name"], "reason": home.reason(d)}
                for d in home.rank(devs, a["need_ctx"], a["vision"], lambda d: d.get("size") or 0)]

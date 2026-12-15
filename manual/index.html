@@ -196,15 +196,16 @@ details.faq > :last-child{margin-bottom:12px}
 <div class="box tip"><b class="t">¿Y si quiero un modelo concreto?</b><p>Elige <span class="ui">🏠 Local</span> o <span class="ui">☁ Nube gratis</span> y fija el modelo que quieras, como siempre. En el buscador de modelos, escribir <i>auto</i> o <i>miolo</i> muestra también los perfiles automáticos.</p></div>
 
 <h3 id="mynetwork">🖥 MyNetwork: los modelos de casa</h3>
-<p>Un PC o un Mac con Miolo de escritorio suele tener mucha más potencia que la Raspberry. Con <b>MyNetwork</b>, la web del servidor puede usar <b>el modelo local de esos equipos</b>: la pregunta llega al equipo, su modelo la responde y la respuesta vuelve a la web. Sirve también desde el móvil o desde fuera de casa.</p>
+<p>Un PC o un Mac con Miolo de escritorio suele tener mucha más potencia que la Raspberry. Con <b>MyNetwork</b>, la web del servidor puede usar <b>el modelo local de esos equipos</b>: la pregunta llega al equipo, su modelo la responde y la respuesta vuelve a la web. Sirve también desde el móvil o desde fuera de casa, y desde otro Miolo de escritorio: por ejemplo, un portátil con Windows puede usar el modelo del Mac.</p>
 <figure class="mid"><img src="img/30-mynetwork.png" alt="Ventana Modelos con MyNetwork elegido y la lista de modelos de casa" loading="lazy"><figcaption>🤖 Modelos → <span class="ui">MyNetwork</span>: marca qué modelos de casa puede usar.</figcaption></figure>
 <ol>
-  <li><b>En el equipo</b> (Miolo de escritorio, Windows o Mac): entra con tu usuario del servidor en <span class="ui">Menú → ⚙ Configuración → ☁ Servidor y cuenta…</span>; después, al final de <span class="ui">🤖 Modelos → Modelo local</span>, marca <span class="ui">Compartir mi modelo local con el servidor</span>. En el escritorio, marcar MyNetwork sólo sirve para configurar esto: no cambia el modelo que usas tú.</li>
-  <li><b>En la web del servidor</b>: <span class="ui">🤖 Modelos → MyNetwork</span> y marca los modelos que quieras usar. De entrada están marcados el del servidor y tus equipos; los de otras personas que los ofrecen a todos aparecen sin marcar, porque tus preguntas se procesarían en su equipo. Para usar sólo uno, deja marcado sólo ese.</li>
+  <li><b>En el equipo</b> (Miolo de escritorio, Windows o Mac): entra con tu usuario del servidor en <span class="ui">Menú → ⚙ Configuración → ☁ Servidor y cuenta…</span>; después, al final de <span class="ui">🤖 Modelos → Modelo local</span>, marca <span class="ui">Compartir mi modelo local con el servidor</span>.</li>
+  <li><b>Donde vayas a preguntar</b>, en la web del servidor o en otro Miolo de escritorio conectado al mismo servidor: <span class="ui">🤖 Modelos → MyNetwork</span> y marca los modelos que quieras usar. De entrada están marcados el del servidor y tus equipos; los de otras personas que los ofrecen a todos aparecen sin marcar, porque tus preguntas se procesarían en su equipo. Para usar sólo uno, deja marcado sólo ese.</li>
 </ol>
 <figure class="mid"><img src="img/31-compartir.png" alt="Pestaña Modelo local de Miolo de escritorio con las opciones para compartir el modelo" loading="lazy"><figcaption>En Miolo de escritorio: 🤖 Modelos → Modelo local → 🏠 Compartir el modelo de este equipo.</figcaption></figure>
 <ul>
   <li><b>Qué modelo responde</b>: entre los marcados, primero uno que esté listo y libre; si no hay, el más grande. Si la pregunta lleva imágenes, sólo los que tienen visión (👁); si la conversación es larga, sólo los que tienen contexto suficiente. Debajo de la respuesta se ve, por ejemplo, <i>MyNetwork → Qwen3.5 4B</i>, y al pasar el ratón, en qué equipo.</li>
+  <li><b>Desde Miolo de escritorio</b>: el modo MyNetwork aparece cuando el equipo está conectado a un servidor (<span class="ui">Menú → ⚙ Configuración → ☁ Servidor y cuenta…</span>). La pregunta va al servidor y de ahí al equipo de casa; el propio equipo no sale en la lista. Los documentos de la carpeta, los enlaces, la búsqueda en internet y tus notas de memoria los prepara el equipo desde el que preguntas. El uso se apunta en el servidor, así que en <span class="ui">Uso…</span> lo ves con los datos del servidor.</li>
   <li><b>Si el modelo del equipo está parado</b>, se arranca solo al llegar la pregunta (verás <i>🏠 Arrancando el modelo en…</i>; la primera vez tarda en cargar). El modelo del propio servidor, en cambio, sólo se usa si ya está arrancado.</li>
   <li><b>Si el equipo está ocupado</b>, la pregunta espera su turno (<i>🏠 En cola en…</i>). Cuando su dueño usa el modelo en el propio equipo, tiene prioridad: el equipo no acepta preguntas de la web hasta que termina.</li>
   <li><b>Si el equipo está apagado o dormido</b>, no aparece como disponible. Si ninguno de los marcados lo está, Miolo lo dice en vez de responder; nunca pasa a la nube.</li>
@@ -379,6 +380,7 @@ details.faq > :last-child{margin-bottom:12px}
   <tr><th>Tipo</th><th>Cómo se usa</th><th>Límite</th></tr>
   <tr><td>📄 Texto (.txt, .md, .csv, código…)</td><td>Se envía su contenido junto a la pregunta. Si no cabe en el contexto del modelo, el modelo dará error: con archivos grandes, usa uno de contexto amplio</td><td>Sin límite</td></tr>
   <tr><td>📕 PDF</td><td>Miolo extrae su texto. Los PDF escaneados (sólo imagen) no tienen texto y no sirven</td><td>25 MB</td></tr>
+  <tr><td>📄 Word (.docx) y LibreOffice (.odt)</td><td>Miolo extrae su texto: los párrafos en orden y las tablas, una fila por línea con las celdas separadas por « | ». Las imágenes del documento no se envían. Los .doc antiguos (Word 97–2003) no se pueden leer: ábrelos y guárdalos como .docx</td><td>25 MB</td></tr>
   <tr><td>🖼 Imágenes (JPG, PNG, WebP, GIF)</td><td>El modelo «ve» la imagen. Sólo con modelos 👁: en la nube o locales con su proyector de visión; se reducen a 1600 px</td><td>15 MB</td></tr>
 </table></div>
 <div class="box tip"><b class="t">Consejo</b><p>Los adjuntos ocupan contexto. Con el modelo local (16 000 tokens) cabe poco texto: para documentos largos usa un modelo en la nube.</p></div>
@@ -430,7 +432,7 @@ details.faq > :last-child{margin-bottom:12px}
 <ul>
   <li><b>Instrucciones de la carpeta</b>: escribe en el cuadro (se guarda solo) o elige una plantilla.</li>
   <li><span class="ui">🗒 ＋ Nota de texto</span>: escribe directamente un texto de consulta (fechas, listas, datos). Las notas se pueden editar con <span class="ui">✎</span>.</li>
-  <li><span class="ui">📄 ＋ Archivos</span>: añade documentos de texto o PDF.</li>
+  <li><span class="ui">📄 ＋ Archivos</span>: añade documentos de texto, PDF, Word (.docx) o LibreOffice (.odt).</li>
   <li>Abajo se indica cuántos tokens ocupan en total y si son demasiados para el modelo activo.</li>
 </ul>
 <h3 id="memoria">🧠 Mi memoria</h3>
@@ -563,7 +565,7 @@ details.faq > :last-child{margin-bottom:12px}
     <ul>
       <li>El <b>uso</b> de este PC se guarda también en el servidor, y Miolo baja el de tus otros equipos que usan <b>las mismas claves</b>. Así los cupos que quedan (Gemini, Cloudflare, búsquedas, Kilo…) y las estadísticas de <span class="ui">Uso…</span> cuadran aunque uses Miolo a la vez en varios sitios. Las claves no se envían: sólo una huella que permite saber que son la misma sin poder recuperarlas.</li>
       <li>Las <b>preguntas a la nube</b> siguen saliendo de este PC con sus propias claves.</li>
-      <li><b>🏠 Compartir el modelo de este equipo</b>: una vez conectado, al final de <span class="ui">🤖 Modelos → Modelo local</span>, <span class="ui">Compartir mi modelo local con el servidor</span> deja que la web del servidor use el modelo de este equipo en el modo <a href="#mynetwork">MyNetwork</a>. Mientras responde una pregunta que llega del servidor, la barra superior lo indica: <i>🏠 Respondiendo a ana…</i> (o <i>a ti</i>, si la hiciste tú desde la web), y cuántas más esperan. Sólo se ve quién pregunta, nunca el contenido.</li>
+      <li><b>🏠 Compartir el modelo de este equipo</b>: una vez conectado, al final de <span class="ui">🤖 Modelos → Modelo local</span>, <span class="ui">Compartir mi modelo local con el servidor</span> deja que la web del servidor y tus otros Miolo de escritorio usen el modelo de este equipo en el modo <a href="#mynetwork">MyNetwork</a>. Mientras responde una pregunta que llega del servidor, la barra superior lo indica: <i>🏠 Respondiendo a ana…</i> (o <i>a ti</i>, si la hiciste tú desde la web), y cuántas más esperan. Sólo se ve quién pregunta, nunca el contenido.</li>
       <li><span class="ui">Sincronizar ahora</span> abre un menú para elegir qué llevar al servidor y traer de él: <b>sesiones</b> (con sus imágenes), <b>carpetas</b> (con instrucciones y documentos), <b>plantillas</b> y <b>memoria</b>. El equipo recuerda lo que marcaste. Al sincronizar:
         <ul>
           <li>lo nuevo de cada lado pasa al otro y, si algo ha cambiado en los dos, se queda la versión más reciente;</li>

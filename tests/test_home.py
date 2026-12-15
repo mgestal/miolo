@@ -277,6 +277,36 @@ class HomeTest(unittest.TestCase):
         pc2.call("PUT", "api/server/share", {"on": False})
         pc2.call("POST", "api/stop")
 
+    def test_3d_desktop_uses_mynetwork_through_the_server(self):
+        # otro Miolo de escritorio de zzana, sin modelo: pregunta por MyNetwork y responde el equipo que comparte
+        d3 = Client(start("desk3-home", MIOLO_DESKTOP="1", MIOLO_DESKTOP_TOKEN=DESK_TOKEN, LLM_URL="http://127.0.0.1:9"),
+                    cookie=f"llm_sess={DESK_TOKEN}")
+        self.assertNotIn("mynetwork", [x["id"] for x in d3.call("GET", "api/config")[1]["auto_profiles"]])  # sin servidor
+        self.assertEqual(d3.call("POST", "api/server/login", {"url": SRV, "username": "zzana",
+                                                              "password": "clave-ana-123"})[0], 200)
+        self.assertIn("mynetwork", [x["id"] for x in d3.call("GET", "api/config")[1]["auto_profiles"]])
+        self.assertEqual(d3.call("PUT", "api/config", {"active": "auto:mynetwork"})[0], 200)
+        devs = d3.call("GET", "api/home")[1]["devices"]
+        self.assertEqual([(d["owner"], d["on"]) for d in devs], [("zzana", True)])
+        d3.call("POST", "api/memory", {"text": "Mi bicicleta es azul", "pin": True, "local": True})
+        code, content, auto, err = chat(d3, "¿Desde otro equipo?", memory=True)
+        self.assertEqual((code, content), (200, "Hola desde el equipo de casa ñandú."), err)
+        self.assertTrue(auto["home"])
+        self.assertIn("bicicleta es azul", json.dumps(RECEIVED[-1]["messages"], ensure_ascii=False))  # 🔒 a su equipo
+
+        # el equipo que comparte no se usa a sí mismo, y escoger desde él conserva su propia casilla
+        self.assertEqual(PC.call("GET", "api/home")[1]["devices"], [])
+        self.assertEqual(PC.call("PUT", "api/home/mine", {"chosen": []})[0], 200)
+        own = ANA.call("GET", "api/home")[1]["devices"][0]
+        self.assertTrue(own["on"])
+        self.assertEqual(PC.call("PUT", "api/config", {"active": "auto:mynetwork"})[0], 200)
+        code, _c, _a, err = chat(PC, "¿Y a mí mismo?")
+        self.assertEqual(code, 503)
+        self.assertIn("Ninguno de tus modelos de casa", err)
+        PC.call("PUT", "api/config", {"active": "local"})
+        ANA.call("PUT", "api/home/mine", {"chosen": None})
+        d3.call("POST", "api/server/logout", {})
+
     def test_4_choosing_models_and_stopping_sharing(self):
         self.assertEqual(ANA.call("PUT", "api/home/mine", {"chosen": []})[0], 200)  # ninguno escogido
         self.assertEqual(chat(ANA, "Hola")[0], 503)

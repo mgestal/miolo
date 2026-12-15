@@ -535,6 +535,9 @@ details.consensus .ans.err h4{color:var(--muted);font-weight:400}
 #hsheet button.primary{background:var(--accent);color:#fff;justify-content:center;margin:4px 0 6px}
 #hsheet button.danger{background:var(--danger);color:#fff;justify-content:center;margin:4px 0 6px}
 #hsheet hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#hsheet .hscfg .mchev{margin-left:auto;transform:rotate(-90deg);transition:transform .15s}
+#hsheet .hscfg[aria-expanded=true] .mchev{transform:none}
+#hsheet .msub{margin:0 0 4px 18px}
 #hsheet .themesel{display:flex;gap:4px;padding:4px 0}
 #hsheet .themesel button{justify-content:center;padding:9px 6px;font-size:13.5px;border:1px solid var(--line)}
 #hsheet .themesel button.on{border-color:var(--accent);color:var(--accent)}
@@ -794,9 +797,9 @@ footer .tools{gap:4px}
     <div class="row localonly adminonly"><label for="cfgIdle">Auto-parada (minutos sin uso, 0 = nunca)</label><input type="number" id="cfgIdle" min="0" max="1440" step="5"></div>
   <div id="shareBox" hidden>
     <h3 style="margin:14px 0 4px;font-size:15px;padding-top:10px;border-top:1px solid var(--line)">🏠 Compartir el modelo de este equipo</h3>
-    <div class="help" id="shareNoSrv" hidden>Para compartirlo con tu servidor Miolo (modo <b>MyNetwork</b> de su web), conéctate antes en <b>Menú → Configuración → Servidor y cuenta…</b></div>
+    <div class="help" id="shareNoSrv" hidden>Para compartirlo con tu servidor Miolo (modo <b>MyNetwork</b>, en su web y en los demás Miolo de escritorio), conéctate antes en <b>Menú → Configuración → Servidor y cuenta…</b></div>
     <div id="shareIn">
-    <div class="row"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="shOn"><span>Compartir mi modelo local con el servidor <span class="small muted" style="font-weight:400">— lo usa el modo <b>MyNetwork</b> de la web del servidor. Si el modelo está parado, se arranca al llegar una pregunta.</span></span></label></div>
+    <div class="row"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="shOn"><span>Compartir mi modelo local con el servidor <span class="small muted" style="font-weight:400">— lo usa el modo <b>MyNetwork</b>, en la web del servidor y en tus otros Miolo de escritorio. Si el modelo está parado, se arranca al llegar una pregunta.</span></span></label></div>
     <div id="shOpts">
       <div class="row"><label class="check" style="white-space:normal;align-items:flex-start"><input type="checkbox" id="shAll"><span>También para las demás personas del servidor <span class="small muted" style="font-weight:400">— sus preguntas se procesan en este equipo. Cada persona decide si lo usa.</span></span></label></div>
       <div class="row"><label class="check"><input type="checkbox" id="shAc"><span>Sólo cuando esté enchufado</span></label></div>
@@ -1263,8 +1266,15 @@ $("hdrMore").onclick = () => {
   box.append(proxyBtn($("infoBtn"), I("chart") + " Info: memoria, contexto y gráficas"), proxyBtn($("cfgBtn"), I("bot") + " Modelos"));
   box.append(document.createElement("hr"));
   for (const el of document.querySelectorAll("#profDd .menu > *")) {
-    if (el.id === "mCfg") continue;
-    if (el.classList.contains("msub")) { el.querySelectorAll("button").forEach(x => { if (!x.hidden) box.append(proxyBtn(x, x.innerHTML)); }); continue; }
+    if (el.id === "mCfg") {  // ⚙ Configuración: se despliega dentro de la hoja, como en el menú
+      const sub = document.createElement("div"); sub.className = "msub"; sub.hidden = true;
+      $("mCfgSub").querySelectorAll("button").forEach(x => { if (!x.hidden) sub.append(proxyBtn(x, x.innerHTML)); });
+      const t = document.createElement("button"); t.type = "button"; t.className = "hscfg"; t.innerHTML = el.innerHTML; t.setAttribute("aria-expanded", false);
+      t.onclick = () => { sub.hidden = !sub.hidden; t.setAttribute("aria-expanded", !sub.hidden); };
+      box.append(t, sub);
+      continue;
+    }
+    if (el.classList.contains("msub")) continue;
     if (el.hidden) continue;
     if (el.classList.contains("themesel")) {
       const t = document.createElement("div"); t.className = "themesel";
@@ -1467,7 +1477,7 @@ async function openCfg(msg=""){
   $("srcOrLbl").hidden = !avail.length;
   fillAuto(act);
   cfgSrv = me?.desktop ? await api("server").catch(() => null) : null;
-  $("srcHomeLbl").hidden = !!me?.desktop || !homeProf();  // en el escritorio, compartir está en la pestaña Modelo local
+  $("srcHomeLbl").hidden = !homeProf();  // en el escritorio, sólo si está conectado a un servidor (compartir: pestaña Modelo local)
   showShare();
   document.querySelector(`input[name=cfgSrc][value=${srcOf(act)}]`).checked = true;
   showSrc(); showRemoteInfo();
@@ -1562,11 +1572,11 @@ async function showHomePick(){
   box.innerHTML = `<div class="aphead"><b>Modelos usados por Miolo MyNetwork</b><span class="muted">${I("spin", "spin")}</span></div>`;
   const r = await api("home").catch(e => ({error: e.message}));
   if (r.error){ box.innerHTML = `⚠️ ${esc(r.error)}`; return; }
-  const all = [{...r.local, id: "local", name: r.local.name + " (este servidor)", self: true}, ...r.devices];
+  const all = [{...r.local, id: "local", name: r.local.name + (me?.desktop ? " (el servidor)" : " (este servidor)"), self: true}, ...r.devices];
   const on = d => d.on;  // el servidor dice cuáles usa (sin escoger: los propios y el del servidor)
   box.innerHTML = `<div class="aphead"><b>Modelos usados por Miolo MyNetwork</b><span class="muted small">usa los marcados; nunca la nube</span></div>` +
     all.map(d => `<label class="hmrow"><input type="checkbox" class="hmck" value="${esc(d.id)}" ${on(d) ? "checked" : ""}><span><b>${esc(d.model || "modelo local")}</b> · ${esc(d.name)}${d.vision ? " 👁" : ""}` +
-      `<br><span class="hmst">${esc(d.self && d.state === "stopped" ? "parado: pulsa «Arrancar modelo» para usarlo" : HOME_ST[d.state] || d.state)}${d.busy ? ` · ${d.busy} en cola` : ""}${d.ctx ? ` · contexto ${fmtK(d.ctx)}` : ""}${d.owner && !d.self ? ` · de ${esc(d.owner)}` : ""}</span></span></label>`).join("") +
+      `<br><span class="hmst">${esc(d.self && d.state === "stopped" ? (me?.desktop ? "parado: se usa si lo arrancan en la web del servidor" : "parado: pulsa «Arrancar modelo» para usarlo") : HOME_ST[d.state] || d.state)}${d.busy ? ` · ${d.busy} en cola` : ""}${d.ctx ? ` · contexto ${fmtK(d.ctx)}` : ""}${d.owner && !d.self ? ` · de ${esc(d.owner)}` : ""}</span></span></label>`).join("") +
     `<div class="help" style="margin-top:6px">${r.devices.length ? "" : "Ahora no hay ningún equipo compartiendo su modelo. "}Un equipo aparece aquí cuando su dueño lo comparte desde Miolo de escritorio (🤖 Modelos → Modelo local): los tuyos, y los de otras personas si los ofrecen a todos. Los de otras personas vienen sin marcar: tus preguntas se procesarían en su equipo. Primero se usa el que está listo y libre; si no, el más grande.</div>`;
   box.querySelectorAll(".hmck").forEach(c => c.onchange = async () => {
     const chosen = [...box.querySelectorAll(".hmck")].filter(x => x.checked).map(x => x.value);
@@ -1575,7 +1585,7 @@ async function showHomePick(){
     else if (!chosen.length) $("cfgMsg").textContent = "Sin ningún modelo de casa marcado, MyNetwork no podrá responder.";
   });
 }
-// MyNetwork (sólo en la web): los modelos que usa
+// MyNetwork: los modelos que usa (en el escritorio, a través del servidor y sin este equipo)
 function showHome(){ showHomePick(); }
 // escritorio: compartir este equipo, al final de la pestaña Modelo local
 function showShare(){
@@ -1806,7 +1816,7 @@ $("cfgDlg").addEventListener("close", async () => {
   lsSet("showStats", $("cfgStats").checked ? "1" : "0");
   lsSet("notifyDone", $("cfgNotify").checked ? "1" : "0");
   const admin = me?.role==="admin";
-  const choice = cfgSrc()==="home" ? {active: homeProf()?.key || cfgData?.my_active || cfgData?.config.active || "local"}  // escritorio: sólo se configura compartir
+  const choice = cfgSrc()==="home" ? {active: homeProf()?.key || cfgData?.my_active || cfgData?.config.active || "local"}
     : cfgSrc()==="local" ? {active:"local", ...(admin && $("cfgModel").value ? {model: $("cfgModel").value} : {})}
     : cfgSrc()==="auto" ? {active: document.querySelector("input[name=cfgAuto]:checked")?.value || "auto:auto"} : {active: $("cfgRemote").value};
   const extra = admin ? {ctx:Number($("cfgCtx").value), threads:Number($("cfgThreads").value), idle_minutes:Number($("cfgIdle").value), as_default: $("cfgDefault").checked,
@@ -1896,7 +1906,7 @@ $("docInput").onchange = async e => {
   for (const f of files){
     $("docsErr").textContent = `Añadiendo «${f.name}»…`;
     try{
-      if (f.type.startsWith("image/")) throw new Error(`«${f.name}»: los documentos de carpeta han de ser texto o PDF.`);
+      if (f.type.startsWith("image/")) throw new Error(`«${f.name}»: los documentos de carpeta han de ser texto, PDF, Word (.docx) o LibreOffice (.odt).`);
       const t = await fileToText(f);
       const r = await api(`projects/${docsFolder}/docs`, "POST", {name: f.name, text: t.text});
       if (r.error) throw new Error(`«${f.name}»: ${r.error}`);
@@ -2127,17 +2137,19 @@ async function shrinkImage(f){
   const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", 0.85);
 }
-/** Convierte un archivo en texto (texto plano o PDF). Devuelve {text, pdf} o lanza un Error con el motivo. */
+/** Convierte un archivo en texto (texto plano, PDF, Word .docx o LibreOffice .odt). Devuelve {text, pdf} o lanza un
+    Error con el motivo. Los PDF y los documentos los convierte el servidor. */
 async function fileToText(f){
   const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
-  if (isPdf){
+  const isDoc = /\.(docx?|odt)$/i.test(f.name) || /officedocument\.wordprocessingml|opendocument\.text|msword/.test(f.type);
+  if (isPdf || isDoc){
     if (f.size > MAX_PDF) throw new Error(`«${f.name}» es demasiado grande (${fmtB(f.size)}, máx. ${fmtB(MAX_PDF)}).`);
     const r = await api("pdf2text", "POST", {name: f.name, data: await readDataURL(f)});
     if (r.error) throw new Error(`«${f.name}»: ${r.error}`);
-    return {text: r.text, pdf: true, truncated: r.truncated};
+    return {text: r.text, pdf: isPdf, truncated: r.truncated};
   }
   const text = await f.text();
-  if (/\u0000/.test(text.slice(0, 4096))) throw new Error(`«${f.name}» no parece un archivo de texto, PDF ni imagen.`);
+  if (/\u0000/.test(text.slice(0, 4096))) throw new Error(`«${f.name}» no parece un archivo de texto, PDF, Word (.docx), LibreOffice (.odt) ni imagen.`);
   return {text, pdf: false};
 }
 $("uiInput").addEventListener("keydown", e => { if (e.key==="Enter"){ e.preventDefault(); $("uiDlg").close("ok"); } });
