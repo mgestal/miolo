@@ -421,6 +421,10 @@ table.users td.acts2 button{padding:2px 7px;font-size:12.5px}
 table.users td.acts2 .udel{color:var(--danger)}
 table.users td:first-child{white-space:normal;max-width:250px}
 table.users .udev{flex-wrap:wrap;white-space:normal}
+table.users td.seen{cursor:pointer}table.users td.seen .accarr{color:var(--muted);font-size:11px;margin-left:3px}
+table.users tr.acc td{white-space:normal;background:var(--code);padding:6px 8px 10px}
+.acclist{display:grid;grid-template-columns:auto auto 1fr;gap:3px 14px;font-size:12.5px;align-items:baseline}
+.acclist .ak{white-space:nowrap}.acclist .ad{color:var(--muted);overflow-wrap:anywhere}
 table.users .check{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;cursor:pointer}
 @media (max-width:700px){  /* móvil: cada usuario es una ficha, sin barra horizontal */
   table.users thead{display:none}
@@ -433,6 +437,8 @@ table.users .check{display:inline-flex;align-items:center;gap:4px;font-size:12.5
   table.users td:nth-child(4) br{display:none}
   table.users td:nth-child(4) .muted::before{content:" "}
   table.users td.acts2{text-align:left;white-space:normal;padding-top:4px}
+  table.users tr.acc td{flex:1 1 100%;max-width:none}.acclist .ak{white-space:normal}
+  .acclist{grid-template-columns:auto 1fr}.acclist .ad{grid-column:1/-1;margin:-2px 0 4px}
 }
 .badge{font-size:11.5px;padding:1px 7px;border-radius:9px;background:var(--accent-soft)}
 .badge.admin{background:var(--accent);color:#fff}
@@ -3927,7 +3933,7 @@ async function loadUsers(){
     <td><label class="check" title="Administrador: gestiona usuarios, modelos, claves y el servidor"><input type="checkbox" data-a="role" ${u.role==="admin" ? "checked" : ""}><span>admin</span></label></td>
     <td>${u.sessions}</td>
     <td class="small" style="white-space:normal;min-width:140px;max-width:210px" title="${u.own_model ? "Elegido por el usuario" : "No ha elegido: usa el modelo por defecto"}">${u.model === "local" ? "🏠 Local" : u.model_name ? "✨ " + esc(u.model_name) : "☁ " + esc(orName((u.model || "").replace(/^[a-z]{2}:/, "")))}${u.own_model ? "" : '<br><span class="muted">(por defecto)</span>'}</td>
-    <td class="small" title="${u.last_seen ? "Última actividad: " + fmtDate(u.last_seen) + (u.last_login ? "&#10;Último inicio de sesión: " + fmtDate(u.last_login) : "") : "No consta ninguna conexión"}">${lastSeenText(u.last_seen)}</td>
+    <td class="small seen" data-a="access" title="Pulsa para ver sus accesos del último mes&#10;${u.last_seen ? "Última actividad: " + fmtDate(u.last_seen) + (u.last_login ? "&#10;Último inicio de sesión: " + fmtDate(u.last_login) : "") : "No consta ninguna conexión"}">${lastSeenText(u.last_seen)} <span class="accarr">▾</span></td>
     <td class="acts2">
       ${u.username===me.real || me.as ? "" : `<button type="button" data-a="as" title="Ver sus carpetas, sesiones y preguntas, y actuar con su cuenta hasta pulsar «Volver»">${I("login")} Conectarse</button>`}
       <button type="button" data-a="reset">Resetear contraseña</button>
@@ -3938,6 +3944,7 @@ $("mUsers").onclick = async () => { $("uErr").textContent = ""; await loadUsers(
 $("usersBody").addEventListener("click", async e => {
   const t = e.target.closest("[data-a]"), a = t?.dataset.a; if (!a) return;
   const name = t.closest("tr").dataset.u, u = usersList.find(x => x.username===name);
+  if (a==="access" || a==="accmore") return showAccess(t.closest("tr"), name, a==="accmore" ? +t.dataset.before : null);
   $("uErr").textContent = "";
   let r;
   if (a==="role"){
@@ -3971,6 +3978,28 @@ $("usersBody").addEventListener("click", async e => {
   await loadUsers();
   if (a==="role" && name===me.real) boot();  // si me quito admin a mí mismo
 });
+/* registro de accesos del último mes: se despliega bajo la fila del usuario */
+const ACC_KIND = {login: "🔑 Inicio de sesión", entry: "↪ Entrada", fail: "❌ Contraseña incorrecta"};
+async function showAccess(tr, name, before){
+  let row = tr.classList.contains("acc") ? tr : tr.nextElementSibling?.classList.contains("acc") ? tr.nextElementSibling : null;
+  const main = row ? row.previousElementSibling : tr;
+  if (row && before == null){ row.remove(); main.querySelector(".accarr").textContent = "▾"; return; }
+  if (!row){
+    row = document.createElement("tr"); row.className = "acc"; row.dataset.u = name;
+    row.innerHTML = `<td colspan="6"><div class="acclist"></div><div class="accfoot small muted">Cargando…</div></td>`;
+    main.after(row); main.querySelector(".accarr").textContent = "▴";
+  }
+  const r = await api("users/" + encodeURIComponent(name) + "/access" + (before ? "?before=" + before : ""));
+  const foot = row.querySelector(".accfoot");
+  if (r.error){ foot.textContent = r.error; return; }
+  row.querySelector(".acclist").insertAdjacentHTML("beforeend", r.items.map(x => `<span class="ak">${fmtDate(x.t)}</span>
+    <span class="ak">${x.kind === "as" ? `👤 ${esc(x.by || "Un administrador")} usó «Conectarse como»` : ACC_KIND[x.kind] || esc(x.kind)}</span>
+    <span class="ad">${esc(x.via || "")}${x.ip ? " · " + esc(x.ip) : ""}</span>`).join(""));
+  const n = row.querySelectorAll(".acclist .ad").length, last = r.items.at(-1);
+  foot.innerHTML = !n ? "No hay accesos en el último mes." :
+    r.more ? `<button type="button" class="ghost" data-a="accmore" data-before="${last.t}">Ver más</button>` :
+    "Se guardan los accesos del último mes. «Entrada»: vuelve a usar Miolo tras 30 min o más sin actividad, con la sesión ya abierta.";
+}
 $("nuCreate").onclick = async () => {
   const name = $("nuName").value.trim().toLowerCase();
   const r = await api("users","POST",{username:name, password:$("nuPass").value || name, role:$("nuRole").value});

@@ -75,6 +75,24 @@ class LoginTest(unittest.TestCase):
         code, me2, _ = call("api/me", cookie=cookie.split(";")[0])
         self.assertEqual((code, me2.get("user")), (200, "zzadmin"))
 
+    def test_2b_access_log(self):
+        """Registro de accesos (ventana Usuarios): inicios de sesión, contraseñas incorrectas y «Conectarse como»."""
+        call("api/login", {"username": "zzadmin", "password": "mal"})
+        cookie = call("api/login", {"username": "zzadmin", "password": "zzadmin"})[2].split(";")[0]
+        self.assertEqual(call("api/password", {"current": "zzadmin", "new": "zzadmin-2"}, cookie)[0], 200)
+        code, r, _ = call("api/users/zzadmin/access", cookie=cookie)
+        self.assertEqual(code, 200)
+        kinds = [x["kind"] for x in r["items"]]
+        self.assertEqual(kinds[:2], ["login", "fail"])  # del más reciente al más antiguo
+        self.assertTrue(all(x.get("ip") and x.get("via") for x in r["items"]))
+        self.assertEqual(call("api/impersonate", {"username": "zzana"}, cookie)[0], 200)
+        self.assertEqual(call("api/impersonate/stop", {}, cookie)[0], 200)
+        items = call("api/users/zzana/access", cookie=cookie)[1]["items"]
+        self.assertEqual([(x["kind"], x.get("by")) for x in items], [("as", "zzadmin")])
+        self.assertEqual(call("api/users/nadie/access", cookie=cookie)[0], 404)  # ni se apuntan nombres que no existen
+        rows = (_env.TMP / "data-login" / "access.jsonl").read_text().splitlines()
+        self.assertFalse(any('"nadie"' in x for x in rows))
+
     def test_3_blocks_after_many_failures(self):
         for _ in range(8):  # el límite por IP es 8 fallos en 15 min (test_2 ya sumó 2)
             code = call("api/login", {"username": "zzana", "password": "mal"})[0]

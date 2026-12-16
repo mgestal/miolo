@@ -808,11 +808,89 @@ def touch_seen(user, login=False):
         write_atomic(SEEN, json.dumps(d))
 
 
+# Registro de accesos (ventana Usuarios): una línea JSON por inicio de sesión, entrada tras ACCESS_GAP sin actividad,
+# contraseña incorrecta de un usuario que existe o «Conectarse como…». Sólo se guardan los últimos ACCESS_DAYS días.
+ACCESS = DATA_DIR / "access.jsonl"
+ACCESS_DAYS = 30
+ACCESS_GAP = 30 * 60_000
+access_lock = threading.Lock()
+access_pruned = 0
+access_last = {}  # sesión web o equipo -> última petición (ms); en memoria
+
+
+def access_entry(key, user):
+    """¿Vuelve esta sesión web o este equipo tras ACCESS_GAP sin actividad? Va por sesión y no por usuario: un Mac
+    que comparte su modelo pregunta cada 25 s y taparía las entradas de su dueño en la web. Tras reiniciar se
+    parte de la última actividad del usuario, para no apuntar una entrada por cada equipo que reconecta."""
+    t = now_ms()
+    with access_lock:
+        prev = access_last.get(key)
+        if prev is None:
+            with seen_lock:
+                prev = (load_seen().get(user) or {}).get("seen", 0)
+        access_last[key] = t
+    return t - prev >= ACCESS_GAP
+
+
+def read_access():
+    try:
+        lines = ACCESS.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    out = []
+    for x in lines:
+        try:
+            out.append(json.loads(x))
+        except ValueError:
+            pass
+    return out
+
+
+def write_access(rows):
+    write_atomic(ACCESS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    chmod600(ACCESS)
+
+
+def log_access(user, kind, ip, via, by=None):
+    """kind: login | entry | fail | as. via: navegador («Chrome en Android») o «Miolo de escritorio: <equipo>»."""
+    global access_pruned
+    t = now_ms()
+    r = {"t": t, "user": user, "kind": kind, "ip": ip, "via": via}
+    if by:
+        r["by"] = by
+    with access_lock:
+        if t - access_pruned > 3600_000:  # como mucho una vez por hora: quitar lo de hace más de ACCESS_DAYS
+            access_pruned = t
+            rows = [x for x in read_access() if x.get("t", 0) > t - ACCESS_DAYS * 86400_000] + [r]
+            return write_access(rows)
+        with open(ACCESS, "a", encoding="utf-8") as f:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        chmod600(ACCESS)
+
+
+def user_access(user, before=None, n=50):
+    """Accesos de un usuario de los últimos ACCESS_DAYS días, del más reciente al más antiguo."""
+    limit = now_ms() - ACCESS_DAYS * 86400_000
+    with access_lock:
+        rows = [x for x in read_access() if x.get("user") == user and x.get("t", 0) > limit
+                and (before is None or x["t"] < before)]
+    rows.sort(key=lambda x: -x["t"])
+    return {"items": rows[:n], "more": len(rows) > n}
+
+
+def forget_access(user):
+    with access_lock:
+        rows = read_access()
+        if any(x.get("user") == user for x in rows):
+            write_access([x for x in rows if x.get("user") != user])
+
+
 def forget_seen(user):
     with seen_lock:
         d = load_seen()
         if d.pop(user, None) is not None:
             write_atomic(SEEN, json.dumps(d))
+    forget_access(user)
 
 
 # Primer arranque (sin data/users.json): se crea un administrador con contraseña = nombre (cambio obligatorio).
@@ -1958,6 +2036,8 @@ class Handler(BaseHTTPRequestHandler):
         if real not in u:
             return None
         eff = a.get("as") if a.get("as") in u else real
+        if access_entry(tok, real):
+            log_access(real, "entry", self.display_ip(), ua_summary(self.headers.get("User-Agent")))
         touch_seen(real)  # "Conectarse como…" no cuenta como conexión del usuario suplantado
         return {"token": tok, "real": real, "real_role": u[real]["role"], "user": eff,
                 "role": u[eff]["role"], "as": eff if eff != real else None,
@@ -2185,6 +2265,8 @@ class Handler(BaseHTTPRequestHandler):
             if now_ms() - dev.get("seen", 0) > 60_000:
                 dev["seen"] = now_ms()
                 save_devices(d)
+        if access_entry(key, dev["user"]):
+            log_access(dev["user"], "entry", self.display_ip(), "Miolo de escritorio: " + dev.get("name", "Equipo"))
         touch_seen(dev["user"])
         return dict(dev, key=key, role=u[dev["user"]]["role"])
 
@@ -2300,6 +2382,8 @@ class Handler(BaseHTTPRequestHandler):
             if name not in u or not check_pw(u[name], str(b.get("password", ""))):
                 login_fails.setdefault("ip:" + ip, []).append(time.time())
                 login_fails.setdefault("user:" + name, []).append(time.time())
+                if name in u:
+                    log_access(name, "fail", self.display_ip(), "Miolo de escritorio")
                 time.sleep(1)
                 return self.err(401, "Usuario o contraseña incorrectos.")
             if u[name].get("must_change"):
@@ -2313,6 +2397,7 @@ class Handler(BaseHTTPRequestHandler):
                                                                "created": now_ms(), "seen": now_ms()}
                 save_devices(d)
             touch_seen(name, login=True)
+            log_access(name, "login", self.display_ip(), "Miolo de escritorio: " + dev_name)
             if not name.startswith(TG_SKIP_PREFIX):
                 notify(f"🔐 Miolo: inicio de sesión desde Miolo de escritorio\nUsuario: {name} ({u[name]['role']})\n"
                        f"Equipo: {dev_name}\nIP: {self.display_ip()}\n{time.strftime('%d/%m/%Y %H:%M')}")
@@ -2413,6 +2498,8 @@ class Handler(BaseHTTPRequestHandler):
             if name not in u or not check_pw(u[name], str(b.get("password", ""))):
                 login_fails.setdefault("ip:" + ip, []).append(time.time())
                 login_fails.setdefault("user:" + name, []).append(time.time())
+                if name in u:
+                    log_access(name, "fail", self.display_ip(), ua_summary(self.headers.get("User-Agent")))
                 time.sleep(1)
                 return self.err(401, "Usuario o contraseña incorrectos.")
             tok = secrets.token_urlsafe(32)
@@ -2421,6 +2508,7 @@ class Handler(BaseHTTPRequestHandler):
                 a[tok] = {"user": name, "created": now_ms()}
                 save_auth(a)
             touch_seen(name, login=True)
+            log_access(name, "login", self.display_ip(), ua_summary(self.headers.get("User-Agent")))
             if not name.startswith(TG_SKIP_PREFIX):
                 notify(f"🔐 Miolo: inicio de sesión\nUsuario: {name} ({u[name]['role']})\n"
                        f"IP: {self.display_ip()}\nNavegador: {ua_summary(self.headers.get('User-Agent'))}\n"
@@ -2506,6 +2594,15 @@ class Handler(BaseHTTPRequestHandler):
         if len(p) == 5 and p[:2] == ["api", "users"] and p[3] == "devices" and self.command == "DELETE":
             n = revoke_devices(p[2], p[4])
             return self.send_json({"ok": True, "n": n}) if n else self.err(404, "Ese equipo ya no está conectado.")
+        if len(p) == 4 and p[:2] == ["api", "users"] and p[3] == "access" and self.command == "GET":
+            if p[2] not in u:
+                return self.err(404, "Usuario no encontrado.")
+            q = self.query()
+            try:
+                before = int(q["before"][0]) if "before" in q else None
+            except ValueError:
+                return self.err(400, "before no válido")
+            return self.send_json(user_access(p[2], before))
         if len(p) == 3 and p[:2] == ["api", "users"]:
             name = p[2]
             if name not in u:
@@ -2635,6 +2732,7 @@ class Handler(BaseHTTPRequestHandler):
                 a = load_auth()
                 if target:
                     a[ctx["token"]]["as"] = target
+                    log_access(target, "as", self.display_ip(), ua_summary(self.headers.get("User-Agent")), ctx["real"])
                 else:
                     a[ctx["token"]].pop("as", None)
                 save_auth(a)

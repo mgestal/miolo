@@ -17,7 +17,7 @@ Se puede usar de dos formas, con el mismo código:
 
 ## Funciones
 
-- Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…»).
+- Varios usuarios con login (contraseñas PBKDF2, límite de intentos, roles admin/usuario, «conectarse como…» y registro de accesos del último mes).
 - ✨ **Miolo automático**: modelos «virtuales» que eligen en cada pregunta el modelo gratuito más adecuado según la pregunta (código, razonamiento, imágenes, longitud), la capacidad de cada modelo, los cupos que quedan y la velocidad medida, con seis perfiles: Auto (equilibrio), Fast (latencia), Think (razonamiento), Code (programación), Research (busca y contrasta fuentes) y Consensus (tres modelos a la vez y un cuarto redacta la respuesta común). Si el elegido falla, prueba el siguiente.
 - 🏠 **Miolo MyNetwork**: la web del servidor, y también los demás Miolo de escritorio conectados a él, usan el modelo local de los equipos con Miolo de escritorio (Windows o Mac) que lo comparten, además del modelo del propio servidor; nunca la nube. El equipo se conecta al servidor (no hace falta abrir puertos), arranca su modelo al llegar una pregunta y da prioridad a su dueño. Cada dueño elige si lo comparte sólo para sí o para todos; los equipos de otras personas vienen sin marcar y las notas 🔒 sólo van a equipos de su dueño.
 - 🧠 **Memoria personal** por usuario: notas cortas (nombre, familia, preferencias…) que se activan por sesión; con cada pregunta se envían las fijas y las relacionadas con ella (por palabras y temas, hasta ~800 tokens). Las marcadas 🔒 sólo van a modelos locales. Miolo propone notas cuando cuentas algo de ti, siempre con confirmación.

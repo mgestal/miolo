@@ -2,6 +2,10 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.13
+
+- **Registro de accesos** en 👥 Usuarios (sólo administradores): al pulsar la última conexión de un usuario se despliegan sus accesos del último mes, con fecha, navegador o equipo e IP. Se apuntan los inicios de sesión, las contraseñas incorrectas, las entradas (vuelve a usar Miolo tras 30 min o más sin actividad, con la sesión abierta) y cuándo un administrador usó «Conectarse como». Lo anterior a un mes se borra solo.
+
 ## 2.0.12 (16 de diciembre de 2026)
 
 - **Modelos ordenados como en Hugging Face**: cada modelo descargado se guarda en la carpeta de modelos dentro de `<autor>/<repositorio>/` (por ejemplo `unsloth/Qwen3.5-4B-GGUF/`), con su proyector de visión al lado. Así otras aplicaciones que siguen esa estructura, como LM Studio o Bionic, pueden importarlos sin copiarlos ni crear enlaces. Los modelos MLX del Mac también (`mlx-community/<modelo>`).
