@@ -268,7 +268,10 @@ def migrate_models():
         print(f"No se pudieron ordenar los modelos: {e}", file=sys.stderr)
         return
     if moved:
-        print("Modelos movidos a <autor>/<repositorio>: " + ", ".join(f"{a} → {b}" for a, b in moved.items()))
+        try:  # en Windows la consola puede no admitir algún carácter del nombre: que no impida arrancar
+            print("Modelos movidos a <autor>/<repositorio>: " + ", ".join(f"{a} -> {b}" for a, b in moved.items()))
+        except (OSError, UnicodeError):
+            pass
     with config_lock:
         try:  # el fichero tal cual: load_config() en el escritorio cambia el modelo si su archivo ya no está
             old = json.loads(CONFIG.read_text(encoding="utf-8")).get("model")

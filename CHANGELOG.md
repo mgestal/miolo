@@ -2,7 +2,7 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
-## 2.0.12 (en preparación)
+## 2.0.12 (16 de diciembre de 2026)
 
 - **Modelos ordenados como en Hugging Face**: cada modelo descargado se guarda en la carpeta de modelos dentro de `<autor>/<repositorio>/` (por ejemplo `unsloth/Qwen3.5-4B-GGUF/`), con su proyector de visión al lado. Así otras aplicaciones que siguen esa estructura, como LM Studio o Bionic, pueden importarlos sin copiarlos ni crear enlaces. Los modelos MLX del Mac también (`mlx-community/<modelo>`).
 - Al abrir Miolo, los modelos descargados con versiones anteriores se mueven solos a su sitio, y los enlaces hechos a mano en esa estructura se cambian por el archivo. El modelo elegido sigue elegido.
