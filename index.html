@@ -1185,9 +1185,11 @@ function meter(frac, warnAt=.75, critAt=.9){
   return `<div class="meter ${f>=critAt?"crit":f>=warnAt?"hot":""}"><i style="width:${(f*100).toFixed(1)}%"></i></div>`;
 }
 const kv = (k,v,title="") => `<div class="kv" title="${esc(title)}"><span class="muted">${k}</span><span>${v}</span></div>`;
-const modelName = f => (f||"").replace(/^mlx\//,"").replace(/\.gguf$/i,"").replace(/[-_.](I?Q\d\w*|BF16|F16|F32)$/i,"")
+const modelName = f => (f||"").split("/").pop().replace(/\.gguf$/i,"").replace(/[-_.](I?Q\d\w*|BF16|F16|F32)$/i,"")
   .replace(/(-MLX)?-((MXFP|NVFP)?\d+bit|MXFP4(-Q\d)?|bf16)$/i,"");
 // el equipo en el que se ejecuta Miolo: «Raspberry», «PC», «Mac»… (sale de /api/status)
+// en la lista de modelos locales: el archivo (o la carpeta MLX) sin <autor>/<repositorio>; la ruta, al pasar el ratón
+const modelOpt = m => `<option value="${esc(m.file)}" title="${esc(m.file)}">${esc(m.file.split("/").pop())}${m.format === "mlx" ? " (MLX)" : ""} (${fmtB(m.size)})</option>`;
 const hostShort = () => ({raspberry:"Raspberry", pc:"PC", mac:"Mac"})[st.host?.kind] || "equipo";
 const hostWhere = () => st.host?.short || "este equipo";
 
@@ -1465,7 +1467,7 @@ async function openCfg(msg=""){
   $("cfgDefaultInfo").textContent = "Modelo por defecto ahora: " + (c.config.active === "local" ? "🏠 Local" : autoOf(c.config.active) ? "✨ " + autoOf(c.config.active).name : "☁ " + orName((c.config.active || "").replace(/^[a-z]{2}:/, "")));
   $("cfgModel").disabled = me?.role !== "admin";
   $("cfgModel").title = me?.role !== "admin" ? "El archivo del modelo local lo elige el administrador (es el mismo para todos)" : "";
-  $("cfgModel").innerHTML = c.models.map(m => `<option value="${esc(m.file)}">${esc(m.file)} (${fmtB(m.size)})</option>`).join("");
+  $("cfgModel").innerHTML = c.models.map(modelOpt).join("");
   $("cfgModel").value = c.config.model;
   // texto corto: la lista desplegable la dibuja el navegador y toma el ancho de la opción más larga
   const avail = (c.providers||[]).filter(p => p.available);
@@ -1805,7 +1807,7 @@ $("cfgDel").onclick = async () => {
   if (running) return await uiAlert(`«${name}» está en uso.\n\nDetén el modelo antes de eliminarlo.`);
   const list = m.files.map(f => `  • ${f.name} (${fmtB(f.size)})`).join("\n");
   if (!await uiConfirm(`¿Eliminar el modelo «${name}» del disco?\n\nSe borrarán ${m.files.length} archivo(s), ${fmtB(m.total)} en total:\n${list}\n\nEsta acción no se puede deshacer.`, "Eliminar", true)) return;
-  const r = await api("models/"+encodeURIComponent(name), "DELETE");
+  const r = await api("models?file="+encodeURIComponent(name), "DELETE");
   if (r.error) return await uiAlert("No se pudo eliminar: " + r.error);
   await openCfg(`Eliminado «${name}»: ${fmtB(r.freed)} liberados.`);
   refresh();
@@ -3616,7 +3618,7 @@ async function refreshCfgModels(){  // sólo la lista de modelos locales: lo dem
   if (!c.models || !cfgData) return;
   const prev = $("cfgModel").value;
   cfgData.models = c.models;
-  $("cfgModel").innerHTML = c.models.map(m => `<option value="${esc(m.file)}">${esc(m.file)} (${fmtB(m.size)})</option>`).join("");
+  $("cfgModel").innerHTML = c.models.map(modelOpt).join("");
   $("cfgModel").value = c.models.some(m => m.file === prev) ? prev : (c.models.some(m => m.file === c.config.model) ? c.config.model : c.models[0]?.file || "");
   updateCfgDel();
 }

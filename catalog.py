@@ -78,10 +78,24 @@ MMPROJ = {
     "qwen3.6-27b": ["mmproj-F16.gguf", 927607360, "eacf610d1ee4bd5ed0197a0777dd8f4fceb8eefa27009067c7d496cb68fbde45"],
     "gemma-4-31b": ["mmproj-F16.gguf", 1198957024, "6edcca228213c28d3567a35d22f849eea52d8360875093851959adf5d2f270eb"],
 }
+def model_path(repo, fn=None):
+    """Dónde se guarda un modelo dentro de la carpeta de modelos: <autor>/<repositorio>/<archivo>.gguf, o la carpeta
+    <autor>/<repositorio> si es MLX. Es la estructura de Hugging Face (y de LM Studio), la que esperan otras
+    aplicaciones (como Bionic) para importar los modelos."""
+    return f"{repo}/{fn}" if fn else repo
+
+
 for _m in MODELS:
     _m["format"] = "gguf"
+    _m["src"] = _m["file"]  # nombre en Hugging Face; se guarda en <autor>/<repositorio>/ (ver model_path)
+    _m["file"] = model_path(_m["repo"], _m["src"])
     if _m["id"] in MMPROJ:
         _m["mmproj"] = MMPROJ[_m["id"]]
+
+
+def legacy_path(m):
+    """Dónde se guardaba antes de la 2.0.12: en la carpeta de modelos (GGUF) o en mlx/<repositorio> (MLX)."""
+    return m["src"] if m["format"] == "gguf" else "mlx/" + m["repo"].split("/")[-1]
 
 
 def _load_mlx():
@@ -91,7 +105,7 @@ def _load_mlx():
         return []
     for m in data:
         m["format"] = "mlx"
-        m["file"] = "mlx/" + m["repo"].split("/")[-1]  # carpeta dentro de la de modelos
+        m["file"] = model_path(m["repo"])  # carpeta <autor>/<repositorio>
     return data
 
 
@@ -108,19 +122,22 @@ _QUANT = re.compile(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", re.I)
 
 
 def mmproj_name(model_file):
-    return "mmproj-" + model_file
+    """«mmproj-<archivo>» en la misma carpeta que el modelo."""
+    p = Path(model_file)
+    return (p.parent / ("mmproj-" + p.name)).as_posix()
 
 
 def find_mmproj(models_dir, model_file):
     """El proyector de visión de un modelo GGUF: «mmproj-<archivo>» o, si se copió a mano, cualquier mmproj*.gguf
     cuyo nombre lleve el del modelo sin la cuantización. None si no hay (o si es MLX)."""
-    if not model_file or not model_file.lower().endswith(".gguf") or "/" in model_file:
+    if not model_file or not model_file.lower().endswith(".gguf") or ".." in Path(model_file).parts:
         return None
-    d = Path(models_dir)
-    p = d / mmproj_name(model_file)
+    rel = Path(model_file)
+    d = Path(models_dir) / rel.parent
+    p = d / ("mmproj-" + rel.name)
     if p.is_file():
         return p
-    base = _QUANT.sub("", model_file).removesuffix(".gguf").lower()
+    base = _QUANT.sub("", rel.name).removesuffix(".gguf").lower()
     try:
         return next((x for x in sorted(d.glob("mmproj*.gguf")) if base in x.name.lower()), None)
     except OSError:
@@ -311,6 +328,7 @@ def _download(m, models_dir, j):
     part = _part(m, models_dir)
     mpart = Path(models_dir) / (mmproj_name(m["file"]) + ".part")
     try:
+        part.parent.mkdir(parents=True, exist_ok=True)
         if m["format"] == "mlx":
             part.mkdir(parents=True, exist_ok=True)
             base = 0
@@ -324,7 +342,7 @@ def _download(m, models_dir, j):
         else:
             base = 0
             if not (Path(models_dir) / m["file"]).exists():  # si ya está, sólo falta el proyector de visión
-                url = f"https://huggingface.co/{m['repo']}/resolve/{m.get('rev', 'main')}/{urllib.parse.quote(m['file'])}"
+                url = f"https://huggingface.co/{m['repo']}/resolve/{m.get('rev', 'main')}/{urllib.parse.quote(m['src'])}"
                 _fetch(url, part, m["size"], m["sha256"], j, 0)
                 part.replace(Path(models_dir) / m["file"])
                 base = m["size"]
@@ -346,6 +364,60 @@ def _download(m, models_dir, j):
         j.update(state="cancelado", done=0, speed=None)
     except (ValueError, OSError) as e:
         j.update(state="error", error=str(e), speed=None)
+
+
+def migrate(models_dir):
+    """Pasa a <autor>/<repositorio>/ (model_path) los modelos del catálogo que estaban donde se guardaban antes de la
+    2.0.12, con su mmproj, y los archivos sueltos que se enlazaron a mano en esa estructura (el enlace se cambia por
+    el archivo). No toca lo que no reconoce. Devuelve {ruta antigua: ruta nueva}."""
+    d = Path(models_dir)
+    moved = {}
+    if not d.is_dir():
+        return moved
+
+    def move(old_rel, new_rel):
+        old, new = d / old_rel, d / new_rel
+        if new.is_symlink():  # enlace hecho a mano al archivo antiguo: se cambia por el archivo
+            try:
+                if new.resolve() != old.resolve():
+                    return False
+            except OSError:
+                return False
+            new.unlink()
+        elif new.exists():
+            return False
+        new.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(old), str(new))
+        return True
+
+    pairs = [(legacy_path(m), m["file"]) for m in MODELS + MLX_MODELS]
+    root = d.resolve()
+    for link in d.rglob("*.gguf"):
+        if link.is_symlink() and link.parent != d and not link.name.startswith("mmproj"):
+            try:
+                t = link.resolve()
+            except OSError:
+                continue
+            if t.parent == root and t.is_file():
+                pairs.append((t.name, link.relative_to(d).as_posix()))
+    for old_rel, new_rel in pairs:
+        old = d / old_rel
+        if old_rel == new_rel or new_rel in moved.values() or not old.exists() or old.is_symlink():
+            continue
+        try:
+            if not move(old_rel, new_rel):
+                continue
+            moved[old_rel] = new_rel
+            om = d / ("mmproj-" + Path(old_rel).name)
+            if new_rel.endswith(".gguf") and om.is_file() and not om.is_symlink():
+                move(om.name, mmproj_name(new_rel))
+        except OSError:
+            pass  # p. ej. en Windows, si otro programa tiene el archivo abierto: se intentará la próxima vez
+    try:
+        (d / "mlx").rmdir()  # sólo si se ha quedado vacía
+    except OSError:
+        pass
+    return moved
 
 
 # ---------------------------------------------------------------- buscador de Hugging Face (administrador)
@@ -482,7 +554,8 @@ def hf_files(repo, fmt, models_dir, host, sysm, gpu_ok=True):
             quant = quant[len(name.removesuffix("-GGUF")):].lstrip("-_.") if quant.lower().startswith(
                 name.lower().removesuffix("-gguf")) else quant
             entries_.append({"id": _hf_id(repo, fn), "name": f"{name.removesuffix('-GGUF')} · {quant or fn}",
-                             "label": quant or fn, "repo": repo, "rev": rev, "file": fn, "size": s["size"],
+                             "label": quant or fn, "repo": repo, "rev": rev, "src": fn, "file": model_path(repo, fn),
+                             "size": s["size"],
                              "sha256": sha, "format": "gguf", "moe": _is_moe(repo), "hf": True, "mmproj": mmproj})
         entries_.sort(key=lambda e: e["size"])
     else:
@@ -503,7 +576,7 @@ def hf_files(repo, fmt, models_dir, host, sysm, gpu_ok=True):
         if any(f[0] == "config.json" for f in files) and any(f[0].endswith(".safetensors") for f in files):
             size = sum(f[1] for f in files)
             entries_.append({"id": _hf_id(repo, ""), "name": name, "label": "Carpeta completa", "repo": repo, "rev": rev,
-                             "file": "mlx/" + name, "files": files, "size": size, "format": "mlx",
+                             "file": model_path(repo), "files": files, "size": size, "format": "mlx",
                              "moe": _is_moe(repo, cfg), "hf": True})
     for e in entries_:
         old = HF.get(e["id"])

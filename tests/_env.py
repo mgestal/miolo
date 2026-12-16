@@ -12,6 +12,7 @@ TMP = Path(tempfile.mkdtemp(prefix="miolo-test-"))
 atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 os.environ["MIOLO_KEY_DIR"] = str(TMP / "keys")
 (TMP / "keys").mkdir()
+os.environ["MODELS_DIR"] = str(TMP / "models")  # nunca la carpeta de modelos real (al arrancar, Miolo la ordena)
 for k in [k for k in os.environ if k.endswith("_KEY_FILE") or k.startswith("TELEGRAM_")]:
     del os.environ[k]
 if str(ROOT) not in sys.path:

@@ -121,7 +121,8 @@ def chmod600(path):
 
 # ------------------------------------------------------------ configuración
 def is_mlx(name):
-    return str(name).startswith("mlx/")
+    """Los modelos MLX son una carpeta (<autor>/<repositorio>); los GGUF, un archivo .gguf."""
+    return bool(name) and not str(name).lower().endswith(".gguf")
 
 
 def model_size(p):
@@ -133,15 +134,38 @@ def model_size(p):
 
 
 def list_models():
+    """Los modelos de la carpeta de modelos y sus subcarpetas (las descargas van a <autor>/<repositorio>/). «file» es
+    la ruta relativa, con «/». Un enlace a un archivo que ya está en la lista no se repite."""
     if not MODELS_DIR.exists():
         return []
-    out = [{"file": p.name, "size": p.stat().st_size, "format": "gguf"} for p in MODELS_DIR.glob("*.gguf")
-           if not p.name.startswith(("mmproj", "mtp-"))]
-    mlx_dir = MODELS_DIR / "mlx"
-    if catalog.MLX and mlx_dir.is_dir():  # modelos MLX (Mac con chip Apple): una carpeta cada uno
-        out += [{"file": "mlx/" + p.name, "size": model_size(p), "format": "mlx"} for p in mlx_dir.iterdir()
-                if p.is_dir() and not p.name.endswith(".part") and (p / "config.json").is_file()]
+    skip = lambda rel: any(x.startswith(".") or x.endswith(".part") for x in rel.parts)  # ocultas o a medias
+    out, seen = [], set()
+    for p in sorted(MODELS_DIR.rglob("*.gguf"), key=lambda x: (x.is_symlink(), str(x))):  # antes los archivos
+        rel = p.relative_to(MODELS_DIR)
+        if p.name.startswith(("mmproj", "mtp-")) or skip(rel.parent) or not p.is_file():
+            continue
+        real = p.resolve()
+        if real not in seen:
+            seen.add(real)
+            out.append({"file": rel.as_posix(), "size": p.stat().st_size, "format": "gguf"})
+    if catalog.MLX:  # modelos MLX (Mac con chip Apple): una carpeta cada uno, con config.json y los pesos
+        for c in MODELS_DIR.rglob("config.json"):
+            d = c.parent
+            rel = d.relative_to(MODELS_DIR)
+            if d != MODELS_DIR and not skip(rel) and any(d.glob("*.safetensors")):
+                out.append({"file": rel.as_posix(), "size": model_size(d), "format": "mlx"})
     return sorted(out, key=lambda m: m["file"].lower())
+
+
+def prune_dirs(p):
+    """Borra las carpetas que se quedan vacías al eliminar un modelo (p. ej. <autor>/<repositorio>)."""
+    p = Path(p)
+    while p != MODELS_DIR and MODELS_DIR in p.parents:
+        try:
+            p.rmdir()
+        except OSError:
+            return
+        p = p.parent
 
 
 def model_files(name):
@@ -150,14 +174,16 @@ def model_files(name):
     if is_mlx(name):
         d = MODELS_DIR / name
         return sorted(f for f in d.rglob("*") if f.is_file()) if d.is_dir() else []
-    base = re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", name, flags=re.I).removesuffix(".gguf")
-    files = [MODELS_DIR / name]
-    for p in (MODELS_DIR.iterdir() if MODELS_DIR.exists() else []):
-        if p.name == name:
+    main = MODELS_DIR / name
+    fn = main.name  # los asociados están en la misma carpeta que el modelo
+    base = re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", fn, flags=re.I).removesuffix(".gguf")
+    files = [main]
+    for p in (main.parent.iterdir() if main.parent.is_dir() else []):
+        if p.name == fn:
             continue
         if p.name.startswith(("mmproj", "mtp-")) and base.lower() in p.name.lower():
             files.append(p)
-        elif p.name.startswith(name) and p.suffix in (".part", ".tmp"):
+        elif p.name.startswith(fn) and p.suffix in (".part", ".tmp"):
             files.append(p)
     return [f for f in files if f.is_file()]
 
@@ -231,6 +257,34 @@ def make_engine():
 
 LOCAL = make_engine()
 catalog.MLX = bool(getattr(LOCAL, "mlx_cmd", None))
+
+
+def migrate_models():
+    """2.0.12: los modelos descargados pasan a <autor>/<repositorio>/ (ver catalog.migrate); el modelo elegido se
+    actualiza con su ruta nueva."""
+    try:
+        moved = catalog.migrate(MODELS_DIR)
+    except OSError as e:
+        print(f"No se pudieron ordenar los modelos: {e}", file=sys.stderr)
+        return
+    if moved:
+        print("Modelos movidos a <autor>/<repositorio>: " + ", ".join(f"{a} → {b}" for a, b in moved.items()))
+    with config_lock:
+        try:  # el fichero tal cual: load_config() en el escritorio cambia el modelo si su archivo ya no está
+            old = json.loads(CONFIG.read_text(encoding="utf-8")).get("model")
+        except (OSError, ValueError):
+            return
+        new = moved.get(old)
+        if not new and old and not (MODELS_DIR / old).exists():  # ya movido antes (o a mano): el único con ese nombre
+            same = [m["file"] for m in list_models() if Path(m["file"]).name == Path(old).name]
+            new = same[0] if len(same) == 1 else None
+        if new:
+            cfg = load_config()
+            cfg["model"] = new
+            save_config(cfg)
+
+
+migrate_models()
 
 
 def local_start(action="start"):
@@ -560,8 +614,8 @@ def models_catalog(user=None):
 
 def modelname_local(f):
     if is_mlx(f):
-        return re.sub(r"(-MLX)?-((?:MXFP|NVFP)?\d+bit|MXFP4(-Q\d)?|bf16)$", "", f[4:], flags=re.I).replace("-", " ") + " (MLX)"
-    return re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", f, flags=re.I).removesuffix(".gguf").replace("-", " ")
+        return re.sub(r"(-MLX)?-((?:MXFP|NVFP)?\d+bit|MXFP4(-Q\d)?|bf16)$", "", Path(f).name, flags=re.I).replace("-", " ") + " (MLX)"
+    return re.sub(r"[-_.](I?Q\d\w*|BF16|F16|F32)\.gguf$", "", Path(f).name, flags=re.I).removesuffix(".gguf").replace("-", " ")
 
 
 def local_daily_count(pid, model, tz):
@@ -3165,6 +3219,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": catalog.cancel(p[2])})
         if len(p) == 3 and p[1] == "memory":
             return self.send_json({"ok": True}) if memory.remove(ctx["user"], p[2]) else self.err(404, "no existe")
+        if p == ["api", "models"]:  # ?file=<ruta>: la ruta lleva «/» (<autor>/<repositorio>/…)
+            return self.delete_model(self.query().get("file", [""])[0])
         if len(p) == 3 and p[1] == "models":
             return self.delete_model(urllib.parse.unquote(p[2]))
         if len(p) == 5 and p[1] == "projects" and p[3] == "docs":
@@ -3223,6 +3279,7 @@ class Handler(BaseHTTPRequestHandler):
                 f.unlink()
             if is_mlx(name):  # la carpeta del modelo MLX (y las subcarpetas que hubiera)
                 shutil.rmtree(MODELS_DIR / name, ignore_errors=True)
+            prune_dirs((MODELS_DIR / name).parent)
             if cfg["model"] == name:  # pasar a otro modelo disponible
                 cfg["model"] = others[0]
                 save_config(cfg)

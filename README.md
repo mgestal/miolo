@@ -249,7 +249,7 @@ Para usar Miolo en un solo PC con Windows 10 u 11 (64 bits) no hace falta nada d
 
 Descarga `Miolo-…-macos-arm64.dmg` de [Releases](https://github.com/mgestal/miolo/releases), ábrelo y arrastra Miolo a Aplicaciones. No está firmado por Apple (la cuenta de desarrollador es de pago), así que la primera vez hay que abrirlo con clic derecho → Abrir → Abrir (o Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente»). Todo lo anterior vale igual, con estas diferencias:
 
-- **Dos motores locales:** llama.cpp con Metal (modelos `.gguf`, el mismo catálogo que en Windows) y **MLX** (formato de Apple, suele ir más rápido). En ⬇ Descargar… aparecen las dos listas; los modelos MLX se guardan en carpetas (`models/mlx/<nombre>`) y se eligen en 🤖 Modelos como cualquier otro. Cada archivo se comprueba con su SHA-256 y la revisión del repositorio de Hugging Face está fijada en `models_mlx.json`.
+- **Dos motores locales:** llama.cpp con Metal (modelos `.gguf`, el mismo catálogo que en Windows) y **MLX** (formato de Apple, suele ir más rápido). En ⬇ Descargar… aparecen las dos listas; los modelos MLX se guardan en carpetas (`models/<autor>/<repositorio>`) y se eligen en 🤖 Modelos como cualquier otro. Cada archivo se comprueba con su SHA-256 y la revisión del repositorio de Hugging Face está fijada en `models_mlx.json`.
 - **Servidor MLX:** `mlxserve.py` arranca mlx-lm (el mismo ejecutable con `--mlx-server`) con una clave aleatoria en cada arranque (variable de entorno, no en la línea de órdenes), sin cabeceras CORS, sin cargar otro modelo que el elegido y con `/health`, `/props` y `/metrics` compatibles con llama-server. Si Miolo se cierra de golpe, se cierra solo.
 - **Claves:** ficheros con permisos 600 en `~/Library/Application Support/Miolo/keys`, como en el servidor.
 - **Avisos:** el icono del Dock da un salto y macOS muestra una notificación.
@@ -277,7 +277,7 @@ Se definen con líneas `Environment=` en `llm-webui.service`:
 | `WEBUI_HOST` / `WEBUI_PORT` | `127.0.0.1` / `8090` | Dirección de escucha de la web |
 | `LLM_URL` | `http://127.0.0.1:8081` | llama-server |
 | `LLM_SERVICE` | `llama-qwen.service` | Servicio systemd de usuario que arranca o para la web |
-| `MODELS_DIR` | `~/llm/models` | Carpeta con los `.gguf` |
+| `MODELS_DIR` | `~/llm/models` | Carpeta de los modelos. Las descargas van a `<autor>/<repositorio>/` (como en Hugging Face, para que otras aplicaciones puedan importarlos); también se leen los `.gguf` sueltos o en otras subcarpetas |
 | `LLM_ENV_FILE` | `~/.config/llm-web/llama.env` | Donde la web escribe modelo, contexto e hilos para llama-server |
 | `DATA_DIR` | `<carpeta de app.py>/data` | Datos de la aplicación |
 | `IDLE_MINUTES` | `30` | Minutos sin uso antes de parar el modelo local (también se cambia en la web) |
