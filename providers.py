@@ -107,6 +107,10 @@ class Provider:
         """Motivo por el que ahora no se puede usar (p. ej. un equipo apagado) o None. Se mira antes de preguntar."""
         return None
 
+    def loaded(self, max_age=5):
+        """{modelo: ¿está cargado en memoria?} en los proveedores que los cargan al preguntar; None si no se sabe."""
+        return None
+
     def models(self, force=False):
         if not self.available():
             return []
@@ -1457,6 +1461,7 @@ class Spark(Provider):
         super().__init__()
         self.retry_at = 0
         self.src = None
+        self.ps = (0, None)  # (instante, último estado de los modelos)
         self.via = lambda: None  # escritorio (app.py): {url, token, user} del servidor Miolo, que hace de puente con Spark
 
     def url(self):
@@ -1487,6 +1492,28 @@ class Spark(Provider):
 
     def models(self, force=False):
         return self._list(force) if self.available() else []
+
+    def loaded(self, max_age=5):
+        t, state = self.ps
+        if time.time() - t < max_age:
+            return state
+        state = None
+        if self.models() and time.time() >= self.retry_at:
+            try:
+                v = self.via()
+                url = self.base + "/loaded" if v else self.url() + "/ollama/api/ps"
+                req = urllib.request.Request(url, data=b"{}" if v else None, headers={"Content-Type": "application/json", **self.auth()})
+                with urllib.request.urlopen(req, timeout=4) as r:
+                    d = json.load(r)
+                if v:
+                    state = d["loaded"]
+                else:
+                    on = {m["model"] for m in d["models"]}
+                    state = {m["id"]: m["ollama"] in on for m in self.models() if m.get("ollama")}
+            except Exception as e:  # no es imprescindible: sin este dato, la lista y las preguntas funcionan igual
+                print("sp loaded:", type(e).__name__, getattr(e, "code", ""))
+        self.ps = (time.time(), state)
+        return state
 
     def _list(self, force=False):
         with self.lock:
@@ -1529,7 +1556,7 @@ class Spark(Provider):
             out.append({"id": m["id"], "name": m.get("name") or m["id"],
                         "context": (o.get("details") or {}).get("context_length"), "max_completion": None,
                         "reasoning": "thinking" in caps, "temperature": True, "default_temperature": None,
-                        "vision": "vision" in caps})
+                        "vision": "vision" in caps, "ollama": o.get("model")})  # nombre en Ollama, para saber si está cargado
         out.sort(key=lambda x: x["name"].lower())
         return out
 

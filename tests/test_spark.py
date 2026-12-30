@@ -17,6 +17,7 @@ ASKED = []  # cuerpos de las preguntas que han llegado al Open WebUI falso
 MODELS = [("gemma4:31b-it-q4_K_M", 262144, ["completion", "vision", "thinking"]), ("gemma3:1b", 32768, ["completion"]),
           ("medgemma2:26b-gguf-bf16", 262144, ["completion", "vision", "thinking"]), ("nomic-embed", 8192, ["embedding"])]
 BROKEN = set()  # modelos que fallan
+LOADED = set()  # modelos cargados en memoria
 
 
 class FakeOpenWebUI(BaseHTTPRequestHandler):
@@ -33,7 +34,9 @@ class FakeOpenWebUI(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get("Authorization") != "Bearer sk-prueba":
             return self.reply(401, b'{"detail": "Not authenticated"}')
-        self.reply(200, json.dumps({"data": [{"id": i, "name": i, "ollama": {"details": {"context_length": c}, "capabilities": k}}
+        if self.path == "/ollama/api/ps":
+            return self.reply(200, json.dumps({"models": [{"model": m} for m in LOADED]}).encode())
+        self.reply(200, json.dumps({"data": [{"id": i, "name": i, "ollama": {"model": i, "details": {"context_length": c}, "capabilities": k}}
                                              for i, c, k in MODELS]}).encode())
 
     def do_POST(self):
@@ -41,6 +44,7 @@ class FakeOpenWebUI(BaseHTTPRequestHandler):
         ASKED.append(b)
         if b["model"] in BROKEN:
             return self.reply(500, b'{"detail": "sin memoria"}')
+        LOADED.add(b["model"])
         out = [{"model": b["model"], "choices": [{"index": 0, "delta": {"content": "Hola desde " + b["model"]}}]},
                {"model": b["model"], "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 5, "completion_tokens": 4}}]
@@ -183,6 +187,24 @@ class SparkTest(unittest.TestCase):
         self.assertFalse((_env.TMP / "keys-spark-desk" / "spark.key").exists())   # la clave no sale del servidor
         # sin la sesión del equipo, el puente no responde
         self.assertEqual(self.call("POST", "api/share/spark/chat/completions", {"model": "gemma3:1b", "messages": []})[0], 401)
+
+    def test_3c_loaded_or_stopped(self):
+        """La lista dice qué modelos están cargados y, al preguntar a uno parado, se avisa de que se está cargando."""
+        g, m = "gemma4:31b-it-q4_K_M", "medgemma2:26b-gguf-bf16"
+        for desk in (False, True):                              # en la web y en el escritorio, a través del servidor
+            LOADED.clear()
+            time.sleep(1.1)                                     # el estado se recuerda un segundo
+            self.use("sp:" + g, desk)
+            self.assertIn('"type": "loading"', self.ask("hola", desk)[0])
+            time.sleep(1.1)
+            self.assertNotIn('"type": "loading"', self.ask("hola", desk)[0])
+            self.use("auto:spark", desk)
+            out, models = self.ask("¿Qué síntomas tiene la gripe?", desk)
+            self.assertEqual(models, [m])
+            self.assertIn('"type": "loading", "name": "' + m, out)
+        time.sleep(5.1)                                     # la lista lo recuerda cinco
+        sp = next(p for p in self.call("GET", "api/config", desk=True)[1]["providers"] if p["id"] == "sp")
+        self.assertEqual(sp["loaded"], {g: True, m: True, "gemma3:1b": False})
 
     def test_4_uninstalled(self):
         self.call("PUT", "api/providers/sp", {"state": "off"})

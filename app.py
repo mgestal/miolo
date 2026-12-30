@@ -2293,6 +2293,8 @@ class Handler(BaseHTTPRequestHandler):
         b = self.body_json()
         if p == ["spark", "models"]:
             return self.send_json({"models": providers.by_id("sp").models()})
+        if p == ["spark", "loaded"]:
+            return self.send_json({"loaded": providers.by_id("sp").loaded(1)})
         if p == ["hello"]:
             return self.send_json(home.hello(dev["key"], dev["user"], dev.get("name"), b))
         if p == ["bye"]:
@@ -2811,7 +2813,7 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 force = q.get("force", [""])[0] == "1" and time.time() - prov.cache["t"] > 30
                 models = prov.models(force=force)
-                out.append(dict(prov.public(), models=models))
+                out.append(dict(prov.public(), models=models, loaded=prov.loaded()))
             self.send_json({"providers": out, "names": all_remote_names()})
         elif p == ["api", "models-catalog"]:
             self.send_json(models_catalog(ctx["user"]))
@@ -2882,7 +2884,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"config": cfg, "my_active": user_active(ctx["user"], cfg),
                             "own_choice": ctx["user"] in load_user_models(), "models": models, "ctx_options": CTX_OPTIONS,
                             "ncpu": os.cpu_count(),
-                            "providers": [dict(p.public(), models=p.models()) for p in providers.installed()],
+                            "providers": [dict(p.public(), models=p.models(), loaded=p.loaded()) for p in providers.installed()],
                             "auto_profiles": [router.public(x["id"]) for x in router.PROFILES  # escritorio: MyNetwork
                                               if router.usable(x) and not (DESKTOP and x.get("home") and not sync.user())]})  # con servidor
         elif p == ["api", "auto-preview"]:
@@ -3519,6 +3521,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"data: " + json.dumps(obj, ensure_ascii=False).encode() + b"\n\n")
         self.wfile.flush()
 
+    def notice_loading(self, prov, mid):
+        """Avisa al navegador si el modelo no está cargado en memoria: la respuesta tardará en empezar."""
+        if (prov.loaded(1) or {}).get(mid) is False:
+            self.sse_send({"llm_notice": {"type": "loading", "name": (prov.find(mid) or {}).get("name") or mid, "provider": prov.name}})
+
     def chat_error(self, code, msg):
         if getattr(self, "sse_started", False):
             try:
@@ -3735,6 +3742,7 @@ class Handler(BaseHTTPRequestHandler):
                     body, _model, error = self.build_remote(prov, cand, payload)
                     if error:
                         break
+                    self.notice_loading(prov, cand)
                     rec["_t0"] = time.time()
                     upstream, error = self.open_upstream(None, prov, body)
                     if upstream:
@@ -4067,6 +4075,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     body, _m, error = self.build_remote(c["prov"], c["id"], payload)
                     if not error:
+                        self.notice_loading(c["prov"], c["id"])
                         rec["_t0"] = time.time()
                         upstream, error = self.open_upstream(None, c["prov"], body, timeout=wait_first)
                         c["prov"].after_chat()

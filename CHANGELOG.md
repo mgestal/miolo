@@ -2,6 +2,11 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.14
+
+- **Modelos de Spark: cargado o parado.** La lista de 🤖 Modelos dice si cada modelo de Spark está cargado en memoria (responde enseguida) o parado (se carga solo al preguntar).
+- **Aviso mientras carga**: al preguntar a un modelo parado, también con Spark Auto, se ve «Cargando… en Spark» hasta que empieza a responder.
+
 ## 2.0.13 (30 de diciembre de 2026)
 
 - **Registro de accesos** en 👥 Usuarios (sólo administradores): al pulsar la última conexión de un usuario se despliegan sus accesos del último mes, con fecha, navegador o equipo e IP. Se apuntan los inicios de sesión, las contraseñas incorrectas, las entradas (vuelve a usar Miolo tras 30 min o más sin actividad, con la sesión abierta) y cuándo un administrador usó «Conectarse como». Lo anterior a un mes se borra solo.
