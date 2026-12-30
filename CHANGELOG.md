@@ -2,9 +2,12 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
-## 2.0.13
+## 2.0.13 (30 de diciembre de 2026)
 
 - **Registro de accesos** en 👥 Usuarios (sólo administradores): al pulsar la última conexión de un usuario se despliegan sus accesos del último mes, con fecha, navegador o equipo e IP. Se apuntan los inicios de sesión, las contraseñas incorrectas, las entradas (vuelve a usar Miolo tras 30 min o más sin actividad, con la sesión abierta) y cuándo un administrador usó «Conectarse como». Lo anterior a un mes se borra solo.
+- **Proveedor Spark**: un equipo propio con Open WebUI se puede usar como un proveedor más en 🤖 Modelos → ☁ Nube gratis. El administrador escribe su dirección y su clave en 🔑 Claves de servicios, y sus modelos aparecen solos. Empieza en «Sólo a mano»: Miolo automático no lo usa si el administrador no lo cambia. Si está apagado, Miolo avisa enseguida. Las notas 🔒 no se le envían.
+- **Spark Auto**, el primero de la lista de modelos de Spark: elige en cada pregunta entre sus modelos (los de medicina, para preguntas médicas; los muy pequeños, sólo de reserva) y, si uno falla, prueba el siguiente. Nunca usa otros proveedores.
+- **Spark también en Miolo para Windows y Mac**: si el equipo está conectado a un servidor que tiene Spark, aparece solo en 🤖 Modelos. La pregunta pasa por el servidor, así que el equipo no necesita la clave ni estar en la misma red que Spark.
 
 ## 2.0.12 (16 de diciembre de 2026)
 

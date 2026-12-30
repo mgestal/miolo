@@ -40,6 +40,8 @@ PROFILES = [
     {"id": "mynetwork", "name": "Miolo MyNetwork", "short": "En casa", "home": True,
      "desc": "Sólo los modelos de casa que escojas: los equipos que comparten su modelo con este servidor y el del "
              "propio servidor. Nunca usa la nube."},
+    {"id": "spark", "name": "Spark Auto", "short": "Spark", "only": "sp",
+     "desc": "Elige en cada pregunta entre los modelos de Spark. Nunca usa otros proveedores."},
 ]
 HOME = "mynetwork"  # el único perfil que usa los equipos de casa (y nunca la nube)
 BY_ID = {p["id"]: p for p in PROFILES}
@@ -51,6 +53,12 @@ def profile_of(active):
     if active and active.startswith(PREFIX):
         return BY_ID.get(active[len(PREFIX):])
     return None
+
+
+def usable(p):
+    """Los perfiles de un solo proveedor («only») existen mientras ese proveedor esté configurado e instalado."""
+    prov = providers.by_id(p["only"]) if p.get("only") else None
+    return not p.get("only") or bool(prov and prov.available())
 
 
 # ------------------------------------------------------------ características de cada modelo
@@ -72,6 +80,7 @@ QUALITY = [  # (expresión sobre el nombre, nota, descripción legible para la p
     (r"gemma-3-4b|bolt-e4b|granite.*micro|lfm|phonellm|allam|1\.7b|3b-instruct", 3.5, "Modelos diminutos (≤ 4B)"),
 ]
 SKIP = re.compile(r"customtools|guard|allam|phonellm|lfm-\d", re.I)  # sin interés para chatear
+MED_MODEL = re.compile(r"medgemma|meditron|biomistral", re.I)  # sólo cuentan en los perfiles de un proveedor
 CODE_STRONG = re.compile(r"coder|codestral|devstral|laguna|qwen.*coder", re.I)
 CODE_GOOD = re.compile(r"qwen3|gpt-oss|kimi|glm|minimax|mistral-large|step-|deepseek|gemini-[\d.]+-pro|gemini-pro|"
                        r"nemotron-3-ultra|nemotron-3\.5-super|gemini-[\d.]*-?flash(?!-lite)", re.I)
@@ -338,6 +347,11 @@ REASON_RX = re.compile(
     r"acertijo|enigma|por qu[eé]|anali[zc]|compar|optimi[zc]|estrategia|planific|ventajas|inconvenientes|"
     r"teorema|f[ií]sica|matem|estad[ií]stic|diseña|arquitectura|prueba que|cu[aá]ntos?\b.*\bsi\b", re.I)
 
+MED_RX = re.compile(
+    r"\bm[eé]dic[oa]s?\b|medicament|medicaci[oó]n|\bmedicina\b|f[aá]rmaco|s[ií]ntoma|enfermedad|paciente|posolog|"
+    r"\bcl[ií]nic[oa]s?\b|radiograf|ecograf|\bresonancia magn|\btac\b|anal[ií]tica de|an[aá]lisis de sangre|"
+    r"tensi[oó]n arterial|glucemia|colesterol|antibi[oó]tic|\bvacunas?\b|patolog[ií]a|\btumor|c[aá]ncer|diabetes", re.I)
+
 
 CODE_FENCE = re.compile(r"```(?!text|txt|plain|plaintext|markdown|md|ascii|diagram|mermaid)[a-z][\w+#-]*", re.I)
 
@@ -366,7 +380,8 @@ def analyze(messages, think=False, has_images=False, max_tokens=None):
     reasoning = bool(think or REASON_RX.search(last) or words > 150)
     simple = words <= 14 and not code and not reasoning and tokens < 3000
     a = {"tokens": tokens, "need_ctx": int(tokens * 1.15) + (max_tokens or 2048), "vision": has_images,
-         "code": code, "reasoning": reasoning, "simple": simple, "long": tokens > 24000, "think": bool(think)}
+         "code": code, "reasoning": reasoning, "simple": simple, "long": tokens > 24000, "think": bool(think),
+         "medical": bool(MED_RX.search(last))}
     a["category"] = ("imagen" if has_images else "programación" if code else "documento largo" if a["long"]
                      else "razonamiento" if reasoning else "pregunta sencilla" if simple else "general")
     return a
@@ -426,12 +441,15 @@ def quota_text(q):
         f" (al elegirlo; recupera una cada ~{round(86400 / q['lim'])} s)" if q.get('rolling') and not q.get('hourly') and q['lim'] else "")
 
 
-def candidates(a):
-    """Todos los modelos que pueden contestar a esta pregunta, con sus características."""
+def candidates(a, only=None):
+    """Todos los modelos que pueden contestar a esta pregunta, con sus características. «only»: sólo los de ese
+    proveedor, aunque esté en «sólo a mano»; los que acaban de fallar no se quitan (quizá no haya otro), van al final."""
     out = []
     stats = learned.get(Ctx.lines)
     for prov in providers.PROVIDERS.values():
-        if not prov.available() or not prov.in_auto():  # desinstalado, sin clave o «sólo a mano»
+        if only and prov.id != only:
+            continue
+        if not prov.available() or not (only or prov.in_auto()):  # desinstalado, sin clave o «sólo a mano»
             continue
         for m in prov.models():
             mid = m["id"]
@@ -440,7 +458,8 @@ def candidates(a):
             ctxlen = m.get("context") or 32768
             if ctxlen < max(8000, a["need_ctx"]) or (a["vision"] and not m.get("vision")):
                 continue
-            if cooling(prov.id, mid):
+            cold = cooling(prov.id, mid)
+            if cold and not only:
                 continue
             qd = quota(prov, mid)
             left = qd["frac"] if qd else None
@@ -466,7 +485,7 @@ def candidates(a):
                 "provider": prov.name, "context": ctxlen, "vision": bool(m.get("vision")),
                 "reasoning": bool(m.get("reasoning")),
                 "quality": max(0.0, min(10.0, quality_of(prov.id, mid, m.get("name") or "") + fb["adj"])), "votes": fb,
-                "speed": sp, "code": code_affinity(mid), "left": left, "quota": qd, "wait": wait,
+                "speed": sp, "code": code_affinity(mid), "med": bool(MED_MODEL.search(mid)), "failed": bool(cold), "left": left, "quota": qd, "wait": wait,
                 "uptime": (h or {}).get("uptime_5m"), "measured": bool(ln and ln["n"] >= 2),
                 "scarce": bool(re.search(r"-pro\b|-pro-|gemini-pro", mid)) or (prov.model_limits(mid).get("rpd") or 999) <= 100
                       or prov.id == "mr",  # Merge: 15 consultas al día para toda la web
@@ -493,6 +512,8 @@ def score(c, prof, a):
             v += 0.6 * c["code"]
         if a["reasoning"] and c["reasoning"]:
             v += 0.6
+    if BY_ID[prof].get("only"):  # pocos modelos: el diminuto sólo de reserva y el de medicina, para medicina
+        v += (-4 if q < 5 else 0) + (0 if not c["med"] else 2 if a.get("medical") else -2) - (8 if c["failed"] else 0)
     # cupos: no gastar lo escaso en preguntas sencillas, ni lo que está casi agotado
     if c["scarce"] and prof not in ("think", "consensus") and not (a["reasoning"] or a["code"]):
         v -= 2.0
@@ -513,6 +534,8 @@ def why(c, prof, a):
         bits.append("de los más capaces")
     if (prof == "code" or a["code"]) and c["code"] >= 1.2:
         bits.append("bueno con código")
+    if BY_ID[prof].get("only") and c["med"] and a.get("medical"):
+        bits.append("especializado en medicina")
     if a["vision"]:
         bits.append("admite imágenes")
     if a["long"]:
@@ -524,10 +547,13 @@ def why(c, prof, a):
 
 def plan(prof, a, n=5):
     """Lista ordenada de candidatos (el primero es el elegido) para un perfil. Cada uno lleva su motivo."""
-    cs = candidates(a)
+    only = BY_ID[prof].get("only")
+    cs = candidates(a, only)
     for c in cs:
         c["score"] = score(c, prof, a)
     cs.sort(key=lambda c: -c["score"])
+    if only:
+        return [dict(c, reason=why(c, prof, a)) for c in cs[:n]]
     # variedad: si un proveedor falla, el siguiente candidato no debería ser del mismo
     out, per = [], {}
     for c in cs:

@@ -81,6 +81,12 @@ def user():
     return c.get("user") if c.get("url") and _token() else None
 
 
+def server():
+    """Servidor con el que está conectado este equipo, para usar Spark a través de él: {url, token, user} o None."""
+    c, tok = conf(), _token()
+    return {"url": c["url"].rstrip("/"), "token": tok, "user": c["user"]} if c.get("url") and c.get("user") and tok else None
+
+
 def check_url(url):
     """Normaliza la dirección del servidor. Exige https salvo en la red local o Tailscale (la contraseña viaja)."""
     url = (url or "").strip().rstrip("/")

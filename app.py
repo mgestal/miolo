@@ -396,7 +396,7 @@ def user_active(user, cfg=None):
     cfg = cfg or load_config()
     act = load_user_models().get(user) if user else None
     if act and act.startswith(router.PREFIX):
-        if not router.profile_of(act):
+        if not router.profile_of(act) or not router.usable(router.profile_of(act)):
             act = None
     elif act and act != "local":
         prov, _ = providers.of(act)
@@ -404,7 +404,8 @@ def user_active(user, cfg=None):
             act = None
     act = act or cfg.get("active", "local")
     prov, _ = providers.of(act)
-    if prov and provider_state_off(prov):  # el modelo por defecto es de un proveedor desinstalado
+    prof = router.profile_of(act)
+    if prov and provider_state_off(prov) or prof and not router.usable(prof):  # el modelo por defecto es de un proveedor desinstalado
         act = router.PREFIX + router.PROFILES[0]["id"]
     return act
 
@@ -449,6 +450,8 @@ def status(user=None):
             st["remote"]["context"] = max(ctxs) or 16384
         elif prof.get("home"):  # escritorio: lo último que dijo el servidor
             st["remote"]["context"] = home.remote_ctx or 16384
+        elif prof.get("only"):  # Spark Auto: el mayor contexto de sus modelos
+            st["remote"]["context"] = max([m.get("context") or 0 for m in providers.by_id(prof["only"]).models()] or [0]) or 32768
     prov, rid = providers.of(cfg.get("active", "local"))
     if prov:
         st["provider"] = prov.public()
@@ -1484,6 +1487,8 @@ KEY_HELP = {
     "mr": ("https://docs.merge.dev/merge-gateway/get-started", "Merge Gateway: 15 consultas al día gratis con sus modelos «starter» (plan Free, sin tarjeta)."),
     "kl": (None, "Kilo: sin clave ni cuenta; unos pocos modelos gratuitos, 200 consultas por hora para toda esta web."),
     "cf": ("https://dash.cloudflare.com/profile/api-tokens", "Cloudflare Workers AI: dictado, voz e imágenes (token con permiso «Workers AI»)."),
+    "sp": (None, "Spark: la clave de API de su Open WebUI (Ajustes → Cuenta). Necesita también la dirección."),
+    "sp-url": (None, "Dirección de Open WebUI en Spark, con http:// o https:// y el puerto."),
     "cf-account": ("https://dash.cloudflare.com/", "ID de cuenta de Cloudflare (se ve en la página principal del panel)."),
     "tavily": ("https://app.tavily.com/home", "Búsqueda en internet: 1.000 búsquedas al mes gratis."),
     "aa": ("https://artificialanalysis.ai/account", "Artificial Analysis: notas de calidad de los modelos para Miolo automático."),
@@ -1498,6 +1503,8 @@ def key_slots():
         if getattr(prov, "account_file", None):
             out.append({"id": prov.id + "-account", "name": prov.name + " · ID de cuenta", "file": prov.account_file,
                         "secret": False})
+        if getattr(prov, "url_file", None):
+            out.append({"id": prov.id + "-url", "name": prov.name + " · dirección", "file": prov.url_file, "secret": False})
     out.append({"id": "tavily", "name": "Tavily (búsqueda web)", "file": WEB_KEY_FILE, "secret": True})
     if router.AA.get("key_file"):
         out.append({"id": "aa", "name": "Artificial Analysis", "file": router.AA["key_file"], "secret": True})
@@ -2277,9 +2284,15 @@ class Handler(BaseHTTPRequestHandler):
             if int(self.headers.get("Content-Length") or 0) > 64_000_000:
                 return self.err(413, "Envío demasiado grande.")
             return self.home_ask(dev)
+        if p == ["spark", "chat", "completions"]:
+            if int(self.headers.get("Content-Length") or 0) > 64_000_000:
+                return self.err(413, "Envío demasiado grande.")
+            return self.spark_relay()
         if int(self.headers.get("Content-Length") or 0) > 2_000_000:
             return self.err(413, "Envío demasiado grande.")
         b = self.body_json()
+        if p == ["spark", "models"]:
+            return self.send_json({"models": providers.by_id("sp").models()})
         if p == ["hello"]:
             return self.send_json(home.hello(dev["key"], dev["user"], dev.get("name"), b))
         if p == ["bye"]:
@@ -2300,6 +2313,34 @@ class Handler(BaseHTTPRequestHandler):
                             b.get("error"), b.get("notice"))
             return self.send_json({"ok": ok})
         return self.send_error(404)
+
+    def spark_relay(self):
+        """Puente entre Miolo de escritorio y Spark: comprueba el modelo, pone la clave y devuelve la respuesta tal cual.
+        El escritorio ya ha preparado la pregunta, y él apunta el uso (llega aquí al sincronizar): no se apunta dos veces."""
+        b, prov = self.body_json(), providers.by_id("sp")
+        if not isinstance(b.get("messages"), list):
+            return self.err(400, "Falta la conversación.")
+        think = bool((b.get("params") or {}).get("think")) if isinstance(b.get("params"), dict) else False
+        body, _m, error = self.build_remote(prov, str(b.get("model") or ""), dict(b, chat_template_kwargs={"enable_thinking": think}))
+        up = None
+        if not error:
+            up, error = self.open_upstream(None, prov, body)
+        if error:  # un 401 de Spark es de la clave del servidor, no de la sesión del escritorio
+            return self.err(502 if error[0] in (401, 403) else error[0], error[1])
+        with up:
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                while True:
+                    data = up.read1(65536)
+                    if not data:
+                        break
+                    self.wfile.write(data)
+                    self.wfile.flush()
+            except OSError:
+                pass  # se fue el escritorio o se cortó Spark: al cerrar, se cancela la pregunta
 
     def home_routes(self, p, ctx):
         """🏠 Navegador (servidor): equipos de casa que puedo usar y los que escojo para MyNetwork."""
@@ -2843,7 +2884,7 @@ class Handler(BaseHTTPRequestHandler):
                             "ncpu": os.cpu_count(),
                             "providers": [dict(p.public(), models=p.models()) for p in providers.installed()],
                             "auto_profiles": [router.public(x["id"]) for x in router.PROFILES  # escritorio: MyNetwork
-                                              if not (DESKTOP and x.get("home") and not sync.user())]})  # con servidor
+                                              if router.usable(x) and not (DESKTOP and x.get("home") and not sync.user())]})  # con servidor
         elif p == ["api", "auto-preview"]:
             prof = self.query().get("profile", ["auto"])[0]
             if prof not in router.BY_ID or prof == router.HOME:
@@ -3260,7 +3301,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.err(400, f"{prov.name} no está configurado.")
                 if not prov.find(rid):
                     return self.err(400, f"Ese modelo de {prov.name} no está disponible o no es gratuito.")
-            elif router.profile_of(act):
+            elif router.profile_of(act) and router.usable(router.profile_of(act)):
                 pass
             elif act != "local":
                 return self.err(400, "modelo no válido")
@@ -3403,6 +3444,9 @@ class Handler(BaseHTTPRequestHandler):
         model = prov.find(mid)
         if not model:
             return None, None, (400, f"Ese modelo de {prov.name} no está disponible o ya no es gratuito.")
+        down = prov.unreachable()
+        if down:
+            return None, None, (503, down)
         payload = dict(payload)
         clamp_sampling(payload, model.get("max_completion") or model.get("context"))
         think = (payload.pop("chat_template_kwargs", None) or {}).get("enable_thinking")
@@ -3983,12 +4027,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.chat_error(503, "Ninguno de tus modelos de casa está disponible ahora para esta pregunta "
                                         "(apagados, sin conexión, sin visión para imágenes o con poco contexto). "
                                         "Revisa cuáles usa Miolo MyNetwork en 🤖 Modelos.")
+        only = router.BY_ID[prof].get("only")
+        if not cands and only:
+            p = providers.by_id(only)
+            return self.chat_error(503, p.unreachable() or f"Ningún modelo de {p.name} sirve para esta pregunta "
+                                                           "(sin visión para imágenes o la conversación es demasiado larga).")
         if not cands:
             return self.chat_error(503, "Ahora mismo no hay ningún modelo gratuito disponible para esta pregunta "
                                         "(cupos agotados, proveedores saturados o la conversación es demasiado larga). "
                                         "Prueba en un rato o compacta la sesión.")
         tried, first_error, upstream, chosen, body, first = [], None, None, None, None, b""
-        wait_first = {"fast": 12, "think": 45}.get(prof, 25)  # espera máxima hasta el primer dato (s)
+        wait_first = {"fast": 12, "think": 45}.get(prof, 180 if only else 25)  # espera máxima hasta el primer dato (s); Spark puede tener que cargar el modelo
         rec = {}
         for c in cands[:4]:
             local, dev = bool(c.get("local")), c.get("home")
@@ -4206,6 +4255,7 @@ def start_server(host=HOST, port=PORT):
         home.request, home.logged_in = sync._request, lambda: bool(sync.user())
         home.local_state, home.run_job, home.owner_busy = home_local_state, home_run_job, lambda: OwnStream.busy > 0
         home.init(DATA_DIR)
+        providers.by_id("sp").via = sync.server
     ThreadingHTTPServer.daemon_threads = True
     return ThreadingHTTPServer((host, port), Handler)
 

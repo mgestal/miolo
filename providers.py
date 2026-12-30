@@ -13,6 +13,7 @@ El modelo activo se guarda en la configuración como "<prefix><id>", p. ej. "or:
 import json
 import os
 import re
+import socket
 import threading
 import time
 import urllib.error
@@ -44,6 +45,7 @@ class Provider:
     daily_reset_tz = "UTC"  # zona horaria en la que se renueva el cupo diario
     title_header = {}  # cabeceras extra
     limits_per_model = False  # True: los límites (por minuto/día) son de cada modelo, no del proveedor
+    default_state = "auto"    # estado mientras el administrador no lo cambie (ver STATES)
     limits_url = None         # página del proveedor donde se ven los límites de la cuenta
 
     def __init__(self, limits_file=None):
@@ -100,6 +102,10 @@ class Provider:
 
     def fetch_models(self):
         raise NotImplementedError
+
+    def unreachable(self):
+        """Motivo por el que ahora no se puede usar (p. ej. un equipo apagado) o None. Se mira antes de preguntar."""
+        return None
 
     def models(self, force=False):
         if not self.available():
@@ -584,14 +590,19 @@ _states_lock = threading.Lock()
 
 
 def provider_state(pid):
-    return _states.get(pid, "auto")
+    return _states.get(pid) or default_state(pid)
+
+
+def default_state(pid):
+    p = by_id(pid)
+    return p.default_state if p else "auto"
 
 
 def set_provider_state(pid, st):
     if st not in STATES or not by_id(pid):
         raise ValueError("estado no válido")
     with _states_lock:
-        if st == "auto":
+        if st == default_state(pid):
             _states.pop(pid, None)
         else:
             _states[pid] = st
@@ -1429,6 +1440,122 @@ class Merge(Provider):
         return f"Merge: {msg or raw[:300]}"
 
 
+class Spark(Provider):
+    """Spark: un equipo propio con Open WebUI (y Ollama detrás), con su API compatible con OpenAI. La dirección y la
+    clave van en ficheros del servidor (spark.url y spark.key), nunca en el código. No es este equipo: las notas 🔒 no
+    se le envían. Puede estar apagado, así que se comprueba antes de preguntar y empieza en «sólo a mano».
+    Miolo de escritorio, conectado a un servidor, lo usa a través de él (`via`): ni clave ni Tailscale en ese equipo."""
+    id, prefix, name = "sp", "sp:", "Spark"
+    key_file = Path(os.environ.get("SPARK_KEY_FILE", KEY_DIR / "spark.key"))
+    url_file = Path(os.environ.get("SPARK_URL_FILE", KEY_DIR / "spark.url"))
+    default_state = "manual"
+    models_ttl = 600
+    CONNECT = 4   # segundos para saber si está encendido
+    RETRY = 30    # si no responde, no se vuelve a pedir la lista hasta pasados estos segundos
+
+    def __init__(self):
+        super().__init__()
+        self.retry_at = 0
+        self.src = None
+        self.via = lambda: None  # escritorio (app.py): {url, token, user} del servidor Miolo, que hace de puente con Spark
+
+    def url(self):
+        u = (_read(self.url_file) or "").rstrip("/")
+        return u if re.match(r"https?://[^/\s]+", u) else None
+
+    @property
+    def base(self):
+        v = self.via()
+        return v["url"] + "/api/share/spark" if v else f"{self.url()}/api"
+
+    def auth(self):
+        v = self.via()
+        return {"Authorization": f"Miolo-Device {v['token']}" if v else f"Bearer {self.key()}", "X-LLM": "1", **UA}
+
+    def available(self):
+        return bool(self._list()) if self.via() else bool(self.key() and self.url())
+
+    def unreachable(self):
+        if self.via():
+            return None  # lo comprueba el servidor
+        u = urllib.parse.urlsplit(self.url() or "")
+        try:
+            socket.create_connection((u.hostname, u.port or (443 if u.scheme == "https" else 80)), self.CONNECT).close()
+        except (OSError, ValueError):
+            return "Spark no responde: puede estar apagado o sin conexión. Prueba más tarde o elige otro modelo."
+        return None
+
+    def models(self, force=False):
+        return self._list(force) if self.available() else []
+
+    def _list(self, force=False):
+        with self.lock:
+            v = self.via()
+            src = v and (v["url"], v["user"])
+            if src != self.src:  # el escritorio ha cambiado de servidor o de usuario
+                self.src, self.retry_at = src, 0
+                self.cache.update(t=0, models=[])
+            fresh = self.cache["models"] and not force and time.time() - self.cache["t"] < self.models_ttl
+            if fresh or time.time() < self.retry_at:  # apagado: no hacer esperar a cada página que pide la lista
+                return self.cache["models"]
+            try:
+                out = self.fetch_models()
+            except Exception as e:
+                print("sp models:", type(e).__name__, getattr(e, "code", ""))
+                out = None
+            if not out:
+                self.retry_at = time.time() + self.RETRY
+            if out is not None:
+                self.cache.update(t=time.time(), models=out)
+                catalog_record(self, out)
+            return self.cache["models"]
+
+    def fetch_models(self):
+        if self.via():
+            req = urllib.request.Request(self.base + "/models", data=b"{}", headers={"Content-Type": "application/json", **self.auth()})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                return json.load(r)["models"]
+        why = self.unreachable()
+        if why:
+            raise ConnectionError(why)
+        with urllib.request.urlopen(urllib.request.Request(self.base + "/models", headers=self.auth()), timeout=10) as r:
+            data = json.load(r).get("data", [])
+        out = []
+        for m in data:
+            o = m.get("ollama") or {}
+            caps = o.get("capabilities") or ["completion"]
+            if "completion" not in caps or m.get("arena"):  # los de «embeddings» no conversan
+                continue
+            out.append({"id": m["id"], "name": m.get("name") or m["id"],
+                        "context": (o.get("details") or {}).get("context_length"), "max_completion": None,
+                        "reasoning": "thinking" in caps, "temperature": True, "default_temperature": None,
+                        "vision": "vision" in caps})
+        out.sort(key=lambda x: x["name"].lower())
+        return out
+
+    def build_body(self, model, payload, think):
+        body = super().build_body(model, payload, think)
+        if model.get("reasoning"):
+            body["params"] = {"think": bool(think)}  # opción de Ollama; Open WebUI ignora «think» fuera de params
+        return body
+
+    def request(self, body):
+        return urllib.request.Request(self.base + "/chat/completions", data=json.dumps(body).encode(),
+                                      headers={"Content-Type": "application/json", **self.auth()})
+
+    def error_message(self, raw, code):
+        if self.via():  # el servidor ya lo explica
+            return ("El servidor ha cerrado la sesión de este equipo: vuelve a entrar en «Servidor y cuenta»." if code == 401
+                    else parse_error(raw)[0] or f"Spark: el servidor respondió {code}.")
+        try:
+            d = json.loads(raw).get("detail")  # errores de Open WebUI: {"detail": "…"}
+        except (ValueError, AttributeError):
+            d = None
+        if code in (401, 403):
+            return "Spark ha rechazado la clave: el administrador tiene que revisarla."
+        return super().error_message(d if isinstance(d, str) else raw, code)
+
+
 def init(data_dir):
     global state_file
     state_file = Path(data_dir) / "providers.json"
@@ -1446,6 +1573,7 @@ def init(data_dir):
     register(Cloudflare(state_file=Path(data_dir) / "cloudflare_blocked.json"))
     register(Kilo())
     register(Merge())
+    register(Spark())
 
 
 def of(active):

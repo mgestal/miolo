@@ -1557,10 +1557,10 @@ $("cfgProvState").addEventListener("change", async e => {
 });
 /* Miolo automático: perfiles que eligen el modelo en cada pregunta */
 const autoOf = act => (cfgData?.auto_profiles || []).find(p => p.key === act);
-const srcOf = act => autoOf(act)?.home ? "home" : autoOf(act) ? "auto" : provOf(act) ? "cloud" : "local";
+const srcOf = act => autoOf(act)?.home ? "home" : autoOf(act) && !autoOf(act).only ? "auto" : provOf(act) ? "cloud" : "local";
 const homeProf = () => (cfgData?.auto_profiles || []).find(p => p.home);
 function fillAuto(act){
-  const ps = (cfgData?.auto_profiles || []).filter(p => !p.home), cloud = (cfgData?.providers || []).some(p => p.available);  // MyNetwork es un modo aparte
+  const ps = (cfgData?.auto_profiles || []).filter(p => !p.home && !p.only), cloud = (cfgData?.providers || []).some(p => p.available);  // MyNetwork es un modo aparte; Spark Auto va con los modelos de Spark
   $("srcAutoLbl").hidden = !ps.length;
   $("srcAuto").innerHTML = ps.map(p => {
     const off = !cloud && !p.home;
@@ -1638,7 +1638,7 @@ function findModels(q){
   });
   const out = [], c = cfgData || {};
   if (c.config?.model) out.push({active: "local", name: modelName(c.config.model), prov: "🏠 Local", hay: norm("local raspberry " + c.config.model), local: true});
-  for (const p of c.auto_profiles || []) out.push({active: p.key, name: p.name, prov: "✨ Automático", hay: norm(["miolo automatico auto", p.name, p.short, p.desc].join(" ")), auto: true});
+  for (const p of c.auto_profiles || []) out.push({active: p.key, name: p.name, prov: p.only ? provOf(p.key)?.name || "" : "✨ Automático", hay: norm(["miolo automatico auto", p.name, p.short, p.desc].join(" ")), auto: true});
   for (const p of (c.providers || []).filter(p => p.available))
     for (const m of p.models || []){
       const name = m.id === p.auto ? (p.id === "or" ? "Automático (cualquier gratuito)" : "Automático: " + (m.name.match(/\(([^,)]*)/)?.[1] || m.id)) : m.name;
@@ -1708,11 +1708,12 @@ $("cfgTtsVoice").onchange = () => lsSet($("cfgTts").value === "cf" ? "ttsCfVoice
 $("cfgTtsTest").onclick = () => speak($("cfgTtsTest"), "Hola, soy Miolo. Así sonarán las respuestas cuando pulses Escuchar.");
 /* proveedor elegido en el desplegable y sus modelos */
 const cfgProvider = () => (cfgData?.providers||[]).find(p => p.prefix === $("cfgProv").value);
-const provOf = act => (cfgData?.providers||[]).find(p => (act||"").startsWith(p.prefix));
+const provOf = act => (cfgData?.providers||[]).find(p => autoOf(act)?.only ? p.id === autoOf(act).only : (act||"").startsWith(p.prefix));
 function fillRemote(){
   // texto corto: la lista desplegable la dibuja el navegador y toma el ancho de la opción más larga
   const p = cfgProvider();
-  $("cfgRemote").innerHTML = (p?.models||[]).map(m =>
+  $("cfgRemote").innerHTML = (cfgData?.auto_profiles || []).filter(a => a.only && a.only === p?.id).map(a =>
+    `<option value="${esc(a.key)}" title="${esc(a.desc)}">✨ ${esc(a.name)} (elige en cada pregunta)</option>`).join("") + (p?.models||[]).map(m =>
     `<option value="${esc(p.prefix + m.id)}" title="${esc(m.id)}">${esc(m.id===p.auto ? (p.id==="or" ? "Automático (cualquier gratuito)" : "Automático: " + (m.name.match(/\(([^,)]*)/)?.[1] || m.id)) : m.name)}${m.reasoning?" 🧠":""}${m.vision?" 👁":""} · ${fmtK(m.context)}</option>`).join("");
   $("cfgRefresh").title = `Volver a consultar a ${p?.name || "el proveedor"} qué modelos gratuitos hay ahora (no gasta consultas)`;
 }
@@ -1728,7 +1729,7 @@ $("cfgRefresh").onclick = async () => {
   const models = np.models, now = new Set(models.map(m => m.id));
   const added = models.filter(m => !old.has(m.id)), gone = [...old].filter(id => !now.has(id));
   Object.assign(p, np); fillRemote();
-  if (now.has(sel.slice(p.prefix.length))) $("cfgRemote").value = sel;
+  if (now.has(sel.slice(p.prefix.length)) || autoOf(sel)) $("cfgRemote").value = sel;
   showRemoteInfo();
   addNames(r.names);
   const r_models = models;
@@ -1752,7 +1753,7 @@ function showSrc(){
 document.querySelectorAll("input[name=cfgSrc]").forEach(r => r.addEventListener("change", showSrc));
 function showRemoteInfo(){
   const p = cfgProvider(), m = (p?.models||[]).find(x => p.prefix + x.id === $("cfgRemote").value);
-  $("cfgRemoteInfo").textContent = m ? [m.reasoning && "🧠 puede razonar (casilla «Pensar»)", m.vision && "👁 admite imágenes", m.id].filter(Boolean).join(" · ") : "";
+  $("cfgRemoteInfo").textContent = m ? [m.reasoning && "🧠 puede razonar (casilla «Pensar»)", m.vision && "👁 admite imágenes", m.id].filter(Boolean).join(" · ") : autoOf($("cfgRemote").value)?.desc || "";
   showLimits();
 }
 $("cfgRemote").addEventListener("change", showRemoteInfo);
