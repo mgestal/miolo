@@ -721,7 +721,8 @@ def _row(c, prof):
 def preview(prof, n=4):
     """Para cada tipo de pregunta, los candidatos que elegiría ahora este perfil (en orden)."""
     out = []
-    for label, extra in SAMPLES:
+    samples = SAMPLES[:2] + [("medicina", {"medical": True})] + SAMPLES[2:] if BY_ID[prof].get("only") else SAMPLES
+    for label, extra in samples:
         a = {"tokens": 300, "vision": False, "code": False, "reasoning": prof == "think", "simple": False,
              "long": False, "think": prof == "think"}
         a.update(extra)

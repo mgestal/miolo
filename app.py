@@ -3203,8 +3203,20 @@ class Handler(BaseHTTPRequestHandler):
             d["server"] = {k: c.info.get(k) for k in ("name", "kind", "url")}
         return d
 
+    @staticmethod
+    def spark_options(sp, b):
+        """Ajustes de Auto y Consensus que vienen en la petición; los que no vienen se quedan como estaban."""
+        d = {k: [str(x)[:200] for x in b[k]][:200] for k in ("hidden", "members") if isinstance(b.get(k), list)}
+        d.update({k: str(b[k])[:200] if b[k] else None for k in ("synth", "classifier") if k in b})
+        return {k: d.get(k, sp.conf[k]) for k in ("hidden", "members", "synth", "classifier")}
+
     def spark_put(self, p, ctx):
         sp, b, admin = providers.by_id("sp"), self.body_json(), ctx["role"] == "admin"
+        if p[-1] == "options":  # sólo los ajustes: ni dirección ni claves
+            if not admin:
+                return self.err(403, "Solo el administrador puede hacer esto.")
+            sp.save_conf(**self.spark_options(sp, b))
+            return self.send_json(self.spark_view(ctx))
         key = str(b.get("key") or "").strip()
         if len(key) > 4000 or any(x.isspace() for x in key):
             return self.err(400, "La clave no es válida (no puede llevar espacios).")
@@ -3236,7 +3248,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.err(400, "La dirección no es válida: escríbela entera, con http:// o https:// y el puerto.")
         if b.get("kind") not in sp.KINDS:
             return self.err(400, "Tipo de servidor no válido.")
-        ids = lambda k: [str(x)[:200] for x in b[k]][:200] if isinstance(b.get(k), list) else sp.conf[k]
         moved = url != sp.url()
         if moved and not key and sp.url() and keystore.exists(sp.key_file):
             return self.err(400, "Has cambiado la dirección: escribe también la clave de ese servidor." if b["kind"] == "openwebui" else
@@ -3244,15 +3255,13 @@ class Handler(BaseHTTPRequestHandler):
         keystore.write(sp.url_file, url)
         if key:
             keystore.write(sp.key_file, key)
-        sp.save_conf(name=name or "Spark", kind=b["kind"], shared=bool(b.get("shared", sp.conf["shared"])), hidden=ids("hidden"),
-                     members=ids("members"), synth=str(b["synth"])[:200] if b.get("synth") else None,
-                     classifier=(str(b["classifier"])[:200] if b["classifier"] else None) if "classifier" in b else sp.conf["classifier"])
+        sp.save_conf(name=name or "Spark", kind=b["kind"], shared=bool(b.get("shared", sp.conf["shared"])), **self.spark_options(sp, b))
         sp.conns.clear()
         sp.reach.clear()
         return self.send_json(self.spark_view(ctx))
 
     def app_PUT(self, p, ctx):
-        if p in (["api", "spark"], ["api", "spark", "mine"], ["api", "spark", "test"]):
+        if p in (["api", "spark"], ["api", "spark", "mine"], ["api", "spark", "test"], ["api", "spark", "options"]):
             return self.spark_put(p, ctx)
         if p == ["api", "config"]:
             return self.put_config()

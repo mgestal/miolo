@@ -2,10 +2,13 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
-## 2.0.15
+## 2.0.15 (31 de diciembre de 2026)
 
+- **Spark tiene su propio apartado en 🤖 Modelos**, junto a Local, Nube gratis, MyNetwork y Miolo automático. Ahí se elige Spark Auto, Spark Consensus o un modelo concreto, se ve cuáles están cargados y se abre su configuración. Ya no está en la lista de proveedores de «Nube gratis». «Ver modelos» enseña cuáles usaría para cada tipo de pregunta, también las de medicina.
+- **Los ajustes de Spark Auto y Spark Consensus están en ese apartado** (qué modelos se ven, cuáles participan en el consenso, cuál redacta y cómo se detectan las preguntas médicas). La ventana «Spark…» queda sólo para la conexión y las claves.
 - **Spark Auto reconoce mejor las preguntas médicas** y las envía al modelo de medicina, si lo hay: conoce muchas más lesiones, partes del cuerpo, síntomas, fármacos y especialidades, distingue «fisura en una falange» de «fisura en la pared» y recuerda el tema en las preguntas de seguimiento («¿y cuánto tarda en curar?»).
-- **Clasificar con un modelo ligero** (opcional, en Menú → ⚙ Configuración → Spark…): cuando las palabras no lo dejan claro, un modelo pequeño de Spark decide si la pregunta es médica. Si no responde a tiempo, deciden las palabras.
+- **Clasificar con un modelo ligero** (opcional, en 🤖 Modelos → Spark → Ajustes de Auto y Consensus): cuando las palabras no lo dejan claro, un modelo pequeño de Spark decide si la pregunta es médica. Si no responde a tiempo, deciden las palabras.
+- **Documentación del proyecto** en GitHub, con la estructura de AIDDbook: producto, tecnología, hoja de ruta, estado, hallazgos y las reglas de cada función. Se abre desde el menú de usuario → Acerca de Miolo.
 
 ## 2.0.14 (31 de diciembre de 2026)
 

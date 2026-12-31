@@ -2,10 +2,15 @@
 
 # Miolo
 
+[![Versión](https://img.shields.io/github/v/tag/mgestal/miolo?sort=semver&label=versi%C3%B3n)](https://github.com/mgestal/miolo/tags)
+[![Licencia](https://img.shields.io/github/license/mgestal/miolo?label=licencia)](LICENSE)
+
+**Estado:** en producción. Mira [adónde vamos](ROADMAP.md) y [qué hay de nuevo](CHANGELOG.md).
+
 **Miolo** («cerebro» en gallego; también **M**odelos **I**nteligentes **O**perando en **L**ocal y **O**nline) es una interfaz web ligera (Python, **solo biblioteca estándar**, sin dependencias de `pip`) para chatear con:
 
 - un **modelo local** servido por [llama.cpp](https://github.com/ggml-org/llama.cpp) (pensado para una **Raspberry Pi 5**, probado con Qwen3.5-4B Q4_K_M), que se arranca bajo demanda y se para solo tras un tiempo sin uso;
-- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo y Merge Gateway, y también un equipo propio con Open WebUI, Ollama u otro servidor compatible con OpenAI (**Spark**). Cada proveedor es opcional y se activa poniendo su clave de API (Kilo no necesita clave: está siempre activo). El administrador puede dejar cada proveedor fuera de Miolo automático («Sólo a mano») o desinstalarlo, desde 🤖 Modelos → Servidor.
+- **modelos gratuitos en la nube** de varios proveedores: OpenRouter, Google Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo y Merge Gateway, y también un equipo propio con Open WebUI, Ollama u otro servidor compatible con OpenAI (**Spark**). Cada proveedor es opcional y se activa poniendo su clave de API (Kilo no necesita clave: está siempre activo). El administrador puede dejar cada proveedor fuera de Miolo automático («Sólo a mano») o desinstalarlo, desde 🤖 Modelos → Miolo automático.
 
 Se puede usar de dos formas, con el mismo código:
 
@@ -14,6 +19,18 @@ Se puede usar de dos formas, con el mismo código:
 - **Aplicación de escritorio para Mac con chip Apple** (M1 o posterior, macOS 14+): `Miolo-…-macos-arm64.dmg` en Releases. Igual que la de Windows, con llama.cpp (Metal) y además modelos en formato **MLX**.
 
 > *English summary:* Miolo ("brain" in Galician) is a lightweight multi-user web UI (Python stdlib only) for a local llama.cpp model on a Raspberry Pi 5 (or as a single-user Windows or Apple Silicon Mac desktop app, with MLX support on Mac) plus free cloud models (OpenRouter, Gemini, Groq, NVIDIA NIM, Cloudflare Workers AI, Kilo, Merge Gateway), with voice dictation (Whisper), read-aloud and FLUX image generation. The UI is in Spanish. The installation steps below are meant to be followed literally by a person or by an AI agent.
+
+## Documentos del proyecto
+
+Siguen la estructura de [AIDDbook](https://github.com/AIDDlabs/AIDDbook). También se abren desde Miolo: menú de usuario → *Acerca de Miolo*.
+
+- [Manual](manual/index.html): cómo hacer cada tarea, con capturas. En Miolo se lee en `/manual/`.
+- [ROADMAP](ROADMAP.md): qué queremos conseguir.
+- [STATUS](STATUS.md): quién hace qué ahora. Si tu nombre está en PREGUNTAS, el trabajo te espera.
+- [FINDINGS](FINDINGS.md): qué está mal, qué es un riesgo y qué se puede mejorar.
+- [CHANGELOG](CHANGELOG.md): qué cambia en cada versión.
+- [AGENTS](AGENTS.md): el [producto](AGENTS.md#producto), la [tecnología](AGENTS.md#programación) y [cómo hacemos un cambio](AGENTS.md#proceso).
+- [Features](docs/product/features/): las reglas de cada función, con sus casos.
 
 ## Funciones
 
@@ -199,7 +216,7 @@ read -r -p "Account ID: " A && printf '%s' "$A" > ~/.config/llm-web/cloudflare.a
 | Cloudflare Workers AI | `cloudflare.key` **y** `cloudflare.account` | Token: <https://dash.cloudflare.com/profile/api-tokens> → *Create Token* → plantilla **Workers AI**. ID de cuenta (32 caracteres hexadecimales): panel de Cloudflare → menú de la cuenta → *Copy account ID* | Plan Free sin tarjeta: 10.000 «neuronas» al día para todo (chat, dictado, voz e imágenes), que se renuevan a las 00:00 UTC; al agotarse falla y nunca cobra. Activa también 🎤, 🖼️ y la voz Aura. Los modelos marcados `require_workers_paid` se ocultan. |
 | Kilo AI Gateway | — (sin clave) | No hace falta | Acceso anónimo a los modelos marcados como gratuitos (sobre todo Nemotron de NVIDIA): 200 consultas por hora por IP. En Miolo automático hace de reserva. Sin clave no se puede usar ningún modelo de pago. |
 | Merge Gateway | `merge.key` | <https://docs.merge.dev/merge-gateway/get-started> | Plan Free sin tarjeta: 15 consultas al día para toda la cuenta con los modelos «starter» (Gemini 2.5 Flash-Lite, GPT-5 Nano, Amazon Nova Micro), que se renuevan a las 00:00 UTC. Es la última reserva de Miolo automático. Si la clave ve más de 12 modelos (cuenta de pago), no se usa ninguno para no gastar. |
-| Spark (un equipo propio con [Open WebUI](https://openwebui.com), Ollama u otro servidor compatible con OpenAI) | `spark.key` **y** `spark.url` | En ese Open WebUI, con las claves de API activadas: Ajustes → Cuenta → claves API. Mejor con un usuario normal que con el administrador | `spark.url` es la dirección con el puerto, p. ej. `http://192.168.1.50:3000`. Se configura en ⚙ Configuración → **Spark…** (nombre, tipo, modelos visibles y consenso, en `data/spark.json`). Esa clave es la cuenta común; cada persona puede poner la suya, que se guarda en `spark-users/<usuario>.key` (quien administre el servidor podría leerla). En Open WebUI, las cuentas normales necesitan permiso para usar claves de API y acceso a los modelos. Añade **Spark Auto**, que elige entre los modelos (las preguntas médicas, a uno de medicina; se detectan por palabras y, si se elige en la configuración, con ayuda de un modelo ligero), y **Spark Consensus**, en el que responden varios y uno redacta. Empieza en `manual`. Quien administre ese equipo puede ver las preguntas; con `http://`, úsalo sólo por Tailscale o en la red local. |
+| Spark (un equipo propio con [Open WebUI](https://openwebui.com), Ollama u otro servidor compatible con OpenAI) | `spark.key` **y** `spark.url` | En ese Open WebUI, con las claves de API activadas: Ajustes → Cuenta → claves API. Mejor con un usuario normal que con el administrador | `spark.url` es la dirección con el puerto, p. ej. `http://192.168.1.50:3000`. Se configura en ⚙ Configuración → **Spark…** (nombre, tipo y dirección); los modelos visibles, el consenso y la detección de preguntas médicas, en 🤖 Modelos → Spark → *Ajustes de Auto y Consensus* (todo en `data/spark.json`). Esa clave es la cuenta común; cada persona puede poner la suya, que se guarda en `spark-users/<usuario>.key` (quien administre el servidor podría leerla). En Open WebUI, las cuentas normales necesitan permiso para usar claves de API y acceso a los modelos. Añade **Spark Auto**, que elige entre los modelos (las preguntas médicas, a uno de medicina; se detectan por palabras y, si se elige en la configuración, con ayuda de un modelo ligero), y **Spark Consensus**, en el que responden varios y uno redacta. Empieza en `manual`. Quien administre ese equipo puede ver las preguntas; con `http://`, úsalo sólo por Tailscale o en la red local. |
 
 Cada proveedor tiene además un estado, que el administrador cambia en 🤖 Modelos → ✨ Miolo automático → *Proveedores que usa Miolo automático* y se guarda en `data/providers.json`: `auto` (por defecto, salvo Spark, que empieza en `manual`), `manual` (Miolo automático no lo usa) u `off` (desinstalado: no aparece en ninguna parte; su clave se conserva).
 
@@ -211,7 +228,7 @@ Tras añadir o cambiar una clave, reinicia el servicio:
 systemctl --user restart llm-webui.service
 ```
 
-En la web, cada usuario elige el proveedor y el modelo en **🤖 Modelos**. Un proveedor sin clave aparece como «falta la clave».
+En la web, cada usuario elige el proveedor y el modelo en **🤖 Modelos**. Un proveedor sin clave aparece como «falta la clave». Spark no está en «Nube gratis»: tiene su propio apartado, con Spark Auto, Spark Consensus y sus modelos.
 
 > Ninguna integración activa planes de pago. Revisa los términos de cada proveedor: los modelos gratuitos pueden usar tus conversaciones para entrenamiento.
 

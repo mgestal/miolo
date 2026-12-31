@@ -352,6 +352,21 @@ class SparkTest(unittest.TestCase):
             BROKEN.clear()
             self.assertEqual(self.conf(classifier=None, hidden=[])[1]["classifier"], None)
 
+    def test_3i_options_apart_from_connection(self):
+        """Los ajustes de Auto y Consensus se guardan aparte: guardar la conexión no los toca, ni al revés."""
+        g, t, m = "gemma4:31b-it-q4_K_M", "gemma3:1b", "medgemma2:26b-gguf-bf16"
+        keys = ("name", "kind", "url", "shared", "key_set")
+        before = self.call("GET", "api/spark")[1]
+        try:
+            code, r = self.call("PUT", "api/spark/options", {"members": [g, m], "synth": m, "classifier": t, "hidden": []})
+            self.assertEqual((code, r["members"], r["synth"], r["classifier"]), (200, [g, m], m, t))
+            self.assertEqual([r[k] for k in keys], [before[k] for k in keys])
+            code, r = self.call("PUT", "api/spark", {k: before[k] for k in ("name", "kind", "url", "shared")})
+            self.assertEqual((code, r["members"], r["synth"], r["classifier"]), (200, [g, m], m, t))
+        finally:
+            r = self.call("PUT", "api/spark/options", {"members": [], "synth": None, "classifier": None, "hidden": []})[1]
+        self.assertEqual((r["members"], r["synth"], r["classifier"]), ([], None, None))
+
     def test_3g_other_servers(self):
         """Ollama directo y un servidor compatible con OpenAI, sin clave."""
         root = f"http://127.0.0.1:{self.fake.server_port}"
