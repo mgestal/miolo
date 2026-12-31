@@ -5,7 +5,7 @@
 ## Ahora
 
 > [!IMPORTANT]
-> Objetivo propuesto. Falta que `@mgestal` lo apruebe, con su medida.
+> Estamos trabajando en este objetivo.
 
 ### 1. Cada persona usa Spark desde Windows o Mac con su propia cuenta
 
