@@ -2306,6 +2306,9 @@ class Handler(BaseHTTPRequestHandler):
         if p == ["spark", "models"]:
             sp = providers.by_id("sp")
             return self.send_json({"models": sp.models(), "info": sp.info()})
+        if p == ["spark", "classify"]:
+            t = b.get("texts")
+            return self.send_json({"medical": providers.by_id("sp").classify([str(x) for x in t][-2:]) if isinstance(t, list) else None})
         if p == ["spark", "loaded"]:
             return self.send_json({"loaded": providers.by_id("sp").loaded(1)})
         if p == ["hello"]:
@@ -3194,7 +3197,7 @@ class Handler(BaseHTTPRequestHandler):
              "ready": bool(sp.url()), "own": not DESKTOP and keystore.exists(sp.user_key(ctx["user"])), "shared": sp.conf["shared"],
              "conn": sp.describe(c), "kinds": sp.KINDS}
         if admin:
-            d.update(key_set=keystore.exists(sp.key_file), hidden=sp.conf["hidden"], **sp.consensus())
+            d.update(key_set=keystore.exists(sp.key_file), hidden=sp.conf["hidden"], classifier=sp.conf["classifier"], **sp.consensus())
             d["models"] = [{"id": m["id"], "name": m["name"]} for m in (sp._list(c) if c and not d["off"] else [])]
         if DESKTOP and c and c.mode == "server":  # para partir de lo que usa el servidor
             d["server"] = {k: c.info.get(k) for k in ("name", "kind", "url")}
@@ -3242,7 +3245,8 @@ class Handler(BaseHTTPRequestHandler):
         if key:
             keystore.write(sp.key_file, key)
         sp.save_conf(name=name or "Spark", kind=b["kind"], shared=bool(b.get("shared", sp.conf["shared"])), hidden=ids("hidden"),
-                     members=ids("members"), synth=str(b["synth"])[:200] if b.get("synth") else None)
+                     members=ids("members"), synth=str(b["synth"])[:200] if b.get("synth") else None,
+                     classifier=(str(b["classifier"])[:200] if b["classifier"] else None) if "classifier" in b else sp.conf["classifier"])
         sp.conns.clear()
         sp.reach.clear()
         return self.send_json(self.spark_view(ctx))
@@ -4110,6 +4114,9 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(web, dict):
                 self.add_web_results(web, payload, ctx)
             a = router.analyze(payload["messages"], think, has_images, payload.get("max_tokens"))  # sin las notas
+            if prof == "spark" and not a["medical_sure"] and any(router.MED_MODEL.search(m["id"]) for m in providers.by_id("sp").models()):
+                med = providers.by_id("sp").classify([router.text_of(m) for m in users])  # las palabras no lo dejan claro
+                a["medical"] = a["medical"] if med is None else med
             mem_blk, mem_blk_l, mem_info, mem_info_l = self.add_memory(payload, ctx, False) if mem else \
                 ctx.get("mem") or ("", "", None, None)  # ctx["mem"]: las del escritorio, ya puestas en la pregunta
             if mem_blk_l:  # pero sí cuentan para el contexto que hace falta (las 🔒 sólo van al local)

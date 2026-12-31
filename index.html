@@ -873,7 +873,9 @@ footer .tools{gap:4px}
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0"><button type="button" id="spTestBtn">Probar conexión</button><span id="spTest" class="small" role="status" style="flex:1;min-width:200px"></span></div>
     <div id="spModelsBox"><div class="row"><label>Modelos</label><div id="spModels"></div>
       <div class="help">«Consenso»: responden a la vez en Consensus. Con menos de dos marcados, los elige Miolo.</div></div>
-      <div class="row"><label for="spSynth">En el consenso, redacta la respuesta común</label><select id="spSynth"></select></div></div>
+      <div class="row"><label for="spSynth">En el consenso, redacta la respuesta común</label><select id="spSynth"></select></div>
+      <div class="row"><label for="spClass">Detectar preguntas médicas en Auto</label><select id="spClass"></select>
+      <div class="help">Para enviarlas a un modelo de medicina, si lo hay. Un modelo ligero decide cuando las palabras no lo dejan claro: acierta más, pero añade una espera corta (unos segundos si no está cargado).</div></div></div>
   </div>
   <div class="ferr" id="spErr" role="alert"></div>
   <div class="btns"><button value="close">Cerrar</button><button type="button" id="spSave" class="primary">Guardar</button></div>
@@ -3357,6 +3359,8 @@ function fillSparkModels(models, s){
   $("spModels").innerHTML = (models || []).map(m => `<div class="spm" data-id="${esc(m.id)}"><b>${esc(m.name)}</b><label><input type="checkbox" class="v" ${s.hidden.includes(m.id) ? "" : "checked"}>Visible</label><label><input type="checkbox" class="c" ${s.members.includes(m.id) ? "checked" : ""}>Consenso</label></div>`).join("");
   $("spSynth").innerHTML = `<option value="">El mejor de los que responden</option>` + (models || []).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
   $("spSynth").value = s.synth && (models || []).some(m => m.id === s.synth) ? s.synth : "";
+  $("spClass").innerHTML = `<option value="">Sólo por las palabras (sin espera)</option>` + (models || []).map(m => `<option value="${esc(m.id)}">Con ayuda de ${esc(m.name)}</option>`).join("");
+  $("spClass").value = s.classifier && (models || []).some(m => m.id === s.classifier) ? s.classifier : "";
 }
 $("spModels").addEventListener("change", e => {  // un modelo oculto no puede participar en el consenso
   const r = e.target.closest(".spm"), v = r.querySelector(".v"), c = r.querySelector(".c");
@@ -3366,8 +3370,8 @@ $("spModels").addEventListener("change", e => {  // un modelo oculto no puede pa
 const sparkPicks = () => {
   const rows = [...$("spModels").querySelectorAll(".spm")], ids = new Set(rows.map(r => r.dataset.id)), keep = l => l.filter(x => !ids.has(x));  // lo marcado de modelos que ahora no están se conserva
   return rows.length ? {hidden: [...keep(spk.hidden), ...rows.filter(r => !r.querySelector(".v").checked).map(r => r.dataset.id)],
-    members: [...keep(spk.members), ...rows.filter(r => r.querySelector(".c").checked).map(r => r.dataset.id)], synth: $("spSynth").value || null}
-    : {hidden: spk.hidden, members: spk.members, synth: spk.synth};
+    members: [...keep(spk.members), ...rows.filter(r => r.querySelector(".c").checked).map(r => r.dataset.id)], synth: $("spSynth").value || null, classifier: $("spClass").value || null}
+    : {hidden: spk.hidden, members: spk.members, synth: spk.synth, classifier: spk.classifier};
 };
 const spMsg = (el, r) => { el.textContent = (r.ok ? "✓ " : "⚠️ ") + (r.message || r.error); el.classList.toggle("ok", !!r.ok); };
 $("spTestBtn").onclick = async () => {

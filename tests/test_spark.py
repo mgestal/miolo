@@ -61,6 +61,10 @@ class FakeOpenWebUI(BaseHTTPRequestHandler):
             return self.reply(200, json.dumps({"capabilities": k, "model_info": {"gemma3.context_length": c}}).encode())
         ASKED.append(b)
         AUTH.append((self.path, self.key()))
+        if not b.get("stream"):  # clasificar la pregunta: una palabra
+            if b["model"] in BROKEN:
+                return self.reply(500, b"{}")
+            return self.reply(200, json.dumps({"choices": [{"message": {"content": "SALUD" if "clavo" in b["messages"][-1]["content"] else "OTRO."}}]}).encode())
         if b["model"] in BROKEN:
             return self.reply(500, b'{"detail": "sin memoria"}')
         LOADED.add(b["model"])
@@ -325,6 +329,28 @@ class SparkTest(unittest.TestCase):
         finally:
             BROKEN.clear()
             self.conf(hidden=[], members=[], synth=None)
+
+    def test_3h_medical_classifier(self):
+        """Un modelo ligero (aunque esté oculto) decide las preguntas que las palabras no aclaran; si falla, deciden ellas."""
+        g, m, t = "gemma4:31b-it-q4_K_M", "medgemma2:26b-gguf-bf16", "gemma3:1b"
+        try:
+            self.assertEqual(self.conf(classifier=t, hidden=[t])[1]["classifier"], t)
+            for desk in (True, False):                                            # en el escritorio, lo pregunta al servidor
+                self.call("GET", "api/spark", desk=desk)
+                self.use("auto:spark", desk)
+                q = f"He pisado un clavo oxidado {desk}"
+                self.assertEqual(self.ask(q, desk)[1], [t, m])
+                self.assertEqual(self.ask(q, desk)[1], [m])                       # ya clasificada
+                self.assertEqual(self.ask("Me duele la rodilla", desk)[1], [m])   # evidente: no se pregunta
+                self.assertEqual(self.ask(f"Dime un color {desk}", desk)[1][0], t)
+                if desk:                                                          # (en el servidor, gemma4 acaba de fallar en test_3)
+                    self.assertEqual([b["model"] for b in ASKED], [t, g])
+            BROKEN.add(t)
+            self.assertEqual(self.ask("He pisado un clavo muy viejo")[1][0], t)
+            self.assertIn("Hola desde", self.ask("He pisado un clavo muy viejo")[0])
+        finally:
+            BROKEN.clear()
+            self.assertEqual(self.conf(classifier=None, hidden=[])[1]["classifier"], None)
 
     def test_3g_other_servers(self):
         """Ollama directo y un servidor compatible con OpenAI, sin clave."""

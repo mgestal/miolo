@@ -1521,13 +1521,14 @@ class Spark(Provider):
     CONNECT = 4   # segundos para saber si está encendido
     RETRY = 30    # si no responde, no se vuelve a pedir la lista hasta pasados estos segundos
     KINDS = {"openwebui": "Open WebUI", "ollama": "Ollama", "openai": "compatible con OpenAI"}
-    CONF = {"name": "Spark", "kind": "openwebui", "shared": True, "hidden": [], "members": [], "synth": None}
+    CONF = {"name": "Spark", "kind": "openwebui", "shared": True, "hidden": [], "members": [], "synth": None, "classifier": None}
 
     def __init__(self, conf_file=None):
         self.conns, self.none = {}, SparkConn(None, None, None, None)
         super().__init__()
         self.conf_file = conf_file
         self.conf = dict(self.CONF)
+        self.topics = {}           # (modelo, texto) -> ¿médica?
         self.reach = {}            # dirección -> (instante, ¿responde?)
         self.desktop = False
         self.via = lambda: None    # escritorio (app.py): {url, token, user} del servidor Miolo con el que está conectado
@@ -1644,7 +1645,50 @@ class Spark(Provider):
         """Para el escritorio que usa Spark a través de este servidor."""
         c = self.conn()
         return {"name": self.conf["name"], "kind": self.conf["kind"], "url": self.url(), "mode": c.mode if c else None,
-                **self.consensus()}
+                "classifier": self.conf["classifier"], **self.consensus()}
+
+    # ---- ¿pregunta médica? (opcional: con un modelo ligero, cuando las palabras no lo dejan claro)
+    CLASSIFY_WAIT = 8  # segundos: cargar un modelo pequeño lleva unos 3; si tarda más, se decide sólo por las palabras
+    # elegir una categoría: con «responde sí o no», los modelos muy pequeños tienden a contestar a la propia pregunta
+    CLASSIFY = "Eres un clasificador de textos. No respondas a la pregunta: di sólo su categoría, SALUD u OTRO."
+    CLASSIFY_EX = [("¿Qué hago si me he torcido el tobillo?", "SALUD"), ("¿Cómo arreglo un grifo que gotea?", "OTRO"),
+                   ("No duermo bien desde hace semanas", "SALUD"), ("¿Cuál es la capital de Francia?", "OTRO"),
+                   ("¿Qué comida evito si tengo el azúcar alto?", "SALUD"), ("Mi ordenador tiene un virus", "OTRO")]
+
+    def classify(self, texts):
+        """True / False según el modelo elegido en la configuración, o None si no hay o no contesta a tiempo.
+        texts: las últimas preguntas; la última es la que se clasifica."""
+        c = self.conn()
+        texts = [t if len(t) < 900 else t[:450] + " … " + t[-450:] for t in texts[-2:] if t.strip()]
+        if not c or not texts:
+            return None
+        try:
+            if c.mode == "server":  # lo decide el servidor, con su configuración
+                return c.get(c.base + "/classify", {"texts": texts}, self.CLASSIFY_WAIT + 2).get("medical") if c.info.get("classifier") else None
+            mid = self.conf["classifier"]
+            m = next((x for x in self._list(c) if x["id"] == mid), None)  # vale aunque esté oculto en la lista
+            if not m or not self._reach(c.url, wait=False):
+                return None
+            k = (mid, *texts)
+            if k not in self.topics:
+                q = texts[-1] if len(texts) == 1 else f"{texts[1]} (sigue a: {texts[0][:300]})" if len(texts[1].split()) <= 14 else texts[1]
+                form = lambda t: {"role": "user", "content": f"Texto: «{t}»\nCategoría (SALUD u OTRO):"}
+                msgs = [{"role": "system", "content": self.CLASSIFY}]
+                for t, cat in self.CLASSIFY_EX:
+                    msgs += [form(t), {"role": "assistant", "content": cat}]
+                body = self.build_body(m, {"messages": msgs + [form(q)], "max_tokens": 5, "temperature": 0}, False)
+                body.pop("stream_options", None)
+                d = c.get(c.base + "/chat/completions", dict(body, stream=False), self.CLASSIFY_WAIT)
+                w = re.sub(r"\W", "", d["choices"][0]["message"].get("content") or "").lower()
+                if not w:
+                    return None
+                if len(self.topics) > 500:
+                    self.topics.clear()
+                self.topics[k] = w.startswith("salud")
+            return self.topics[k]
+        except Exception as e:  # sin respuesta, deciden las palabras
+            print("sp classify:", type(e).__name__, getattr(e, "code", ""))
+            return None
 
     # ---- modelos
     def models(self, force=False):

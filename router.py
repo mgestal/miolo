@@ -350,10 +350,71 @@ REASON_RX = re.compile(
     r"acertijo|enigma|por qu[eé]|anali[zc]|compar|optimi[zc]|estrategia|planific|ventajas|inconvenientes|"
     r"teorema|f[ií]sica|matem|estad[ií]stic|diseña|arquitectura|prueba que|cu[aá]ntos?\b.*\bsi\b", re.I)
 
+# ¿Pregunta médica? (Spark Auto, para los modelos de medicina). Una palabra inequívoca basta; las que se usan también para
+# otras cosas (pie, fisura, tratamiento…) sólo cuentan si coinciden dos de grupos distintos: «fisura en una falange», pero
+# no «fisura en la pared» ni «tratamiento de aguas».
 MED_RX = re.compile(
-    r"\bm[eé]dic[oa]s?\b|medicament|medicaci[oó]n|\bmedicina\b|f[aá]rmaco|s[ií]ntoma|enfermedad|paciente|posolog|"
-    r"\bcl[ií]nic[oa]s?\b|radiograf|ecograf|\bresonancia magn|\btac\b|anal[ií]tica de|an[aá]lisis de sangre|"
-    r"tensi[oó]n arterial|glucemia|colesterol|antibi[oó]tic|\bvacunas?\b|patolog[ií]a|\btumor|c[aá]ncer|diabetes", re.I)
+    r"\b(?:m[eé]dic[oa]s?|medicament\w*|medicaci[oó]n|medicinas?|f[aá]rmacos?|farmac[eé]utic\w*|s[ií]ntomas?|enfermedad(?:es)?|enferm[oa]s?|"
+    r"enfermer[ií]a|pacientes?|posolog\w*|cl[ií]nic[oa]s?|hospital\w*|doctor[ae]?s?|cirug[ií]as?|cirujan[oa]s?|diagn[oó]stico diferencial|"
+    # pruebas
+    r"radiograf\w*|ecograf\w*|resonancias? magn\w*|tac|electrocardiograma|biopsias?|colonoscopia|mamograf\w*|anal[ií]tica de|an[aá]lisis de (?:sangre|orina)|"
+    r"hemoglobina|leucocitos|plaquetas|transaminasas|creatinina|triglic[eé]ridos|"
+    # enfermedades
+    r"(?:hiper|hipo)tensi[oó]n|tensi[oó]n (?:arterial|alta|baja)|glucemia|glucosa en|colesterol|diab[eé]t\w*|diabetes|c[aá]ncer|tumor(?:es)?|met[aá]stasis|patolog[ií]as?|"
+    r"infecci[oó]n (?:de|en|por|urinaria|respiratoria)|infarto|ictus|arritmias?|trombosis|embolia|anemia|asma|alergias?|gripe|resfriado|covid|neumon[ií]a|bronquitis|"
+    r"faringitis|amigdalitis|otitis|sinusitis|conjuntivitis|gastritis|gastroenteritis|apendicitis|hepatitis|cirrosis|pancreatitis|cistitis|dermatitis|psoriasis|"
+    r"eccemas?|urticaria|sarampi[oó]n|varicela|artritis|artrosis|osteoporosis|fibromialgia|tendinitis|bursitis|ci[aá]tica|lumbalgia|cervicalgia|"
+    r"migra[ñn]as?|epilepsia|p[aá]rkinson|alzh?eimer|demencia|esclerosis|tiroides|hipotiroidismo|hipertiroidismo|celiaqu[ií]a|hemorroides|hernias?|menopausia|"
+    # lesiones y síntomas
+    r"esguinces?|luxaci[oó]n|luxad[oa]|contusi[oó]n|contractura|hematomas?|moratones?|escayola\w*|f[eé]rulas?|sutura\w*|puntos de sutura|"
+    r"fiebre|tos|n[aá]useas?|v[oó]mitos?|diarrea|estre[ñn]imiento|mareos?|v[eé]rtigos?|escalofr[ií]os|sarpullido|picor(?:es)?|taquicardia|disnea|convulsion\w*|"
+    r"(?:me|te|le|nos|les) (?:duele|duelen|pica|pican|sangra|escuece)|dolor(?:es)? (?:de|en)|dolor abdominal|falta de aire|"
+    # fármacos y vacunas
+    r"anestesia|pr[oó]tesis de|melatonina|[aá]cido [uú]rico|ibuprofeno|paracetamol|aspirina|omeprazol|metamizol|nolotil|amoxicilina|antibi[oó]tic\w*|antiinflamatori\w*|analg[eé]sic\w*|antihistam[ií]nic\w*|"
+    r"corticoides?|cortisona|insulina|metformina|enalapril|estatinas?|anticoagulant\w*|sintrom|ansiol[ií]tic\w*|antidepresiv\w*|vacun(?:a|as|arse|aci[oó]n)|"
+    r"efectos secundarios de|contraindicaci\w*|"
+    # especialidades
+    r"pediatr\w*|cardi[oó]log\w*|cardiolog\w*|dermat[oó]log\w*|dermatolog\w*|traumat[oó]log\w*|traumatolog\w*|ginec[oó]log\w*|ginecolog\w*|"
+    r"neur[oó]log\w*|neurolog\w*|onc[oó]log\w*|oncolog\w*|ur[oó]log\w*|psiquiatr\w*|fisioterap\w*|podol[oó]g\w*|oftalm[oó]log\w*|otorrino\w*|odont[oó]log\w*|"
+    # partes del cuerpo que no significan otra cosa
+    r"falanges?|metatars\w*|metacarp\w*|f[eé]mur|h[uú]mero|peron[eé]|clav[ií]cula|esc[aá]pula|v[eé]rtebras?|menisco|ligamentos?|tend[oó]n|tendones|"
+    r"arterias?|venas?|p[aá]rpados?|bazo|es[oó]fago|duodeno|intestinos?|p[aá]ncreas|h[ií]gado|ves[ií]cula|pr[oó]stata|[uú]tero|ovarios?|embarazad[ao]s?|embarazo)\b", re.I)
+MED_WEAK = [re.compile(r"\b(?:" + w + r")\b", re.I) for w in (
+    # partes del cuerpo
+    r"pies?|dedos?|manos?|mu[ñn]ecas?|codos?|brazos?|antebrazo|hombros?|cuello|espalda|columna|cadera|rodillas?|piernas?|gemelos?|tobillos?|tal[oó]n|costillas?|"
+    r"pecho|cabeza|ojos?|o[ií]dos?|nariz|garganta|boca|dientes?|muelas?|enc[ií]as?|piel|uñas?|est[oó]mago|barriga|ri[ñn][oó]n|ri[ñn]ones|pulm[oó]n|pulmones|"
+    r"coraz[oó]n|cerebro|huesos?|m[uú]sculos?|articulaci[oó]n|articulaciones|sangre|orina|heces",
+    # qué pasa
+    r"fisuras?|fracturas?|fractur\w+|rot[oa]s?|rotura|roturas|heridas?|quemaduras?|quemad[oa]|cortes?|golpes?|ca[ií]das?|picaduras?|mordeduras?|llagas?|ampollas?|bultos?|"
+    r"manchas?|granos?|hinchad[oa]s?|hinchaz[oó]n|inflamad[oa]s?|inflamaci[oó]n|infectad[oa]s?|infecci[oó]n|dolor|duele|molestias?|sangrado|sangra|lesi[oó]n|lesiones|lesionad[oa]|"
+    r"torcid[oa]|torcedura|cansancio|fatiga|insomnio|ansiedad|depresi[oó]n|estr[eé]s|sobrepeso|virus|bacterias?|contagi\w+",
+    # qué se hace
+    r"tratamientos?|tratar(?:se|lo|la)?|curar(?:se|lo|la)?|cura|curas|dosis|pastillas?|comprimidos?|jarabe|pomada|crema|inyecci[oó]n|reposo|rehabilitaci[oó]n|operar(?:se|me)?|"
+    r"operaci[oó]n|recuperaci[oó]n|diagn[oó]stico|urgencias|vendaje|vendar|inmovilizar|receta|recetar|tomar(?:se|me)?|cicatriz\w*",
+    # a quién
+    r"beb[eé]s?|ni[ñn][oa]s?|ancian[oa]s?|adultos?|al[eé]rgic[oa]s?|lactancia|a[ñn]os de edad")]
+FOLLOW_RX = re.compile(  # pregunta corta que sigue con lo anterior: «¿y cuánto tarda en curar?»
+    r"^\W*(?:y|e|pero|entonces|vale|ok|gracias|adem[aá]s|tambi[eé]n)\b|^\W*(?:cu[aá]nto (?:tarda|dura|tiempo|suele)|cu[aá]ndo (?:debo|debería|puedo|hay)|es (?:grave|normal|peligroso|necesario|"
+    r"contagios[oa]|hereditari[oa])|(?:puedo|debo|deber[ií]a|tengo que|hay que|se puede|se cura)\b|qu[eé] (?:hago|puedo|debo|pasa si|m[aá]s|otr[oa]s)|por qu[eé]\W*$|"
+    r"expl[ií]ca(?:lo|me)|ampl[ií]a|res[uú]me|resumen|m[aá]s (?:detalles|informaci[oó]n))|\b(?:eso|esto|ello)\b", re.I)
+
+
+def looks_medical(text):
+    words = len(text.split())
+    strong = {x.lower() for x in MED_RX.findall(text)}
+    if words > 150:  # documento o texto largo: una mención suelta no lo hace médico
+        return len(strong) >= 3
+    return bool(strong) or sum(bool(rx.search(text)) for rx in MED_WEAK) >= 2 and not CODE_RX.search(text)
+
+
+def medical_topic(users):
+    """¿Es médica la última pregunta? Una corta que continúa la conversación hereda el tema de las anteriores."""
+    for t in reversed(users[-4:]):
+        if looks_medical(t):
+            return True
+        if len(t.split()) > 14 or not FOLLOW_RX.search(t):
+            return False
+    return False
 
 
 CODE_FENCE = re.compile(r"```(?!text|txt|plain|plaintext|markdown|md|ascii|diagram|mermaid)[a-z][\w+#-]*", re.I)
@@ -384,7 +445,7 @@ def analyze(messages, think=False, has_images=False, max_tokens=None):
     simple = words <= 14 and not code and not reasoning and tokens < 3000
     a = {"tokens": tokens, "need_ctx": int(tokens * 1.15) + (max_tokens or 2048), "vision": has_images,
          "code": code, "reasoning": reasoning, "simple": simple, "long": tokens > 24000, "think": bool(think),
-         "medical": bool(MED_RX.search(last))}
+         "medical": medical_topic([text_of(m) for m in users]), "medical_sure": looks_medical(last)}
     a["category"] = ("imagen" if has_images else "programación" if code else "documento largo" if a["long"]
                      else "razonamiento" if reasoning else "pregunta sencilla" if simple else "general")
     return a

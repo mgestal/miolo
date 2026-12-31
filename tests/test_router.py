@@ -132,6 +132,17 @@ class PlanTest(unittest.TestCase):
         scores = [c["score"] for c in out if "score" in c]
         self.assertEqual(scores, sorted(scores, reverse=True))
 
+    def test_medical_questions(self):
+        for q in ("En caso de una fisura en una falange de un pie, cuál es el tratamiento más adecuado", "Tengo fiebre y tos",
+                  "Dosis de ibuprofeno para un niño", "¿Cómo se cura una herida en la mano?", "Tengo el pie hinchado"):
+            self.assertTrue(router.looks_medical(q), q)
+        for q in ("Una fisura en la pared de casa", "Tratamiento de aguas residuales", "Mi ordenador tiene un virus", "Ruta a pie por el centro",
+                  "Cuello de botella en una base de datos", "Receta de tortilla", "¿Cuál es la capital de Francia?",
+                  "Un informe largo que menciona una vez la palabra hospital " + "y sigue hablando de otras cosas " * 40):
+            self.assertFalse(router.looks_medical(q), q)
+        self.assertTrue(router.medical_topic(["¿Cómo se trata un esguince?", "¿y cuánto tarda en curar?"]))   # sigue con el tema
+        self.assertFalse(router.medical_topic(["¿Cómo se trata un esguince?", "¿Cuál es la capital de Francia?"]))
+
     def test_no_openrouter_fallback_without_key(self):
         out = router.plan(router.PROFILES[0]["id"], router.analyze([{"role": "user", "content": "hola"}]))
         self.assertFalse(any(c["pid"] == "or" for c in out))

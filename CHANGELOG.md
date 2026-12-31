@@ -2,6 +2,11 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.15
+
+- **Spark Auto reconoce mejor las preguntas médicas** y las envía al modelo de medicina, si lo hay: conoce muchas más lesiones, partes del cuerpo, síntomas, fármacos y especialidades, distingue «fisura en una falange» de «fisura en la pared» y recuerda el tema en las preguntas de seguimiento («¿y cuánto tarda en curar?»).
+- **Clasificar con un modelo ligero** (opcional, en Menú → ⚙ Configuración → Spark…): cuando las palabras no lo dejan claro, un modelo pequeño de Spark decide si la pregunta es médica. Si no responde a tiempo, deciden las palabras.
+
 ## 2.0.14 (31 de diciembre de 2026)
 
 - **Cada persona, con su cuenta de Spark.** En Menú → ⚙ Configuración → Spark… cada uno puede poner su clave: usa sus modelos y sus permisos. El administrador decide si quien no la tenga puede usar la cuenta común.
