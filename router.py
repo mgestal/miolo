@@ -34,7 +34,7 @@ PROFILES = [
      "desc": "Especializado en programación: modelos que destacan con código."},
     {"id": "research", "name": "Miolo Research", "short": "Investigación",
      "desc": "Busca en internet, contrasta las fuentes y las cita. Gasta búsquedas del cupo mensual."},
-    {"id": "consensus", "name": "Miolo Consensus", "short": "Consenso",
+    {"id": "consensus", "name": "Miolo Consensus", "short": "Consenso", "consensus": True,
      "desc": "Pregunta a tres modelos distintos a la vez y un cuarto redacta la respuesta común, "
              "señalando las discrepancias. Más lento y gasta cuatro consultas."},
     {"id": "mynetwork", "name": "Miolo MyNetwork", "short": "En casa", "home": True,
@@ -42,6 +42,9 @@ PROFILES = [
              "propio servidor. Nunca usa la nube."},
     {"id": "spark", "name": "Spark Auto", "short": "Spark", "only": "sp",
      "desc": "Elige en cada pregunta entre los modelos de Spark. Nunca usa otros proveedores."},
+    {"id": "spark-consensus", "name": "Spark Consensus", "short": "Spark", "only": "sp", "consensus": True,
+     "desc": "Pregunta a la vez a varios modelos de Spark y uno redacta la respuesta común, señalando las discrepancias. "
+             "Más lento. Nunca usa otros proveedores."},
 ]
 HOME = "mynetwork"  # el único perfil que usa los equipos de casa (y nunca la nube)
 BY_ID = {p["id"]: p for p in PROFILES}
@@ -503,7 +506,7 @@ def score(c, prof, a):
         v = 0.7 * q + 0.15 * s + 0.8 * c["code"] + (0.5 if c["reasoning"] and a["reasoning"] else 0)
     elif prof == "research":
         v = 0.65 * q + 0.25 * s + (0.5 if c["context"] >= 128000 else 0) + (0.4 if c["reasoning"] else 0)
-    elif prof == "consensus":
+    elif BY_ID[prof].get("consensus"):
         v = 0.75 * q + 0.25 * s
     else:  # auto: lo sencillo, rápido; lo difícil, capaz
         wq = 0.3 if a["simple"] else 0.65 if (a["reasoning"] or a["code"] or a["long"]) else 0.5
@@ -515,7 +518,7 @@ def score(c, prof, a):
     if BY_ID[prof].get("only"):  # pocos modelos: el diminuto sólo de reserva y el de medicina, para medicina
         v += (-4 if q < 5 else 0) + (0 if not c["med"] else 2 if a.get("medical") else -2) - (8 if c["failed"] else 0)
     # cupos: no gastar lo escaso en preguntas sencillas, ni lo que está casi agotado
-    if c["scarce"] and prof not in ("think", "consensus") and not (a["reasoning"] or a["code"]):
+    if c["scarce"] and prof not in ("think", "consensus", "spark-consensus") and not (a["reasoning"] or a["code"]):
         v -= 2.0
     if c["left"] is not None and c["left"] < 0.2:
         v -= (0.2 - c["left"]) * 15
@@ -530,7 +533,7 @@ def why(c, prof, a):
     bits = []
     if prof == "fast" or (prof == "auto" and a["simple"]):
         bits.append("de los más rápidos" + (" (medido)" if c["measured"] else ""))
-    if prof in ("think", "research", "consensus") or (prof == "auto" and (a["reasoning"] or a["long"])):
+    if prof in ("think", "research", "consensus", "spark-consensus") or (prof == "auto" and (a["reasoning"] or a["long"])):
         bits.append("de los más capaces")
     if (prof == "code" or a["code"]) and c["code"] >= 1.2:
         bits.append("bueno con código")
@@ -604,8 +607,29 @@ def consensus_members(a, k=3):
     return members, synth
 
 
+def only_members(a, prof):
+    """Consenso dentro de un solo proveedor (Spark): los modelos marcados por el administrador que ahora sirvan o, si no
+    hay marcados, los mejores (los diminutos, sólo si no hay otros). Redacta el que él diga o el mejor de los que responden.
+    El que redacta va el último: si no caben todos en memoria, así ya está cargado cuando le toca redactar."""
+    only = BY_ID[prof]["only"]
+    cs, conf = candidates(a, only), providers.by_id(only).consensus()
+    for c in cs:
+        c["score"] = score(c, prof, a)
+        c["reason"] = why(c, prof, a)
+    cs.sort(key=lambda c: -c["score"])
+    members = [c for c in cs if c["id"] in conf["members"]]
+    if len(members) < 2:
+        members = ([c for c in cs if c["quality"] >= 5] or cs)[:3]
+    first = next((c for c in cs if c["id"] == conf["synth"]), members[0] if members else None)
+    synth = [first] + [c for c in members if c is not first] if first else []
+    return [c for c in members if c is not first] + [c for c in members if c is first], synth
+
+
 def public(prof_id):
     p = BY_ID[prof_id]
+    if p.get("only"):  # con el nombre que le haya puesto el administrador
+        n = providers.by_id(p["only"]).name
+        p = dict(p, name=p["name"].replace("Spark", n), desc=p["desc"].replace("Spark", n), short=n)
     return dict(p, key=PREFIX + p["id"])
 
 
@@ -642,8 +666,8 @@ def preview(prof, n=4):
         a.update(extra)
         a["need_ctx"] = int(a["tokens"] * 1.15) + 2048
         a["category"] = label
-        if prof == "consensus":
-            members, synth = consensus_members(a)
+        if BY_ID[prof].get("consensus"):
+            members, synth = only_members(a, prof) if BY_ID[prof].get("only") else consensus_members(a)
             rows = [dict(_row(c, prof), role="responde") for c in members] + \
                    ([dict(_row(synth[0], prof), role="redacta", reason="redacta la respuesta común")] if synth else [])
         else:

@@ -393,6 +393,11 @@ def set_user_model(user, active):
 
 def user_active(user, cfg=None):
     """Modelo efectivo de un usuario: el suyo o, si no eligió (o su proveedor ya no está configurado), el por defecto."""
+    with providers.acting(user, bool(user) and (load_users().get(user) or {}).get("role") == "admin"):
+        return _user_active(user, cfg)
+
+
+def _user_active(user, cfg):
     cfg = cfg or load_config()
     act = load_user_models().get(user) if user else None
     if act and act.startswith(router.PREFIX):
@@ -405,7 +410,7 @@ def user_active(user, cfg=None):
     act = act or cfg.get("active", "local")
     prov, _ = providers.of(act)
     prof = router.profile_of(act)
-    if prov and provider_state_off(prov) or prof and not router.usable(prof):  # el modelo por defecto es de un proveedor desinstalado
+    if prov and (provider_state_off(prov) or prov.id == "sp" and not prov.available()) or prof and not router.usable(prof):  # el modelo por defecto es de un proveedor desinstalado
         act = router.PREFIX + router.PROFILES[0]["id"]
     return act
 
@@ -443,7 +448,7 @@ def status(user=None):
         st["auto_last"] = router.last_choice.get(user)
         st["provider"] = {"id": "auto", "prefix": router.PREFIX, "name": "Miolo", "available": True, "auto": None,
                           "limits_per_model": False, "limits": {}}
-        st["remote"] = {"id": prof["id"], "name": prof["name"], "context": 131072, "vision": True,
+        st["remote"] = {"id": prof["id"], "name": st["auto"]["name"], "context": 131072, "vision": True,
                         "reasoning": True, "temperature": True, "default_temperature": None}
         if prof.get("home") and not DESKTOP:  # 🏠 el contexto del mayor de los modelos de casa
             ctxs = [d["ctx"] for d in home.visible(user) if d["ctx"]] + [int(cfg.get("ctx") or 0)]
@@ -894,6 +899,7 @@ def forget_seen(user):
         if d.pop(user, None) is not None:
             write_atomic(SEEN, json.dumps(d))
     forget_access(user)
+    keystore.delete(providers.by_id("sp").user_key(user))  # su clave de Spark
 
 
 # Primer arranque (sin data/users.json): se crea un administrador con contraseña = nombre (cambio obligatorio).
@@ -1487,8 +1493,7 @@ KEY_HELP = {
     "mr": ("https://docs.merge.dev/merge-gateway/get-started", "Merge Gateway: 15 consultas al día gratis con sus modelos «starter» (plan Free, sin tarjeta)."),
     "kl": (None, "Kilo: sin clave ni cuenta; unos pocos modelos gratuitos, 200 consultas por hora para toda esta web."),
     "cf": ("https://dash.cloudflare.com/profile/api-tokens", "Cloudflare Workers AI: dictado, voz e imágenes (token con permiso «Workers AI»)."),
-    "sp": (None, "Spark: la clave de API de su Open WebUI (Ajustes → Cuenta). Necesita también la dirección."),
-    "sp-url": (None, "Dirección de Open WebUI en Spark, con http:// o https:// y el puerto."),
+    "sp": (None, "Un equipo propio con Open WebUI, Ollama u otro servidor compatible: se configura en Menú → Configuración → Spark."),
     "cf-account": ("https://dash.cloudflare.com/", "ID de cuenta de Cloudflare (se ve en la página principal del panel)."),
     "tavily": ("https://app.tavily.com/home", "Búsqueda en internet: 1.000 búsquedas al mes gratis."),
     "aa": ("https://artificialanalysis.ai/account", "Artificial Analysis: notas de calidad de los modelos para Miolo automático."),
@@ -1720,9 +1725,12 @@ def add_missing_keys(values):
     return added, kept
 
 
-def key_values():
+def key_values(own=True):
+    """Claves puestas. own=False: sin las de Spark, que son de una cuenta personal y no se sincronizan."""
     out = {}
     for k in key_slots():
+        if not own and k["id"].split("-")[0] == "sp":
+            continue
         try:
             v = keystore.read(k["file"]) if keystore.exists(k["file"]) else None
         except Exception:
@@ -1736,8 +1744,8 @@ def sync_keys(b):
     """Servidor: claves entre un equipo de escritorio (de un administrador) y la web. El equipo manda la huella
     de las suyas («fps»); se le devuelven las que le faltan, las que faltan aquí y las que son distintas. Con
     «add» manda las que faltan aquí, que sólo se añaden si siguen faltando."""
-    have = key_values()
-    names = {k["id"]: k["name"] for k in key_slots()}
+    have = key_values(own=False)
+    names = {k["id"]: k["name"] for k in key_slots() if k["id"].split("-")[0] != "sp"}
     out = {}
     fps = b.get("fps")
     if isinstance(fps, dict):
@@ -1745,7 +1753,7 @@ def sync_keys(b):
         out["missing"] = [k for k in fps if k in names and k not in have]
         out["differ"] = [names[k] for k, fp in fps.items() if k in have and sync.key_fp(have[k]) != fp]
     if isinstance(b.get("add"), dict):
-        out["added"], out["kept"] = add_missing_keys(b["add"])
+        out["added"], out["kept"] = add_missing_keys({k: v for k, v in b["add"].items() if k in names})
     return out
 
 
@@ -1782,8 +1790,8 @@ def local_sync_api(user):
     return {"manifest": lambda kinds: data_manifest(user, kinds),
             "get": lambda kind, ids: data_get(user, kind, ids),
             "put": lambda kind, **kw: data_put(user, "admin", kind, **kw),
-            "key_fps": lambda: {k: sync.key_fp(v) for k, v in key_values().items()},
-            "key_values": lambda ids: {k: v for k, v in key_values().items() if k in ids},
+            "key_fps": lambda: {k: sync.key_fp(v) for k, v in key_values(own=False).items()},
+            "key_values": lambda ids: {k: v for k, v in key_values(own=False).items() if k in ids},
             "add_keys": add_missing_keys,
             "new_id": lambda: uuid.uuid4().hex[:12]}
 
@@ -2051,9 +2059,11 @@ class Handler(BaseHTTPRequestHandler):
                 "must_change": u[real].get("must_change", False)}
 
     def me(self, ctx):
+        sp = providers.by_id("sp")
         return {"user": ctx["user"], "role": ctx["role"], "real": ctx["real"], "real_role": ctx["real_role"],
                 "as": ctx["as"], "must_change": ctx["must_change"], "desktop": DESKTOP,
-                "server": sync.status() if DESKTOP else None, "version": shown_version()}
+                "server": sync.status() if DESKTOP else None, "version": shown_version(),
+                "spark": sp.name if not provider_state_off(sp) and (DESKTOP or ctx["role"] == "admin" or sp.url()) else None}
 
     def gate(self, admin=False):
         """Devuelve el contexto o responde con el error adecuado (y devuelve None)."""
@@ -2070,6 +2080,7 @@ class Handler(BaseHTTPRequestHandler):
         if admin and ctx["role"] != "admin":
             self.err(403, "Solo el administrador puede hacer esto.")
             return None
+        providers.act_as(ctx["user"], ctx["role"] == "admin")
         return ctx
 
     def serve_index(self):
@@ -2275,6 +2286,7 @@ class Handler(BaseHTTPRequestHandler):
         if access_entry(key, dev["user"]):
             log_access(dev["user"], "entry", self.display_ip(), "Miolo de escritorio: " + dev.get("name", "Equipo"))
         touch_seen(dev["user"])
+        providers.act_as(dev["user"], u[dev["user"]]["role"] == "admin")
         return dict(dev, key=key, role=u[dev["user"]]["role"])
 
     def share_routes(self, p, dev):
@@ -2292,7 +2304,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.err(413, "Envío demasiado grande.")
         b = self.body_json()
         if p == ["spark", "models"]:
-            return self.send_json({"models": providers.by_id("sp").models()})
+            sp = providers.by_id("sp")
+            return self.send_json({"models": sp.models(), "info": sp.info()})
         if p == ["spark", "loaded"]:
             return self.send_json({"loaded": providers.by_id("sp").loaded(1)})
         if p == ["hello"]:
@@ -2613,7 +2626,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "last_seen": (seen.get(n) or {}).get("seen"),
                                     "last_login": (seen.get(n) or {}).get("login"),
                                     "model": user_active(n, cfg), "own_model": n in umodels,
-                                    "model_name": (router.profile_of(user_active(n, cfg)) or {}).get("name"),
+                                    "model_name": (lambda pr: router.public(pr["id"])["name"] if pr else None)(router.profile_of(user_active(n, cfg))),
                                     "devices": sorted(devs.get(n, []), key=lambda d: -(d.get("seen") or 0))}
                                    for n, x in sorted(u.items())])
         if self.command == "POST" and p == ["api", "users"]:
@@ -2711,6 +2724,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_any(self):
         p = self.parts()
+        providers.act_as(None)  # la conexión (y su hilo) puede haber servido antes a otra persona
         if DESKTOP and not self.desktop_host_ok():
             return self.send_error(403)
         if DESKTOP and p == ["desktop-auth"] and self.command == "GET":
@@ -2842,7 +2856,9 @@ class Handler(BaseHTTPRequestHandler):
         elif p == ["api", "keys"]:
             off = {x.id for x in providers.PROVIDERS.values() if providers.provider_state(x.id) == "off"}
             self.send_json([{k: v for k, v in x.items() if k != "file"} | {"set": keystore.exists(x["file"])}
-                            for x in key_slots() if x["id"].split("-")[0] not in off])  # los desinstalados no se ven
+                            for x in key_slots() if x["id"].split("-")[0] not in off | {"sp"}])  # los desinstalados no se ven; Spark tiene su ventana
+        elif p == ["api", "spark"]:
+            self.send_json(self.spark_view(ctx))
         elif p == ["api", "providers"]:
             self.send_json(providers_admin())
         elif p == ["api", "telegram"]:
@@ -3168,7 +3184,72 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    # ---- Spark: configuración (administrador o escritorio) y cuenta de cada persona
+    def spark_view(self, ctx):
+        sp, admin = providers.by_id("sp"), ctx["role"] == "admin"
+        c = sp.conn()
+        if c and c.mode == "server" and not provider_state_off(sp):
+            sp._list(c, True)  # el servidor dice qué cuenta usa: puede haber cambiado en la web
+        d = {"admin": admin, "desktop": DESKTOP, "off": provider_state_off(sp), "name": sp.name, "kind": sp.conf["kind"], "url": sp.url() or "",
+             "ready": bool(sp.url()), "own": not DESKTOP and keystore.exists(sp.user_key(ctx["user"])), "shared": sp.conf["shared"],
+             "conn": sp.describe(c), "kinds": sp.KINDS}
+        if admin:
+            d.update(key_set=keystore.exists(sp.key_file), hidden=sp.conf["hidden"], **sp.consensus())
+            d["models"] = [{"id": m["id"], "name": m["name"]} for m in (sp._list(c) if c and not d["off"] else [])]
+        if DESKTOP and c and c.mode == "server":  # para partir de lo que usa el servidor
+            d["server"] = {k: c.info.get(k) for k in ("name", "kind", "url")}
+        return d
+
+    def spark_put(self, p, ctx):
+        sp, b, admin = providers.by_id("sp"), self.body_json(), ctx["role"] == "admin"
+        key = str(b.get("key") or "").strip()
+        if len(key) > 4000 or any(x.isspace() for x in key):
+            return self.err(400, "La clave no es válida (no puede llevar espacios).")
+        if not self.keys_channel_ok():
+            return self.err(403, "Por seguridad, las claves sólo se pueden escribir con https://, por Tailscale o desde la red local.")
+        mine = p[-1] == "mine" or bool(b.get("mine"))  # la cuenta propia de alguien en el servidor
+        if mine and (DESKTOP or ctx.get("as")):  # «Conectarse como…»: la clave la pone cada persona
+            return self.err(403, "Cada persona pone su propia clave.")
+        if not mine and not admin:
+            return self.err(403, "Solo el administrador puede hacer esto.")
+        if p[-1] == "test":  # sin guardar nada; con la clave guardada si no se escribe otra. La dirección ajena, sólo el administrador
+            kind = sp.conf["kind"] if mine or b.get("kind") not in sp.KINDS else b["kind"]
+            url = sp.url() if mine else sp.clean_url(b.get("url"))
+            if not key and (mine or url == sp.url()):  # una clave guardada no se manda a otra dirección
+                key = keystore.read(sp.user_key(ctx["user"]) if mine else sp.key_file) or ""
+            return self.send_json(sp.test(kind, url, key or None))
+        if mine:
+            if not key:
+                return self.err(400, "Falta la clave.")
+            if not sp.url():
+                return self.err(409, "El administrador todavía no ha puesto la dirección.")
+            r = sp.test(sp.conf["kind"], sp.url(), key)
+            if not r["ok"] and not b.get("force"):
+                return self.send_json(dict(r, saved=False))
+            keystore.write(sp.user_key(ctx["user"]), key)
+            return self.send_json(dict(r, saved=True))
+        url, name = sp.clean_url(b.get("url")), re.sub(r"\s+", " ", str(b.get("name") or "")).strip()[:30]
+        if not url:
+            return self.err(400, "La dirección no es válida: escríbela entera, con http:// o https:// y el puerto.")
+        if b.get("kind") not in sp.KINDS:
+            return self.err(400, "Tipo de servidor no válido.")
+        ids = lambda k: [str(x)[:200] for x in b[k]][:200] if isinstance(b.get(k), list) else sp.conf[k]
+        moved = url != sp.url()
+        if moved and not key and sp.url() and keystore.exists(sp.key_file):
+            return self.err(400, "Has cambiado la dirección: escribe también la clave de ese servidor." if b["kind"] == "openwebui" else
+                            "Has cambiado la dirección: escribe la clave de ese servidor o borra antes la que hay.")
+        keystore.write(sp.url_file, url)
+        if key:
+            keystore.write(sp.key_file, key)
+        sp.save_conf(name=name or "Spark", kind=b["kind"], shared=bool(b.get("shared", sp.conf["shared"])), hidden=ids("hidden"),
+                     members=ids("members"), synth=str(b["synth"])[:200] if b.get("synth") else None)
+        sp.conns.clear()
+        sp.reach.clear()
+        return self.send_json(self.spark_view(ctx))
+
     def app_PUT(self, p, ctx):
+        if p in (["api", "spark"], ["api", "spark", "mine"], ["api", "spark", "test"]):
+            return self.spark_put(p, ctx)
         if p == ["api", "config"]:
             return self.put_config()
         if len(p) == 3 and p[:2] == ["api", "keys"]:
@@ -3348,6 +3429,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(out)
 
     def app_DELETE(self, p, ctx):
+        if p in (["api", "spark"], ["api", "spark", "mine"]):
+            sp, mine = providers.by_id("sp"), p[-1] == "mine"
+            if not mine and ctx["role"] != "admin":
+                return self.err(403, "Solo el administrador puede hacer esto.")
+            keystore.delete(sp.user_key(ctx["user"]) if mine else sp.key_file)
+            if DESKTOP:  # el equipo vuelve a usar el Spark de su servidor, con su configuración
+                keystore.delete(sp.url_file)
+                sp.save_conf(**sp.CONF)
+            sp.conns.clear()
+            return self.send_json(self.spark_view(ctx))
         if p == ["api", "telegram"]:
             return self.telegram_route(p, ctx)
         if len(p) == 3 and p[:2] == ["api", "keys"]:
@@ -4023,8 +4114,8 @@ class Handler(BaseHTTPRequestHandler):
                 ctx.get("mem") or ("", "", None, None)  # ctx["mem"]: las del escritorio, ya puestas en la pregunta
             if mem_blk_l:  # pero sí cuentan para el contexto que hace falta (las 🔒 sólo van al local)
                 a["need_ctx"] += int(len(mem_blk_l) / 3.2)
-            if prof == "consensus":
-                cands = self.consensus_step(a, payload, ctx)
+            if router.BY_ID[prof].get("consensus"):
+                cands = self.consensus_step(a, payload, ctx, prof)
             elif prof == router.HOME:
                 cands = self.home_plan(a, ctx)
             else:
@@ -4098,7 +4189,7 @@ class Handler(BaseHTTPRequestHandler):
             first_error = first_error or error
             rec.update(error=error[0], model=rec["selected"])
             self.log_chat(rec)
-            if not local and not dev and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410)):
+            if not local and not dev and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410) and not only):  # Spark: puede ser cosa de una sola cuenta
                 router.penalize(c["pid"], c["id"], error[0])
             try:
                 self.sse_send({"llm_notice": {"type": "auto_retry", "from": c["name"], "code": error[0]}})
@@ -4109,7 +4200,7 @@ class Handler(BaseHTTPRequestHandler):
                                    f"Miolo no ha conseguido respuesta de ningún modelo (probados: {', '.join(tried)}). "
                                    + (f"Primer error: {first_error[1]} " if first_error else "") + "Prueba de nuevo en un rato.")
         own = bool(chosen.get("local")) or bool(chosen.get("home") and chosen["home"]["user"] == ctx.get("user"))
-        info = {"profile": prof, "profile_name": router.BY_ID[prof]["name"], "key": chosen["key"], "id": chosen["id"],
+        info = {"profile": prof, "profile_name": router.public(prof)["name"], "key": chosen["key"], "id": chosen["id"],
                 "name": chosen["name"], "provider": chosen["provider"], "local": bool(chosen.get("local")),
                 "home": bool(chosen.get("home")),
                 "reason": chosen.get("reason", ""), "category": a["category"], "skipped": tried}
@@ -4151,20 +4242,26 @@ class Handler(BaseHTTPRequestHandler):
         first, error = home.wait_first(job, lambda n: self.sse_send({"llm_notice": n}))
         return (None, b"", error) if error else (job, first, None)
 
-    def consensus_step(self, a, payload, ctx):
+    def consensus_step(self, a, payload, ctx, prof="consensus"):
         """Miolo Consensus: pregunta a la vez a tres modelos distintos, manda sus respuestas al navegador
         (llm_consensus) y prepara la petición para que otro modelo redacte la respuesta común."""
-        members, synth = router.consensus_members(a)
+        only = router.BY_ID[prof].get("only")  # Spark Consensus: sólo sus modelos, que quizá tengan que cargarse por turnos
+        members, synth = router.only_members(a, prof) if only else router.consensus_members(a)
         if len(members) < 2:
             self.sse_send({"llm_notice": {"type": "consensus_off"}})
-            return router.plan("think", a)
+            return [dict(c, reason="sin consenso: es el único modelo disponible para esta pregunta") for c in synth] if only else router.plan("think", a)
+        limit, grace, tokens = (420, 180, 4000 if a["think"] else 2000) if only else (150, 25, 2000)
+        who = providers.acting_user()
         names = [{"name": m["name"], "provider": m["provider"]} for m in members]
         self.sse_send({"llm_notice": {"type": "consensus", "models": names, "done": 0}})
         results = [None] * len(members)
-        member_payload = dict(payload, max_tokens=min(payload.get("max_tokens") or 2000, 2000))
+        member_payload = dict(payload, max_tokens=min(payload.get("max_tokens") or tokens, tokens))
 
         def work(i, c):
-            results[i] = self.collect(c, member_payload, ctx)
+            if only and i == len(members) - 1:
+                time.sleep(1)  # el que redacta, el último en cargarse (ver router.only_members)
+            with providers.acting(*who):
+                results[i] = self.collect(c, member_payload, ctx, timeout=300 if only else 120)
 
         for i, c in enumerate(members):
             threading.Thread(target=work, args=(i, c), daemon=True).start()
@@ -4172,11 +4269,11 @@ class Handler(BaseHTTPRequestHandler):
         while True:
             done = sum(r is not None for r in results)
             ok = sum(1 for r in results if r and r.get("text"))
-            if done == len(members) or time.time() - t0 > 150:
+            if done == len(members) or time.time() - t0 > limit:
                 break
             if ok >= 2 and second is None:
                 second = time.time()
-            if second and time.time() - second > 25:  # no esperar indefinidamente al más lento
+            if second and time.time() - second > grace:  # no esperar indefinidamente al más lento
                 break
             self.sse_send({"llm_notice": {"type": "consensus", "models": names, "done": done}})
             time.sleep(1.5)
@@ -4185,7 +4282,7 @@ class Handler(BaseHTTPRequestHandler):
         self.sse_send({"llm_consensus": {"answers": answers}})
         good = [x for x in answers if x.get("text")]
         if not good:
-            return router.plan("auto", a)
+            return router.plan("spark" if only else "auto", a)
         letters = "ABCDE"
         block = self.CONSENSUS_PROMPT + "\n\n" + "\n\n".join(
             f"--- Respuesta {letters[i]} ---\n{x['text'][:8000]}" for i, x in enumerate(good)) + "\n\n--- Fin de las respuestas ---"
@@ -4264,7 +4361,8 @@ def start_server(host=HOST, port=PORT):
         home.request, home.logged_in = sync._request, lambda: bool(sync.user())
         home.local_state, home.run_job, home.owner_busy = home_local_state, home_run_job, lambda: OwnStream.busy > 0
         home.init(DATA_DIR)
-        providers.by_id("sp").via = sync.server
+        sp = providers.by_id("sp")
+        sp.desktop, sp.via = True, sync.server
     ThreadingHTTPServer.daemon_threads = True
     return ThreadingHTTPServer((host, port), Handler)
 

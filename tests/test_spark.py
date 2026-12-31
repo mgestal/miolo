@@ -1,4 +1,4 @@
-"""Proveedor Spark (un equipo propio con Open WebUI) y Spark Auto, contra un Open WebUI falso."""
+"""Proveedor Spark (un equipo propio), Spark Auto y Spark Consensus, cuentas y tipos de servidor, contra uno falso."""
 import json
 import os
 import socket
@@ -18,6 +18,8 @@ MODELS = [("gemma4:31b-it-q4_K_M", 262144, ["completion", "vision", "thinking"])
           ("medgemma2:26b-gguf-bf16", 262144, ["completion", "vision", "thinking"]), ("nomic-embed", 8192, ["embedding"])]
 BROKEN = set()  # modelos que fallan
 LOADED = set()  # modelos cargados en memoria
+AUTH = []       # con qué clave ha llegado cada pregunta
+KEYS = {"sk-prueba": None, "sk-bea": {"gemma4:31b-it-q4_K_M", "gemma3:1b"}}  # clave -> modelos que ve (None: todos)
 
 
 class FakeOpenWebUI(BaseHTTPRequestHandler):
@@ -31,17 +33,34 @@ class FakeOpenWebUI(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def key(self):
+        return (self.headers.get("Authorization") or "").replace("Bearer ", "")
+
     def do_GET(self):
-        if self.headers.get("Authorization") != "Bearer sk-prueba":
+        # el mismo servidor falso hace de Ollama (/ol) y de compatible con OpenAI (/oa), sin clave
+        if self.path == "/ol/api/tags":
+            return self.reply(200, json.dumps({"models": [{"model": i, "name": i} for i, _c, _k in MODELS]}).encode())
+        if self.path == "/ol/api/ps":
+            return self.reply(200, b'{"models": [{"model": "gemma3:1b"}]}')
+        if self.path == "/oa/v1/models":
+            return self.reply(200, b'{"data": [{"id": "qwen3-32b", "max_model_len": 40000}, {"id": "bge-embed"}]}')
+        if self.path.startswith("/o"):
+            if self.path != "/ollama/api/ps":
+                return self.reply(404, b"{}")
+        if self.key() not in KEYS:
             return self.reply(401, b'{"detail": "Not authenticated"}')
         if self.path == "/ollama/api/ps":
             return self.reply(200, json.dumps({"models": [{"model": m} for m in LOADED]}).encode())
         self.reply(200, json.dumps({"data": [{"id": i, "name": i, "ollama": {"model": i, "details": {"context_length": c}, "capabilities": k}}
-                                             for i, c, k in MODELS]}).encode())
+                                             for i, c, k in MODELS if KEYS[self.key()] is None or i in KEYS[self.key()]]}).encode())
 
     def do_POST(self):
         b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/ol/api/show":
+            c, k = next((c, k) for i, c, k in MODELS if i == b["model"])
+            return self.reply(200, json.dumps({"capabilities": k, "model_info": {"gemma3.context_length": c}}).encode())
         ASKED.append(b)
+        AUTH.append((self.path, self.key()))
         if b["model"] in BROKEN:
             return self.reply(500, b'{"detail": "sin memoria"}')
         LOADED.add(b["model"])
@@ -120,6 +139,7 @@ class SparkTest(unittest.TestCase):
     def ask(self, text, desk=False, **extra):
         """(respuesta completa, modelos a los que se ha preguntado)."""
         ASKED.clear()
+        AUTH.clear()
         raw = self.call("POST", "api/chat", {"messages": [{"role": "user", "content": text}], **extra}, desk)[1]
         return raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False), [b["model"] for b in ASKED]
 
@@ -205,6 +225,134 @@ class SparkTest(unittest.TestCase):
         time.sleep(5.1)                                     # la lista lo recuerda cinco
         sp = next(p for p in self.call("GET", "api/config", desk=True)[1]["providers"] if p["id"] == "sp")
         self.assertEqual(sp["loaded"], {g: True, m: True, "gemma3:1b": False})
+
+    def as_bea(self, fn):
+        """Ejecuta fn() con la sesión web de zzbea."""
+        cls = type(self)
+        admin, cls.cookie = cls.cookie, getattr(cls, "bea", None)
+        try:
+            if not cls.cookie:
+                self.assertEqual(self.call("POST", "api/login", {"username": "zzbea", "password": "clave-bea-123"})[0], 200)
+                cls.bea = cls.cookie
+            return fn()
+        finally:
+            cls.cookie = admin
+
+    def models(self, desk=False):
+        sp = next(p for p in self.call("GET", "api/config", desk=desk)[1]["providers"] if p["id"] == "sp")
+        return [m["id"] for m in sp["models"]], sp["conn"]
+
+    def conf(self, **new):
+        return self.call("PUT", "api/spark", {"name": "Spark", "kind": "openwebui", "url": f"http://127.0.0.1:{self.fake.server_port}", **new})
+
+    def test_3d_own_account(self):
+        """Cada persona con su cuenta en la web; la común, sólo si el administrador la deja usar."""
+        code, v = self.as_bea(lambda: self.call("GET", "api/spark"))
+        self.assertEqual((code, v["own"], v["conn"]["account"]), (200, False, "shared"))
+        self.assertNotIn("key_set", v)
+        for path, body in (("api/spark", {"url": "http://127.0.0.1:1", "kind": "ollama"}), ("api/spark/test", {"url": "http://127.0.0.1:1"})):
+            self.assertEqual(self.as_bea(lambda: self.call("PUT", path, body))[0], 403)   # la dirección, sólo el administrador
+        r = self.as_bea(lambda: self.call("PUT", "api/spark/mine", {"key": "sk-mala"}))[1]
+        self.assertEqual((r["ok"], r["saved"]), (False, False))
+        self.assertIn("rechaza la clave", r["message"])
+        self.assertTrue(self.as_bea(lambda: self.call("PUT", "api/spark/mine", {"key": "sk-bea"}))[1]["saved"])
+        self.assertEqual(self.as_bea(self.models), (["gemma3:1b", "gemma4:31b-it-q4_K_M"], {"mode": "web", "account": "own"}))
+        self.assertEqual(len(self.models()[0]), 3)                                        # el administrador, con la común
+        self.as_bea(lambda: self.use("auto:spark"))
+        self.as_bea(lambda: self.ask("¿Qué síntomas tiene la gripe?"))
+        self.assertEqual(AUTH, [("/api/chat/completions", "sk-bea")])                     # nunca medgemma: su cuenta no lo ve
+        self.assertEqual(self.call("GET", "api/spark", desk=True)[1]["conn"], {"mode": "server", "account": "own"})
+        self.ask("¿Qué tal?", desk=True)                                                  # su escritorio, por el servidor: también con su cuenta
+        self.assertEqual({k for _p, k in AUTH}, {"sk-bea"})
+        self.use("auto:spark")
+        self.ask("hola")
+        self.assertEqual({k for _p, k in AUTH}, {"sk-prueba"})
+        # sin la cuenta común, quien no tiene la suya se queda sin Spark; los administradores no
+        self.assertEqual(self.conf(shared=False)[0], 200)
+        self.assertEqual(len(self.as_bea(self.models)[0]), 2)
+        self.assertEqual(self.as_bea(lambda: self.call("DELETE", "api/spark/mine"))[1]["conn"], None)
+        self.assertEqual(self.as_bea(self.models), ([], None))
+        self.assertNotEqual(self.as_bea(lambda: self.call("GET", "api/config"))[1]["my_active"], "auto:spark")
+        self.assertEqual(len(self.models()[0]), 3)
+        self.assertEqual(self.conf(shared=True)[0], 200)
+        self.assertEqual(len(self.as_bea(self.models)[0]), 3)
+
+    def test_3e_desktop_direct(self):
+        """El escritorio con cuenta propia va directo; si no llega a Spark, a través del servidor."""
+        url = f"http://127.0.0.1:{self.fake.server_port}"
+        v = self.call("GET", "api/spark", desk=True)[1]
+        self.assertEqual((v["conn"]["mode"], v["server"]["url"]), ("server", url))
+        code, v = self.call("PUT", "api/spark", {"name": "Mi Spark", "kind": "openwebui", "url": url, "key": "sk-bea"}, desk=True)
+        self.assertEqual((code, v["conn"]), (200, {"mode": "direct", "account": "own"}))
+        self.assertIn("Mi Spark Auto", [p["name"] for p in self.call("GET", "api/config", desk=True)[1]["auto_profiles"]])
+        self.use("sp:gemma3:1b", desk=True)
+        self.ask("hola", desk=True)
+        self.assertEqual(AUTH, [("/api/chat/completions", "sk-bea")])
+        self.assertFalse((_env.TMP / "keys-spark" / "spark-users" / "zzbea.key").exists())   # la clave no sale del equipo
+        self.call("POST", "api/server/sync", {"kinds": [], "keys": True}, desk=True)
+        # cambiar la dirección obliga a escribir la clave: la guardada no se manda a otro servidor
+        bad = f"http://127.0.0.1:{free_port()}"
+        self.assertEqual(self.call("PUT", "api/spark", {"kind": "openwebui", "url": bad}, desk=True)[0], 400)
+        code, v = self.call("PUT", "api/spark", {"kind": "openwebui", "url": bad, "key": "sk-bea"}, desk=True)
+        self.assertEqual((code, v["conn"]["mode"]), (200, "server"))
+        self.ask("hola", desk=True)
+        self.assertEqual(AUTH, [("/api/chat/completions", "sk-prueba")])
+        self.assertEqual(self.call("DELETE", "api/spark", desk=True)[1]["url"], "")
+
+    def test_3f_consensus(self):
+        """Spark Consensus: responden varios de Spark a la vez y uno redacta. En la web y en el escritorio."""
+        g, m, t = "gemma4:31b-it-q4_K_M", "medgemma2:26b-gguf-bf16", "gemma3:1b"
+        for desk, writer in ((False, m), (True, g)):   # en el servidor, gemma4 acaba de fallar (test_3): no redacta
+            self.use("auto:spark-consensus", desk)
+            out, models = self.ask("¿Por qué el cielo es azul?", desk)
+            self.assertEqual((sorted(models[:2]), models[2:]), ([g, m], [writer]))         # ni el diminuto
+            self.assertIn("llm_consensus", out)
+            self.assertIn("Hola desde " + (g if writer == m else m), json.dumps(ASKED[2], ensure_ascii=False))     # con las respuestas de los demás
+            self.assertIn("Spark Consensus", out)
+        try:
+            self.assertEqual(self.conf(members=[t, m], synth=m)[0], 200)                   # los que marque el administrador
+            models = self.ask("hola")[1]
+            self.assertEqual((sorted(models[:2]), models[2:]), ([t, m], [m]))
+            BROKEN.add(t)                                                                 # si uno falla, sigue con el otro
+            out, models = self.ask("hola")
+            self.assertIn("Hola desde " + m, out)
+            BROKEN.clear()
+            self.conf(hidden=[g, t], members=[], synth=None)                               # un solo modelo visible
+            self.assertEqual(self.models()[0], [m])
+            out, models = self.ask("hola")
+            self.assertEqual(models, [m])
+            self.assertIn("sin consenso", out)
+        finally:
+            BROKEN.clear()
+            self.conf(hidden=[], members=[], synth=None)
+
+    def test_3g_other_servers(self):
+        """Ollama directo y un servidor compatible con OpenAI, sin clave."""
+        root = f"http://127.0.0.1:{self.fake.server_port}"
+        test = lambda **b: self.call("PUT", "api/spark/test", b)[1]
+        self.assertIn("No se llega", test(kind="ollama", url=f"http://127.0.0.1:{free_port()}")["message"])
+        self.assertIn("rechaza la clave", test(kind="openwebui", url=root, key="sk-otra")["message"])
+        self.assertIn("tipo de servidor", test(kind="openai", url=root + "/ol")["message"])
+        self.assertTrue(test(kind="openwebui", url=root)["ok"])                            # con la clave guardada
+        self.assertFalse(test(kind="openwebui", url=root + "/ol")["ok"])                   # que no se manda a otra dirección
+        self.call("DELETE", "api/spark")
+        try:
+            self.assertEqual(self.conf(kind="ollama", url=root + "/ol")[0], 200)
+            sp = next(p for p in self.call("GET", "api/config")[1]["providers"] if p["id"] == "sp")
+            self.assertEqual([(m["id"], m["context"], m["reasoning"]) for m in sp["models"]][0], ("gemma3:1b", 32768, False))
+            self.assertTrue(sp["loaded"]["gemma3:1b"])
+            self.use("sp:gemma4:31b-it-q4_K_M")
+            self.ask("hola", chat_template_kwargs={"enable_thinking": False})
+            self.assertEqual((AUTH[0][0], ASKED[0]["reasoning_effort"]), ("/ol/v1/chat/completions", "none"))
+            self.ask("hola", chat_template_kwargs={"enable_thinking": True})
+            self.assertNotIn("reasoning_effort", ASKED[0])
+            self.assertEqual(self.conf(kind="openai", url=root + "/oa/v1")[0], 200)
+            self.assertEqual(self.models()[0], ["qwen3-32b"])
+            self.use("sp:qwen3-32b")
+            self.ask("hola")
+            self.assertEqual(AUTH[0][0], "/oa/v1/chat/completions")
+        finally:
+            self.assertEqual(self.conf(key="sk-prueba")[0], 200)
 
     def test_4_uninstalled(self):
         self.call("PUT", "api/providers/sp", {"state": "off"})

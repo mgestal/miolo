@@ -4,6 +4,11 @@ Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y
 
 ## 2.0.14
 
+- **Cada persona, con su cuenta de Spark.** En Menú → ⚙ Configuración → Spark… cada uno puede poner su clave: usa sus modelos y sus permisos. El administrador decide si quien no la tenga puede usar la cuenta común.
+- **Windows y Mac se conectan directamente a Spark** si pones tu clave en ese equipo. Si no llega a Spark, o no tienes clave, sigue funcionando a través de tu servidor Miolo. La ventana 🤖 Modelos dice qué conexión se usa.
+- **Spark Consensus**: varios modelos de Spark responden a la vez y uno redacta la respuesta común. Se puede marcar cuáles participan y cuál redacta.
+- **Ventana para configurar Spark**: nombre, tipo de servidor (Open WebUI, Ollama u otro compatible con OpenAI, como LM Studio o vLLM), dirección, clave, qué modelos se ven y un botón «Probar conexión» que dice qué falla. Antes estaba en 🔑 Claves de servicios.
+- Las claves de Spark ya no se copian al sincronizar las claves entre el servidor y un equipo.
 - **Modelos de Spark: cargado o parado.** La lista de 🤖 Modelos dice si cada modelo de Spark está cargado en memoria (responde enseguida) o parado (se carga solo al preguntar).
 - **Aviso mientras carga**: al preguntar a un modelo parado, también con Spark Auto, se ve «Cargando… en Spark» hasta que empieza a responder.
 

@@ -234,6 +234,10 @@ pre{background:var(--code);padding:10px;border-radius:6px;overflow-x:auto}
 #docsList{margin:6px 0 10px}
 dialog.mid{width:min(620px,96vw)}
 #cfgDlg{width:min(960px,96vw)}
+#spModels{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:2px 10px}
+#spModels .spm{display:flex;gap:10px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:13px}#spModels .spm:first-child{border-top:0}
+#spModels .spm>b{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:400}#spModels label{font-weight:400;display:flex;gap:5px;align-items:center;white-space:nowrap;margin:0}#spModels input{width:auto;margin:0}
+#spTest.ok,#spMineMsg.ok{color:var(--ok,#2e7d32)}
 .kf{display:flex;gap:6px}.kf input{flex:1;min-width:0}
 #keyState{font-size:12.5px;margin-left:6px}#keyState.on{color:var(--ok)}
 #profBtn.hasupd::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:2px}
@@ -678,6 +682,7 @@ footer .tools{gap:4px}
         <button id="mCfg" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Configuración<svg class="ic mchev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
         <div id="mCfgSub" class="msub" hidden>
           <button id="mKeys" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves de servicios…</button>
+          <button id="mSpark" hidden><svg class="ic" aria-hidden="true"><use href="#i-spark"/></svg><span id="mSparkTxt">Spark…</span></button>
           <button id="mSrv" hidden><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg>Servidor y cuenta…</button>
           <button id="mTg" hidden><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Avisos por Telegram…</button>
           <button id="mImp"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Importar configuración…</button>
@@ -770,6 +775,7 @@ footer .tools{gap:4px}
       <div id="srcRemote" hidden><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><label for="cfgProv" style="font-weight:400;white-space:nowrap;width:72px">Proveedor</label><select id="cfgProv" style="flex:1;min-width:0"></select></div>
         <div style="display:flex;gap:6px;align-items:center"><label for="cfgRemote" style="font-weight:400;width:72px">Modelo</label><select id="cfgRemote" style="flex:1;min-width:0" aria-label="Modelo en la nube"></select><button type="button" id="cfgRefresh" title="Volver a consultar al proveedor qué modelos gratuitos hay ahora (no gasta consultas)"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Actualizar lista</button></div>
         <div class="help" id="cfgRemoteInfo" style="margin-top:4px"></div>
+        <div class="help" id="cfgSpark" hidden><span id="cfgSparkTxt"></span> <button type="button" class="ghost small" id="cfgSparkBtn"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Configurar…</button></div>
         <div id="cfgLimits" class="limbox" hidden></div>
         <div class="help">☁ Gratuitos y ejecutados en la nube: las preguntas salen de este equipo.</div></div>
       <div id="srcAutoAdmin" hidden>
@@ -847,6 +853,30 @@ footer .tools{gap:4px}
   <div class="kf"><input id="keyVal" type="password" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave" aria-label="Clave">
     <button type="button" class="primary" id="keySave">Guardar</button><button type="button" class="danger" id="keyDel">Borrar</button></div>
   <div class="btns"><button value="close">Cerrar</button></div>
+</form></dialog>
+<dialog id="sparkDlg" class="mid"><form method="dialog">
+  <h2 id="spTitle">Spark</h2>
+  <p class="help" style="margin-top:0">Un equipo propio que sirve modelos con Open WebUI, Ollama u otro servidor compatible. <span id="spConn"></span></p>
+  <div id="spMine">
+    <div class="row"><label for="spMyKey">Tu clave de API <span id="spMyState"></span></label>
+      <div class="kf"><input id="spMyKey" type="password" autocomplete="off" spellcheck="false"><button type="button" class="primary" id="spMySave">Guardar</button><button type="button" class="danger" id="spMyDel">Borrar</button></div>
+      <div class="help" id="spMyHelp"></div><div class="ferr" id="spMineMsg" role="status"></div></div>
+  </div>
+  <div id="spAdmin">
+    <h3 id="spAdmTitle" style="margin:6px 0">Conexión <span class="muted small" style="font-weight:400">(para todos, sólo el administrador)</span></h3>
+    <div class="row"><label for="spName">Nombre</label><input id="spName" type="text" maxlength="30" autocomplete="off"></div>
+    <div class="row"><label for="spKind">Tipo de servidor</label><select id="spKind"></select></div>
+    <div class="row"><label for="spUrl">Dirección</label><input id="spUrl" type="text" inputmode="url" placeholder="http://192.168.1.50:3000" autocomplete="off" spellcheck="false"></div>
+    <div class="row"><label for="spKey"><span id="spKeyLbl"></span> <span id="spKeyState"></span></label>
+      <div class="kf"><input id="spKey" type="password" autocomplete="off" spellcheck="false"><button type="button" class="danger" id="spKeyDel">Borrar</button></div></div>
+    <label class="check" id="spSharedLbl" style="font-weight:400;white-space:normal;align-items:flex-start"><input type="checkbox" id="spShared"><span>Dejar usar la cuenta común a quien no tenga la suya<br><span class="small muted">Si lo quitas, sólo podrán usarlo quienes pongan su clave, y los administradores.</span></span></label>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0"><button type="button" id="spTestBtn">Probar conexión</button><span id="spTest" class="small" role="status" style="flex:1;min-width:200px"></span></div>
+    <div id="spModelsBox"><div class="row"><label>Modelos</label><div id="spModels"></div>
+      <div class="help">«Consenso»: responden a la vez en Consensus. Con menos de dos marcados, los elige Miolo.</div></div>
+      <div class="row"><label for="spSynth">En el consenso, redacta la respuesta común</label><select id="spSynth"></select></div></div>
+  </div>
+  <div class="ferr" id="spErr" role="alert"></div>
+  <div class="btns"><button value="close">Cerrar</button><button type="button" id="spSave" class="primary">Guardar</button></div>
 </form></dialog>
 <dialog id="srvDlg" class="mid"><form method="dialog">
   <h2>☁ Servidor y cuenta</h2>
@@ -1713,7 +1743,7 @@ function fillRemote(){
   // texto corto: la lista desplegable la dibuja el navegador y toma el ancho de la opción más larga
   const p = cfgProvider();
   $("cfgRemote").innerHTML = (cfgData?.auto_profiles || []).filter(a => a.only && a.only === p?.id).map(a =>
-    `<option value="${esc(a.key)}" title="${esc(a.desc)}">✨ ${esc(a.name)} (elige en cada pregunta)</option>`).join("") + (p?.models||[]).map(m =>
+    `<option value="${esc(a.key)}" title="${esc(a.desc)}">✨ ${esc(a.name)} (${a.consensus ? "responden varios" : "elige en cada pregunta"})</option>`).join("") + (p?.models||[]).map(m =>
     `<option value="${esc(p.prefix + m.id)}" title="${esc(m.id)}">${esc(m.id===p.auto ? (p.id==="or" ? "Automático (cualquier gratuito)" : "Automático: " + (m.name.match(/\(([^,)]*)/)?.[1] || m.id)) : m.name)}${m.reasoning?" 🧠":""}${m.vision?" 👁":""} · ${fmtK(m.context)}${{true: " · cargado", false: " · parado"}[p.loaded?.[m.id]] || ""}</option>`).join("");
   $("cfgRefresh").title = `Volver a consultar a ${p?.name || "el proveedor"} qué modelos gratuitos hay ahora (no gasta consultas)`;
 }
@@ -1754,6 +1784,8 @@ document.querySelectorAll("input[name=cfgSrc]").forEach(r => r.addEventListener(
 function showRemoteInfo(){
   const p = cfgProvider(), m = (p?.models||[]).find(x => p.prefix + x.id === $("cfgRemote").value);
   $("cfgRemoteInfo").textContent = m ? [m.reasoning && "🧠 puede razonar (casilla «Pensar»)", m.vision && "👁 admite imágenes", {true: "cargado: responde enseguida", false: "parado: se carga solo al preguntar (tarda más en empezar)"}[p.loaded?.[m.id]], m.id].filter(Boolean).join(" · ") : autoOf($("cfgRemote").value)?.desc || "";
+  $("cfgSpark").hidden = p?.id !== "sp";
+  if (p?.id === "sp") $("cfgSparkTxt").textContent = sparkConn(p.conn);
   showLimits();
 }
 $("cfgRemote").addEventListener("change", showRemoteInfo);
@@ -2216,6 +2248,7 @@ function statsHtml(s, speakable, rating){
   if (s.model && s.miolo){
     const mi = s.miolo;
     p.push(`<span class="mname" title="${esc(`${mi.name} eligió ${s.model} (${mi.home ? "🏠 " + mi.provider : s.cloud || ""}) para esta pregunta (${mi.category}): ${mi.reason}.` + (mi.skipped?.length ? `\nAntes probó sin éxito: ${mi.skipped.join(", ")}.` : "") + (s.consensus ? "\nRedactó la respuesta común a partir de las respuestas de varios modelos." : ""))}">${I("spark")}${esc(mi.name.replace(/^Miolo /, ""))} → <span class="mn">${esc(s.model)}</span></span>`);
+    if (/^sin consenso/.test(mi.reason || "")) p.push(`<span title="${esc(mi.reason)}">⚠️ Sin consenso: sólo había un modelo</span>`);
   } else if (s.model && s.remote){
     const auto = s.selected === "openrouter/free" && !s.fallback_from, fb = s.fallback_from, pn = s.cloud || "OpenRouter";
     p.push(`<span class="mname" title="${esc((fb ? `${orName(fb)} no estaba disponible (saturado o caído): respondió otro modelo gratuito` : auto ? `Automático: ${pn} eligió este modelo gratuito` : `${pn} (en la nube)`) + "\n" + s.model + (s.provider ? "\nProveedor: " + s.provider : ""))}">${I("cloud")}${fb ? `⚠️ ${esc(orName(fb))} no disponible → ` : auto ? "Automático → " : ""}<span class="mn">${esc(orName(s.model))}</span></span>`);
@@ -3221,6 +3254,7 @@ function applyRole(){
   $("mUsers").hidden = me.role!=="admin";
   $("mTg").hidden = me.role!=="admin" || !!me.desktop || !!me.as;
   $("mKeys").hidden = me.role!=="admin" || !!me.as;  // en el servidor, las claves de toda la web: sólo el administrador
+  $("mSpark").hidden = !me.spark || !!me.as; $("mSparkTxt").textContent = (me.spark || "Spark") + "…";
   $("mBack").hidden = !me.as;
   $("impbar").classList.toggle("show", !!me.as);
   $("impUser").textContent = me.as || ""; $("impReal").textContent = me.real;
@@ -3276,6 +3310,97 @@ $("keyDel").onclick = async () => {
   const r = await api("keys/" + encodeURIComponent(id), "DELETE");
   if (r.error) return uiAlert(r.error);
   await openKeys(id); refresh(); loadOrNames?.();
+};
+
+/* ---------- Spark: conexión (administrador o escritorio) y cuenta de cada persona ---------- */
+const sparkConn = c => !c ? "Ahora no tienes acceso: falta tu clave."
+  : c.mode === "server" ? `Conexión: a través de tu servidor Miolo, con ${c.account === "own" ? "tu cuenta" : "la cuenta común"}.`
+  : c.mode === "direct" ? "Conexión: directa desde este equipo, con tu cuenta."
+  : `Conexión: con ${c.account === "own" ? "tu cuenta" : "la cuenta común"}.`;
+$("mSpark").onclick = () => { $("profDd").classList.remove("open"); openSpark(); };
+$("cfgSparkBtn").onclick = () => openSpark();
+let spk = null;
+async function openSpark(){
+  const s = await api("spark");
+  if (s.error) return uiAlert(s.error);
+  showSpark(s);
+  $("spErr").textContent = $("spTest").textContent = $("spMineMsg").textContent = "";
+  if (!$("sparkDlg").open) $("sparkDlg").showModal();
+}
+function showSpark(s){
+  spk = s; me.spark = s.name;
+  const from = s.desktop && !s.url && s.server?.url ? s.server : s;  // escritorio sin cuenta propia: partir de lo que usa el servidor
+  $("mSparkTxt").textContent = s.name + "…"; $("spTitle").textContent = "✨ " + s.name;
+  $("spConn").textContent = s.ready || s.conn ? sparkConn(s.conn) : "Todavía sin configurar.";
+  $("spMine").hidden = s.desktop; $("spAdmin").hidden = $("spSave").hidden = !s.admin;
+  $("spMyState").textContent = s.own ? "✓ guardada" : "sin poner"; $("spMyState").className = s.own ? "on" : "muted";
+  $("spMyKey").value = ""; $("spMyKey").placeholder = s.own ? "Pega otra para cambiarla" : "Pega aquí tu clave"; $("spMyKey").disabled = $("spMySave").disabled = !s.ready;
+  $("spMyDel").disabled = !s.own;
+  $("spMyHelp").innerHTML = !s.ready ? "Primero hay que poner la dirección." : (s.kind === "openwebui" ? `Créala con tu cuenta en <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ↗</a> → Ajustes → Cuenta → Claves de API. ` : "") +
+    "Con ella usas tus modelos y tus permisos. Se guarda en el servidor de Miolo, no se vuelve a mostrar y no la usa nadie más.";
+  if (!s.admin) return;
+  $("spAdmTitle").hidden = $("spSharedLbl").hidden = s.desktop;
+  $("spName").value = from.name || s.name;
+  $("spKind").innerHTML = Object.entries(s.kinds).map(([k, n]) => `<option value="${esc(k)}">${esc(n[0].toUpperCase() + n.slice(1))}</option>`).join("");
+  $("spKind").value = from.kind || s.kind; $("spUrl").value = from.url || "";
+  $("spKeyState").textContent = s.key_set ? "✓ guardada" : "sin poner"; $("spKeyState").className = s.key_set ? "on" : "muted";
+  $("spKey").value = ""; $("spKey").placeholder = s.key_set ? "Pega otra para cambiarla" : "Pega aquí la clave";
+  $("spKeyDel").disabled = !s.key_set && !(s.desktop && s.url); $("spKeyDel").textContent = s.desktop ? "Quitar" : "Borrar";
+  $("spKeyDel").title = s.desktop ? "Quitar tu cuenta de este equipo" : "Borrar la clave común";
+  $("spShared").checked = s.shared;
+  spKindHelp(); fillSparkModels(s.desktop && !s.url ? [] : s.models, s);
+}
+function spKindHelp(){ $("spKeyLbl").textContent = (spk.desktop ? "Tu clave de API" : "Clave de la cuenta común") + ($("spKind").value === "openwebui" ? "" : " (si la pide)"); }
+$("spKind").onchange = spKindHelp;
+function fillSparkModels(models, s){
+  $("spModelsBox").hidden = !models?.length;
+  $("spModels").innerHTML = (models || []).map(m => `<div class="spm" data-id="${esc(m.id)}"><b>${esc(m.name)}</b><label><input type="checkbox" class="v" ${s.hidden.includes(m.id) ? "" : "checked"}>Visible</label><label><input type="checkbox" class="c" ${s.members.includes(m.id) ? "checked" : ""}>Consenso</label></div>`).join("");
+  $("spSynth").innerHTML = `<option value="">El mejor de los que responden</option>` + (models || []).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+  $("spSynth").value = s.synth && (models || []).some(m => m.id === s.synth) ? s.synth : "";
+}
+$("spModels").addEventListener("change", e => {  // un modelo oculto no puede participar en el consenso
+  const r = e.target.closest(".spm"), v = r.querySelector(".v"), c = r.querySelector(".c");
+  if (e.target === v && !v.checked) c.checked = false;
+  if (e.target === c && c.checked) v.checked = true;
+});
+const sparkPicks = () => {
+  const rows = [...$("spModels").querySelectorAll(".spm")], ids = new Set(rows.map(r => r.dataset.id)), keep = l => l.filter(x => !ids.has(x));  // lo marcado de modelos que ahora no están se conserva
+  return rows.length ? {hidden: [...keep(spk.hidden), ...rows.filter(r => !r.querySelector(".v").checked).map(r => r.dataset.id)],
+    members: [...keep(spk.members), ...rows.filter(r => r.querySelector(".c").checked).map(r => r.dataset.id)], synth: $("spSynth").value || null}
+    : {hidden: spk.hidden, members: spk.members, synth: spk.synth};
+};
+const spMsg = (el, r) => { el.textContent = (r.ok ? "✓ " : "⚠️ ") + (r.message || r.error); el.classList.toggle("ok", !!r.ok); };
+$("spTestBtn").onclick = async () => {
+  const b = $("spTestBtn"); b.disabled = true; $("spTest").textContent = "Probando…"; $("spTest").classList.remove("ok");
+  const r = await api("spark/test", "PUT", {kind: $("spKind").value, url: $("spUrl").value.trim(), key: $("spKey").value.trim()}).catch(e => ({error: e.message}));
+  b.disabled = false; spMsg($("spTest"), r);
+  if (r.ok) fillSparkModels(r.models, {...spk, ...sparkPicks()});
+};
+async function sparkChanged(s){ showSpark(s); if ($("cfgDlg").open) await openCfg(); refresh(); loadOrNames?.(); }
+$("spSave").onclick = async () => {
+  $("spErr").textContent = "";
+  const r = await api("spark", "PUT", {name: $("spName").value, kind: $("spKind").value, url: $("spUrl").value.trim(), key: $("spKey").value.trim(), shared: $("spShared").checked, ...sparkPicks()});
+  if (r.error) return $("spErr").textContent = r.error;
+  await sparkChanged(r); $("spErr").textContent = ""; spMsg($("spTest"), {ok: true, message: "Guardado."});
+};
+$("spMyKey").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); $("spMySave").click(); } });
+$("spMySave").onclick = async () => {
+  const key = $("spMyKey").value.trim(); if (!key) return $("spMyKey").focus();
+  $("spMineMsg").textContent = "Probando…"; $("spMineMsg").classList.remove("ok");
+  let r = await api("spark/mine", "PUT", {key});
+  if (!r.error && !r.saved && await uiConfirm(`${r.message}\n\n¿Guardar la clave de todas formas?`, "Guardar")) r = await api("spark/mine", "PUT", {key, force: true});
+  if (r.saved) await sparkChanged(await api("spark"));
+  spMsg($("spMineMsg"), r.saved && r.ok ? {ok: true, message: "Guardada. " + r.message} : r);
+};
+$("spMyDel").onclick = async () => {
+  if (!await uiConfirm("¿Borrar tu clave?" + (spk.shared || spk.admin ? "\n\nPasarás a usar la cuenta común, si la hay." : "\n\nSin ella no podrás usar estos modelos."), "Borrar", true)) return;
+  const r = await api("spark/mine", "DELETE"); if (r.error) return uiAlert(r.error);
+  $("spMineMsg").textContent = ""; await sparkChanged(r);
+};
+$("spKeyDel").onclick = async () => {
+  if (!await uiConfirm(spk.desktop ? "¿Quitar tu cuenta y su configuración de este equipo?\n\nSi está conectado a un servidor Miolo, usará el Spark del servidor." : "¿Borrar la clave de la cuenta común?\n\nQuien no tenga la suya dejará de ver estos modelos.", spk.desktop ? "Quitar" : "Borrar", true)) return;
+  const r = await api("spark", "DELETE"); if (r.error) return uiAlert(r.error);
+  $("spTest").textContent = ""; await sparkChanged(r);
 };
 
 /* ---------- avisos por Telegram (servidor, administrador) ---------- */

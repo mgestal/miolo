@@ -20,6 +20,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import keystore  # noqa: E402  (claves: ficheros en el servidor, cifradas con DPAPI en Windows)
@@ -31,6 +33,29 @@ UA = {"User-Agent": "Miolo/1.0"}  # identificador propio (algunos cortafuegos bl
 
 def _read(path):
     return keystore.read(path)
+
+
+# Usuario de la petición que atiende este hilo: Spark puede tener una cuenta por persona. Sin usuario (tareas de
+# fondo), la común. Los hilos que se lancen desde una petición tienen que volver a decirlo con acting().
+_who = threading.local()
+
+
+def act_as(user, admin=False):
+    _who.user, _who.admin = user, admin
+
+
+def acting_user():
+    return getattr(_who, "user", None), getattr(_who, "admin", False)
+
+
+@contextmanager
+def acting(user, admin=False):
+    prev = acting_user()
+    act_as(user, admin)
+    try:
+        yield
+    finally:
+        act_as(*prev)
 
 
 class Provider:
@@ -1444,142 +1469,330 @@ class Merge(Provider):
         return f"Merge: {msg or raw[:300]}"
 
 
+class SparkConn:
+    """Una forma concreta de llegar a Spark (dirección, tipo y cuenta), con su lista de modelos y su estado."""
+    def __init__(self, mode, kind, url, key, via=None):
+        if url and not via and kind in ("openwebui", "ollama"):
+            url = re.sub(r"/(api|v1)$", "", url)  # a veces se copia con la dirección
+        self.mode, self.kind, self.url, self.key, self.via = mode, kind, url, key, via
+        self.cache = {"t": 0, "models": []}
+        self.lock = threading.Lock()
+        self.retry_at = 0
+        self.ps = (0, None)  # (instante, qué modelos están cargados)
+        self.info = {}       # lo que dice de su Spark el servidor Miolo (sólo en modo «server»)
+
+    @property
+    def base(self):
+        if self.via:
+            return self.url + "/api/share/spark"
+        if self.kind == "openwebui":
+            return self.url + "/api"
+        return self.url if re.search(r"/v\d+$", self.url) else self.url + "/v1"
+
+    def headers(self):
+        h = {"Content-Type": "application/json", "X-LLM": "1", **UA}
+        if self.via:
+            h["Authorization"] = f"Miolo-Device {self.via['token']}"
+        elif self.key:
+            h["Authorization"] = f"Bearer {self.key}"
+        return h
+
+    def get(self, url, body=None, timeout=10):
+        data = None if body is None else json.dumps(body).encode()
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=self.headers()), timeout=timeout) as r:
+            return json.load(r)
+
+
 class Spark(Provider):
-    """Spark: un equipo propio con Open WebUI (y Ollama detrás), con su API compatible con OpenAI. La dirección y la
-    clave van en ficheros del servidor (spark.url y spark.key), nunca en el código. No es este equipo: las notas 🔒 no
-    se le envían. Puede estar apagado, así que se comprueba antes de preguntar y empieza en «sólo a mano».
-    Miolo de escritorio, conectado a un servidor, lo usa a través de él (`via`): ni clave ni Tailscale en ese equipo."""
-    id, prefix, name = "sp", "sp:", "Spark"
+    """Spark: un equipo propio que sirve modelos con Open WebUI, con Ollama o con otro servidor compatible con OpenAI.
+    No es este equipo: las notas 🔒 no se le envían. Puede estar apagado, así que se comprueba antes de preguntar y
+    empieza en «sólo a mano». La configuración (nombre, tipo, modelos…) está en data/spark.json; la dirección y las
+    claves, con las demás claves, nunca en el código. Cuentas (ver conn()):
+      own     la propia: en el servidor, la clave que ha puesto cada persona (spark-users/<usuario>.key) con la
+              dirección del administrador; en el escritorio, la dirección y la clave de ese equipo (conexión directa)
+      shared  la común del servidor (spark.key), si el administrador la deja usar
+      server  escritorio sin cuenta propia, o que no llega a Spark: a través de su servidor Miolo (`via`)"""
+    id, prefix = "sp", "sp:"
     key_file = Path(os.environ.get("SPARK_KEY_FILE", KEY_DIR / "spark.key"))
     url_file = Path(os.environ.get("SPARK_URL_FILE", KEY_DIR / "spark.url"))
+    users_dir = KEY_DIR / "spark-users"
     default_state = "manual"
     models_ttl = 600
     CONNECT = 4   # segundos para saber si está encendido
     RETRY = 30    # si no responde, no se vuelve a pedir la lista hasta pasados estos segundos
+    KINDS = {"openwebui": "Open WebUI", "ollama": "Ollama", "openai": "compatible con OpenAI"}
+    CONF = {"name": "Spark", "kind": "openwebui", "shared": True, "hidden": [], "members": [], "synth": None}
 
-    def __init__(self):
+    def __init__(self, conf_file=None):
+        self.conns, self.none = {}, SparkConn(None, None, None, None)
         super().__init__()
-        self.retry_at = 0
-        self.src = None
-        self.ps = (0, None)  # (instante, último estado de los modelos)
-        self.via = lambda: None  # escritorio (app.py): {url, token, user} del servidor Miolo, que hace de puente con Spark
+        self.conf_file = conf_file
+        self.conf = dict(self.CONF)
+        self.reach = {}            # dirección -> (instante, ¿responde?)
+        self.desktop = False
+        self.via = lambda: None    # escritorio (app.py): {url, token, user} del servidor Miolo con el que está conectado
+        try:
+            self.conf.update(json.loads(Path(conf_file).read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            pass
+
+    # ---- configuración
+    def save_conf(self, **new):
+        self.conf = {**self.conf, **{k: v for k, v in new.items() if k in self.CONF}}
+        tmp = Path(self.conf_file).with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.conf, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self.conf_file)
+
+    @staticmethod
+    def clean_url(u):
+        """Dirección sin la barra final; None si no es válida."""
+        u = (u or "").strip().rstrip("/")
+        return u if re.match(r"https?://[^/\s?#@]+(/[^\s?#]*)?$", u) else None
 
     def url(self):
-        u = (_read(self.url_file) or "").rstrip("/")
-        return u if re.match(r"https?://[^/\s]+", u) else None
+        return self.clean_url(_read(self.url_file))
 
-    @property
-    def base(self):
-        v = self.via()
-        return v["url"] + "/api/share/spark" if v else f"{self.url()}/api"
+    def user_key(self, user):
+        return self.users_dir / f"{user}.key"
 
-    def auth(self):
-        v = self.via()
-        return {"Authorization": f"Miolo-Device {v['token']}" if v else f"Bearer {self.key()}", "X-LLM": "1", **UA}
-
-    def available(self):
-        return bool(self._list()) if self.via() else bool(self.key() and self.url())
-
-    def unreachable(self):
-        if self.via():
-            return None  # lo comprueba el servidor
-        u = urllib.parse.urlsplit(self.url() or "")
-        try:
-            socket.create_connection((u.hostname, u.port or (443 if u.scheme == "https" else 80)), self.CONNECT).close()
-        except (OSError, ValueError):
-            return "Spark no responde: puede estar apagado o sin conexión. Prueba más tarde o elige otro modelo."
+    def conn(self):
+        """La conexión de quien pregunta, o None si no tiene ninguna."""
+        url, kind = self.url(), self.conf["kind"]
+        key, free = self.key(), kind != "openwebui"  # Ollama y otros pueden no pedir clave
+        if self.desktop:
+            v = self.via()
+            if url and (key or free) and (not v or self._reach(url, wait=False)):
+                return self._conn("own", kind, url, key)
+            return self._conn("server", "openwebui", v["url"], v["user"], v) if v else None
+        if not url:
+            return None
+        user, admin = acting_user()
+        own = _read(self.user_key(user)) if user else None
+        if own:
+            return self._conn("own", kind, url, own)
+        if (key or free) and (self.conf["shared"] or admin or not user):
+            return self._conn("shared", kind, url, key)
         return None
 
+    def _conn(self, *a):
+        c = self.conns.get(a[:4])
+        if c is None:
+            c = self.conns.setdefault(a[:4], SparkConn(*a))
+        if len(a) > 4:
+            c.via = a[4]  # la sesión del equipo puede haber cambiado
+        return c
+
+    @property
+    def cache(self):
+        return (self.conn() or self.none).cache
+
+    @cache.setter
+    def cache(self, v):
+        pass  # cada conexión tiene la suya
+
+    @property
+    def name(self):
+        c = self.conn() if self.desktop else None
+        return (c.info.get("name") if c and c.mode == "server" else None) or self.conf["name"]
+
+    def _reach(self, url, max_age=RETRY, wait=True):
+        """¿Responde esa dirección? wait=False: contesta con lo último que se sabe y lo comprueba aparte."""
+        t, ok = self.reach.get(url, (0, False))
+        if t and not wait and time.time() - t > max_age:
+            self.reach[url] = (time.time(), ok)
+            threading.Thread(target=self._reach, args=(url, -1), daemon=True).start()
+        elif time.time() - t > max_age:
+            u = urllib.parse.urlsplit(url)
+            try:
+                socket.create_connection((u.hostname, u.port or (443 if u.scheme == "https" else 80)), self.CONNECT).close()
+                ok = True
+            except (OSError, ValueError):
+                ok = False
+            self.reach[url] = (time.time(), ok)
+        return ok
+
+    def available(self):
+        c = self.conn()
+        return bool(c) and (c.mode != "server" or bool(self._list(c)))
+
+    def unreachable(self):
+        c = self.conn()
+        if not c or c.mode == "server" or self._reach(c.url, 0):  # en modo «server» lo comprueba el servidor
+            return None
+        if self.via():
+            return None  # el escritorio no llega a Spark: a partir de ahora, a través del servidor
+        return f"{self.name} no responde: puede estar apagado o sin conexión. Prueba más tarde o elige otro modelo."
+
+    def public(self):
+        c = self.conn()
+        return dict(super().public(), conn=self.describe(c), consensus=self.consensus())
+
+    def describe(self, c):
+        if not c:
+            return None
+        if c.mode == "server":
+            return {"mode": "server", "account": c.info.get("mode") or "shared"}
+        return {"mode": "direct" if self.desktop else "web", "account": "own" if c.mode == "own" else "shared"}
+
+    def consensus(self):
+        """Modelos que responden en Spark Consensus y cuál redacta (vacío: los elige Miolo)."""
+        c = self.conn() if self.desktop else None
+        d = c.info if c and c.mode == "server" else self.conf
+        return {"members": d.get("members") or [], "synth": d.get("synth")}
+
+    def info(self):
+        """Para el escritorio que usa Spark a través de este servidor."""
+        c = self.conn()
+        return {"name": self.conf["name"], "kind": self.conf["kind"], "url": self.url(), "mode": c.mode if c else None,
+                **self.consensus()}
+
+    # ---- modelos
     def models(self, force=False):
-        return self._list(force) if self.available() else []
+        c = self.conn() if self.available() else None
+        return self.visible(self._list(c, force)) if c else []
+
+    def visible(self, models):
+        c = self.conn()
+        hidden = self.conf["hidden"] if not (c and c.mode == "server") else ()  # el servidor ya los ha quitado
+        return [m for m in models if m["id"] not in hidden]
 
     def loaded(self, max_age=5):
-        t, state = self.ps
+        c = self.conn()
+        if not c or c.kind == "openai":
+            return None
+        t, state = c.ps
         if time.time() - t < max_age:
             return state
         state = None
-        if self.models() and time.time() >= self.retry_at:
+        if self.models() and time.time() >= c.retry_at:
             try:
-                v = self.via()
-                url = self.base + "/loaded" if v else self.url() + "/ollama/api/ps"
-                req = urllib.request.Request(url, data=b"{}" if v else None, headers={"Content-Type": "application/json", **self.auth()})
-                with urllib.request.urlopen(req, timeout=4) as r:
-                    d = json.load(r)
-                if v:
-                    state = d["loaded"]
+                if c.mode == "server":
+                    state = c.get(c.base + "/loaded", {}, 4)["loaded"]
                 else:
-                    on = {m["model"] for m in d["models"]}
+                    on = {m["model"] for m in c.get(c.url + ("/ollama" if c.kind == "openwebui" else "") + "/api/ps", timeout=4)["models"]}
                     state = {m["id"]: m["ollama"] in on for m in self.models() if m.get("ollama")}
-            except Exception as e:  # no es imprescindible: sin este dato, la lista y las preguntas funcionan igual
+            except Exception as e:  # no es imprescindible (y Open WebUI puede reservarlo a sus administradores)
                 print("sp loaded:", type(e).__name__, getattr(e, "code", ""))
-        self.ps = (time.time(), state)
+        c.ps = (time.time(), state)
         return state
 
-    def _list(self, force=False):
-        with self.lock:
-            v = self.via()
-            src = v and (v["url"], v["user"])
-            if src != self.src:  # el escritorio ha cambiado de servidor o de usuario
-                self.src, self.retry_at = src, 0
-                self.cache.update(t=0, models=[])
-            fresh = self.cache["models"] and not force and time.time() - self.cache["t"] < self.models_ttl
-            if fresh or time.time() < self.retry_at:  # apagado: no hacer esperar a cada página que pide la lista
-                return self.cache["models"]
+    def _list(self, c, force=False):
+        with c.lock:
+            fresh = c.cache["models"] and not force and time.time() - c.cache["t"] < (60 if c.mode == "server" else self.models_ttl)
+            if fresh or time.time() < c.retry_at:  # apagado: no hacer esperar a cada página que pide la lista
+                return c.cache["models"]
             try:
-                out = self.fetch_models()
+                out = self.fetch_from(c)
             except Exception as e:
                 print("sp models:", type(e).__name__, getattr(e, "code", ""))
                 out = None
             if not out:
-                self.retry_at = time.time() + self.RETRY
+                c.retry_at = time.time() + self.RETRY
             if out is not None:
-                self.cache.update(t=time.time(), models=out)
-                catalog_record(self, out)
-            return self.cache["models"]
+                c.cache.update(t=time.time(), models=out)
+                if self.desktop or c.mode == "shared":  # los de una cuenta personal no van al catálogo de todos
+                    catalog_record(self, out)
+            return c.cache["models"]
 
     def fetch_models(self):
-        if self.via():
-            req = urllib.request.Request(self.base + "/models", data=b"{}", headers={"Content-Type": "application/json", **self.auth()})
-            with urllib.request.urlopen(req, timeout=8) as r:
-                return json.load(r)["models"]
-        why = self.unreachable()
-        if why:
-            raise ConnectionError(why)
-        with urllib.request.urlopen(urllib.request.Request(self.base + "/models", headers=self.auth()), timeout=10) as r:
-            data = json.load(r).get("data", [])
+        return self.fetch_from(self.conn())
+
+    def fetch_from(self, c):
+        if c.mode == "server":
+            d = c.get(c.base + "/models", {}, 8)
+            c.info = d.get("info") or {}
+            return d["models"]
+        if not self._reach(c.url, 5):
+            raise ConnectionError("no responde")
+        model = lambda mid, name, ctx, caps, ollama=None: {
+            "id": mid, "name": name, "context": ctx, "max_completion": None, "reasoning": "thinking" in caps, "temperature": True,
+            "default_temperature": None, "vision": "vision" in caps, "ollama": ollama}  # ollama: su nombre allí, para saber si está cargado
         out = []
-        for m in data:
-            o = m.get("ollama") or {}
-            caps = o.get("capabilities") or ["completion"]
-            if "completion" not in caps or m.get("arena"):  # los de «embeddings» no conversan
-                continue
-            out.append({"id": m["id"], "name": m.get("name") or m["id"],
-                        "context": (o.get("details") or {}).get("context_length"), "max_completion": None,
-                        "reasoning": "thinking" in caps, "temperature": True, "default_temperature": None,
-                        "vision": "vision" in caps, "ollama": o.get("model")})  # nombre en Ollama, para saber si está cargado
+        if c.kind == "openwebui":
+            for m in c.get(c.base + "/models").get("data", []):
+                o = m.get("ollama") or {}
+                caps = o.get("capabilities") or ["completion"]
+                if "completion" in caps and not m.get("arena"):  # los de «embeddings» no conversan
+                    out.append(model(m["id"], m.get("name") or m["id"], (o.get("details") or {}).get("context_length"), caps, o.get("model")))
+        elif c.kind == "ollama":
+            def show(m):
+                try:
+                    d = c.get(c.url + "/api/show", {"model": m["model"]})
+                except (OSError, ValueError):
+                    d = {}
+                caps = d.get("capabilities") or ["completion"]
+                ctx = next((v for k, v in (d.get("model_info") or {}).items() if k.endswith(".context_length")), None)
+                return model(m["model"], m.get("name") or m["model"], ctx, caps, m["model"]) if "completion" in caps else None
+            with ThreadPoolExecutor(4) as ex:
+                out = [m for m in ex.map(show, c.get(c.url + "/api/tags").get("models", [])) if m]
+        else:
+            for m in c.get(c.base + "/models").get("data", []):
+                if not re.search(r"embed|rerank|whisper", m["id"], re.I):
+                    ctx = m.get("max_model_len") or m.get("context_length") or m.get("max_context_length") or (m.get("meta") or {}).get("n_ctx")
+                    out.append(model(m["id"], m.get("name") or m["id"], ctx, ()))
         out.sort(key=lambda x: x["name"].lower())
         return out
 
+    def test(self, kind, url, key):
+        """«Probar conexión»: {ok, message, models}. Dice qué falla: la dirección, la clave o el tipo de servidor."""
+        url = self.clean_url(url)
+        if not url:
+            return {"ok": False, "message": "La dirección no es válida: escríbela entera, con http:// o https:// y el puerto."}
+        if not self._reach(url, 0):
+            return {"ok": False, "message": "No se llega a esa dirección: revisa que esté bien escrita, que el equipo esté encendido "
+                                            "y que haya conexión (por ejemplo, Tailscale activado)."}
+        if kind == "openwebui" and not key:
+            return {"ok": False, "message": "El equipo responde. Falta la clave de API de Open WebUI."}
+        try:
+            models = self.fetch_from(SparkConn("own", kind, url, key))
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                return {"ok": False, "message": f"El equipo responde, pero rechaza la clave (error {e.code}). Comprueba que esté bien copiada y "
+                                                "que esa cuenta tenga permiso para usar claves de API."}
+            return {"ok": False, "message": f"El equipo responde con un error {e.code}: puede que el tipo de servidor no sea {self.KINDS[kind]}."}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return {"ok": False, "message": f"El equipo responde, pero no parece {self.KINDS[kind]}: revisa el tipo de servidor y la dirección."}
+        except OSError as e:
+            return {"ok": False, "message": f"No se pudo completar la conexión ({type(e).__name__})."}
+        if not models:
+            return {"ok": False, "message": "La conexión funciona, pero esa cuenta no ve ningún modelo: hay que darle acceso en el servidor de Spark."}
+        return {"ok": True, "message": f"Conexión correcta: {len(models)} modelo{'s' if len(models) != 1 else ''}.",
+                "models": [{"id": m["id"], "name": m["name"]} for m in models]}
+
+    # ---- petición
     def build_body(self, model, payload, think):
         body = super().build_body(model, payload, think)
+        c = self.conn() or self.none
         if model.get("reasoning"):
-            body["params"] = {"think": bool(think)}  # opción de Ollama; Open WebUI ignora «think» fuera de params
+            if c.kind == "openwebui":
+                body["params"] = {"think": bool(think)}  # opción de Ollama; Open WebUI ignora «think» fuera de params
+            elif c.kind == "ollama" and not think:
+                body["reasoning_effort"] = "none"        # sin decir nada, los modelos que razonan lo hacen
         return body
 
+    def retry_body(self, body, code, raw):
+        if code == 400 and "reasoning_effort" in body:  # versiones de Ollama que no conocen «none»
+            return {k: v for k, v in body.items() if k != "reasoning_effort"}
+        return None
+
     def request(self, body):
-        return urllib.request.Request(self.base + "/chat/completions", data=json.dumps(body).encode(),
-                                      headers={"Content-Type": "application/json", **self.auth()})
+        c = self.conn() or self.none
+        if not c.url:
+            raise ConnectionError("sin configurar")
+        return urllib.request.Request(c.base + "/chat/completions", data=json.dumps(body).encode(), headers=c.headers())
 
     def error_message(self, raw, code):
-        if self.via():  # el servidor ya lo explica
+        c = self.conn() or self.none
+        if c.mode == "server":  # el servidor ya lo explica
             return ("El servidor ha cerrado la sesión de este equipo: vuelve a entrar en «Servidor y cuenta»." if code == 401
-                    else parse_error(raw)[0] or f"Spark: el servidor respondió {code}.")
+                    else parse_error(raw)[0] or f"{self.name}: el servidor respondió {code}.")
         try:
             d = json.loads(raw).get("detail")  # errores de Open WebUI: {"detail": "…"}
         except (ValueError, AttributeError):
             d = None
         if code in (401, 403):
-            return "Spark ha rechazado la clave: el administrador tiene que revisarla."
+            return (f"{self.name} ha rechazado tu clave o tu cuenta no puede usar este modelo: revísalo en Menú → Configuración → {self.name}."
+                    if c.mode == "own" else f"{self.name} ha rechazado la clave: el administrador tiene que revisarla.")
         return super().error_message(d if isinstance(d, str) else raw, code)
 
 
@@ -1600,7 +1813,7 @@ def init(data_dir):
     register(Cloudflare(state_file=Path(data_dir) / "cloudflare_blocked.json"))
     register(Kilo())
     register(Merge())
-    register(Spark())
+    register(Spark(conf_file=Path(data_dir) / "spark.json"))
 
 
 def of(active):
