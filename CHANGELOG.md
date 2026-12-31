@@ -2,7 +2,7 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
-## 2.0.14
+## 2.0.14 (31 de diciembre de 2026)
 
 - **Cada persona, con su cuenta de Spark.** En Menú → ⚙ Configuración → Spark… cada uno puede poner su clave: usa sus modelos y sus permisos. El administrador decide si quien no la tenga puede usar la cuenta común.
 - **Windows y Mac se conectan directamente a Spark** si pones tu clave en ese equipo. Si no llega a Spark, o no tienes clave, sigue funcionando a través de tu servidor Miolo. La ventana 🤖 Modelos dice qué conexión se usa.
