@@ -13,7 +13,10 @@
   "extensionKind": ["ui", "workspace"],
   "activationEvents": [],
   "capabilities": {"untrustedWorkspaces": {"supported": true}, "virtualWorkspaces": true},
-  "scripts": {"test": "node --test test/"},
+  "scripts": {
+    "test": "node --test test/",
+    "package": "npx -y @vscode/vsce package -o miolo-vscode.vsix --baseContentUrl https://github.com/mgestal/miolo/blob/main/vscode"
+  },
   "contributes": {
     "viewsContainers": {"activitybar": [{"id": "miolo", "title": "Miolo", "icon": "media/miolo.svg"}]},
     "views": {"miolo": [{"type": "webview", "id": "miolo.chat", "name": "Chat", "icon": "media/miolo.svg"}]},

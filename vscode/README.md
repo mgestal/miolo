@@ -10,17 +10,10 @@ Cómo se conecta y se usa: [manual de Miolo, «VS Code y otros programas»](http
 
 ## Instalar
 
-Todavía no está en el Marketplace. Se crea el paquete desde esta carpeta (hace falta Node.js):
+Todavía no está en el Marketplace:
 
-```bash
-npx @vscode/vsce package
-```
-
-Después se instala:
-
-```bash
-code --install-extension miolo-vscode-0.1.0.vsix
-```
+1. Descarga [`miolo-vscode.vsix`](miolo-vscode.vsix).
+2. En VS Code, abre Extensiones, pulsa `⋯` y elige **Instalar desde VSIX…**.
 
 ## Qué se envía
 
@@ -41,4 +34,10 @@ Es JavaScript sin dependencias ni compilación. `F5` en VS Code, con esta carpet
 
 ```bash
 node --test test/
+```
+
+Si cambias el plugin, sube `version` en `package.json` y vuelve a crear el paquete, que va en el repositorio (hace falta Node.js):
+
+```bash
+npm run package
 ```
