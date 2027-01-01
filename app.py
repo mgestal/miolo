@@ -2314,7 +2314,8 @@ class Handler(BaseHTTPRequestHandler):
         b = self.body_json()
         if p == ["spark", "models"]:
             sp = providers.by_id("sp")
-            return self.send_json({"models": sp.models(), "info": sp.info()})
+            error = sp.refresh() if b.get("force") else None
+            return self.send_json({"models": sp.models(), "info": sp.info(), "error": error})
         if p == ["spark", "classify"]:
             t = b.get("texts")
             return self.send_json({"medical": providers.by_id("sp").classify([str(x) for x in t][-2:]) if isinstance(t, list) else None})
@@ -2939,7 +2940,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == ["api", "status"]:
             self.send_json(status(ctx["user"]))
         elif p == ["api", "remote-models"]:
-            # ?provider=or|gm  ?force=1 vuelve a pedir el catálogo (como mucho una vez cada 30 s por proveedor)
+            # ?provider=or|gm  ?force=1 vuelve a pedir el catálogo (como mucho una vez cada 30 s por proveedor; Spark, siempre)
             q = self.query()
             pid = q.get("provider", [""])[0]
             out = []
@@ -2947,8 +2948,9 @@ class Handler(BaseHTTPRequestHandler):
                 if pid and prov.id != pid:
                     continue
                 force = q.get("force", [""])[0] == "1" and time.time() - prov.cache["t"] > 30
-                models = prov.models(force=force)
-                out.append(dict(prov.public(), models=models, loaded=prov.loaded()))
+                error = prov.refresh() if prov.id == "sp" and q.get("force", [""])[0] == "1" else None
+                models = prov.models(force=force and prov.id != "sp")
+                out.append(dict(prov.public(), models=models, loaded=prov.loaded(), error=error))
             self.send_json({"providers": out, "names": all_remote_names()})
         elif p == ["api", "models-catalog"]:
             self.send_json(models_catalog(ctx["user"]))

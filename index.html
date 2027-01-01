@@ -1822,7 +1822,7 @@ async function refreshList(b, p, sel){
   const r = await api("remote-models?force=1&provider=" + encodeURIComponent(p.id)).catch(() => null);
   b.disabled = false; b.innerHTML = I("refresh") + "Actualizar lista";
   const np = r?.providers?.[0];
-  if (!np?.models?.length){ $("cfgMsg").textContent = `⚠️ No se pudo consultar a ${p.name}. Prueba más tarde.`; return; }
+  if (np?.error || !np?.models?.length){ $("cfgMsg").textContent = `⚠️ No se pudo consultar a ${p.name}. ${np?.error || "Prueba más tarde."}`; return; }
   const models = np.models, now = new Set(models.map(m => m.id));
   const added = models.filter(m => !old.has(m.id)), gone = [...old].filter(id => !now.has(id));
   Object.assign(p, np);

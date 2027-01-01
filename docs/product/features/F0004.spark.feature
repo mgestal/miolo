@@ -59,3 +59,12 @@ Característica: Spark
       Dado que el administrador ha marcado quién redacta el consenso
       Cuando guarda otro nombre en la conexión de Spark
       Entonces el modelo que redacta no cambia
+
+  Regla: «Actualizar lista» debe consultar a Spark al momento y decir por qué falla
+
+    @SC0060
+    Escenario: Clave rechazada y corregida
+      Dado que Spark rechaza la clave guardada
+      Cuando pulso «Actualizar lista»
+      Entonces el aviso dice que se ha rechazado la clave
+      Y al corregirla y volver a pulsar salen los modelos sin esperar

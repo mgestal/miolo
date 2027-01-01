@@ -8,6 +8,7 @@ Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y
 - **Pegar imágenes en el plugin de VS Code**: con Ctrl+V (Cmd+V en el Mac) en la caja de texto, hasta 4 por pregunta. Hace falta un modelo que vea imágenes: los automáticos buscan uno y, si el que has elegido no las ve, el plugin avisa.
 - **Peticiones que quedan, en el plugin de VS Code**: debajo del modelo se ve lo que queda de su cupo, y cambia de color cuando queda poco. Al pasar el ratón salen el límite por minuto y cuándo se renueva. Con Miolo automático es el del modelo que respondió. Cada respuesta dice cuántas peticiones ha gastado, si es más de una.
 - **API para programas**: `/api/v1/models` dice qué modelos ven imágenes (`vision`) y `/api/v1/limits?model=…` cuántas peticiones quedan.
+- **Spark dice por qué no carga la lista**: si «Actualizar lista» falla, el aviso explica el motivo (clave rechazada, equipo apagado, tipo de servidor equivocado…) en vez de «Prueba más tarde». Además, el botón consulta siempre al momento, también justo después de un fallo.
 
 ## 2.0.16 (1 de enero de 2027)
 

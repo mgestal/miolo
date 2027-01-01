@@ -395,6 +395,27 @@ class SparkTest(unittest.TestCase):
         finally:
             self.assertEqual(self.conf(key="sk-prueba")[0], 200)
 
+    def test_3j_refresh_says_why_and_does_not_wait(self):
+        """«Actualizar lista» dice por qué falla y vuelve a consultar aunque acabe de fallar, también por el servidor."""
+        refresh = lambda desk=False: self.call("GET", "api/remote-models?provider=sp&force=1", desk=desk)[1]["providers"][0]
+        allowed = KEYS.pop("sk-prueba")
+        try:
+            self.assertIn("rechaza la clave (error 401)", refresh()["error"])
+            self.assertIn("rechaza la clave (error 401)", refresh(desk=True)["error"])
+        finally:
+            KEYS["sk-prueba"] = allowed
+        for desk in (True, False):          # arreglado: sin esperar los 30 s
+            r = refresh(desk)
+            self.assertEqual((r["error"], len(r["models"])), (None, 3))
+        url = f"http://127.0.0.1:{self.fake.server_port}"
+        try:                                # conexión directa desde el escritorio
+            self.call("PUT", "api/spark", {"kind": "openwebui", "url": url, "key": "sk-mala"}, desk=True)
+            r = refresh(desk=True)
+            self.assertEqual((r["conn"]["mode"], r["models"]), ("direct", []))
+            self.assertIn("rechaza la clave (error 401)", r["error"])
+        finally:
+            self.call("DELETE", "api/spark", desk=True)
+
     def test_4_uninstalled(self):
         self.call("PUT", "api/providers/sp", {"state": "off"})
         cfg = self.call("GET", "api/config")[1]
@@ -412,6 +433,8 @@ class SparkTest(unittest.TestCase):
             t = time.time()
             self.assertIn("Spark no responde", self.ask("hola")[0])
             self.assertLess(time.time() - t, 20)
+        r = self.call("GET", "api/remote-models?provider=sp&force=1")[1]["providers"][0]
+        self.assertIn("No se llega", r["error"])
         out = self.ask("hola", desk=True)[0]                   # también lo explica en el escritorio
         self.assertIn("Spark no responde", out)
 

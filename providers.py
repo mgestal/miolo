@@ -1478,6 +1478,7 @@ class SparkConn:
         self.cache = {"t": 0, "models": []}
         self.lock = threading.Lock()
         self.retry_at = 0
+        self.error = None    # por qué falló la última consulta de la lista
         self.ps = (0, None)  # (instante, qué modelos están cargados)
         self.info = {}       # lo que dice de su Spark el servidor Miolo (sólo en modo «server»)
 
@@ -1720,16 +1721,31 @@ class Spark(Provider):
         c.ps = (time.time(), state)
         return state
 
-    def _list(self, c, force=False):
+    def refresh(self):
+        """«Actualizar lista»: consulta ya, aunque acabe de fallar. Devuelve el motivo si no se puede, o None."""
+        self.reach.clear()
+        c = self.conn()
+        if not c:
+            return "Falta la clave de Spark: no hay ninguna que puedas usar."
+        self._list(c, True, now=True)
+        return c.error
+
+    def _list(self, c, force=False, now=False):
+        """force: aunque la lista sea reciente. now: además, sin la espera que sigue a un fallo."""
         with c.lock:
+            if now:
+                c.retry_at = 0
             fresh = c.cache["models"] and not force and time.time() - c.cache["t"] < (60 if c.mode == "server" else self.models_ttl)
             if fresh or time.time() < c.retry_at:  # apagado: no hacer esperar a cada página que pide la lista
                 return c.cache["models"]
+            c.error = None
             try:
-                out = self.fetch_from(c)
+                out = self.fetch_from(c, now)
+                if not out and c.mode != "server":  # en modo «server», el motivo lo da el servidor
+                    c.error = self.NO_MODELS
             except Exception as e:
                 print("sp models:", type(e).__name__, getattr(e, "code", ""))
-                out = None
+                out, c.error = None, self.explain(e, c)
             if not out:
                 c.retry_at = time.time() + self.RETRY
             if out is not None:
@@ -1741,10 +1757,10 @@ class Spark(Provider):
     def fetch_models(self):
         return self.fetch_from(self.conn())
 
-    def fetch_from(self, c):
+    def fetch_from(self, c, now=False):
         if c.mode == "server":
-            d = c.get(c.base + "/models", {}, 8)
-            c.info = d.get("info") or {}
+            d = c.get(c.base + "/models", {"force": now}, 20 if now else 8)  # now: el servidor también vuelve a consultar
+            c.info, c.error = d.get("info") or {}, d.get("error")
             return d["models"]
         if not self._reach(c.url, 5):
             raise ConnectionError("no responde")
@@ -1777,29 +1793,43 @@ class Spark(Provider):
         out.sort(key=lambda x: x["name"].lower())
         return out
 
+    NO_REACH = ("No se llega a esa dirección: revisa que esté bien escrita, que el equipo esté encendido "
+                "y que haya conexión (por ejemplo, Tailscale activado).")
+    NO_MODELS = "La conexión funciona, pero esa cuenta no ve ningún modelo: hay que darle acceso en el servidor de Spark."
+
+    def explain(self, e, c):
+        """Por qué ha fallado la consulta de la lista, para quien la ha pedido."""
+        code = e.code if isinstance(e, urllib.error.HTTPError) else None
+        if c.mode == "server":
+            return self.error_message("", code) if code else "No se llega a tu servidor Miolo: revisa la conexión."
+        if code in (401, 403):
+            return f"El equipo responde, pero rechaza la clave (error {code}). " + (
+                "Tiene que revisarla el administrador." if c.mode == "shared" else
+                "Comprueba que esté bien copiada, que siga siendo válida y que esa cuenta tenga permiso para usar claves de API.")
+        if code:
+            return f"El equipo responde con un error {code}: puede que el tipo de servidor no sea {self.KINDS[c.kind]}."
+        if isinstance(e, (ValueError, KeyError, TypeError, AttributeError)):
+            return f"El equipo responde, pero no parece {self.KINDS[c.kind]}: revisa el tipo de servidor y la dirección."
+        if not self._reach(c.url):
+            return self.NO_REACH
+        return f"No se pudo completar la conexión ({type(e).__name__})."
+
     def test(self, kind, url, key):
         """«Probar conexión»: {ok, message, models}. Dice qué falla: la dirección, la clave o el tipo de servidor."""
         url = self.clean_url(url)
         if not url:
             return {"ok": False, "message": "La dirección no es válida: escríbela entera, con http:// o https:// y el puerto."}
         if not self._reach(url, 0):
-            return {"ok": False, "message": "No se llega a esa dirección: revisa que esté bien escrita, que el equipo esté encendido "
-                                            "y que haya conexión (por ejemplo, Tailscale activado)."}
+            return {"ok": False, "message": self.NO_REACH}
         if kind == "openwebui" and not key:
             return {"ok": False, "message": "El equipo responde. Falta la clave de API de Open WebUI."}
+        c = SparkConn("own", kind, url, key)
         try:
-            models = self.fetch_from(SparkConn("own", kind, url, key))
-        except urllib.error.HTTPError as e:
-            if e.code in (401, 403):
-                return {"ok": False, "message": f"El equipo responde, pero rechaza la clave (error {e.code}). Comprueba que esté bien copiada y "
-                                                "que esa cuenta tenga permiso para usar claves de API."}
-            return {"ok": False, "message": f"El equipo responde con un error {e.code}: puede que el tipo de servidor no sea {self.KINDS[kind]}."}
-        except (ValueError, KeyError, TypeError, AttributeError):
-            return {"ok": False, "message": f"El equipo responde, pero no parece {self.KINDS[kind]}: revisa el tipo de servidor y la dirección."}
-        except OSError as e:
-            return {"ok": False, "message": f"No se pudo completar la conexión ({type(e).__name__})."}
+            models = self.fetch_from(c)
+        except Exception as e:
+            return {"ok": False, "message": self.explain(e, c)}
         if not models:
-            return {"ok": False, "message": "La conexión funciona, pero esa cuenta no ve ningún modelo: hay que darle acceso en el servidor de Spark."}
+            return {"ok": False, "message": self.NO_MODELS}
         return {"ok": True, "message": f"Conexión correcta: {len(models)} modelo{'s' if len(models) != 1 else ''}.",
                 "models": [{"id": m["id"], "name": m["name"]} for m in models]}
 
