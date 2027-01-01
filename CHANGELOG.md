@@ -2,6 +2,12 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.16
+
+- **Plugin de VS Code** (carpeta `vscode/`): chat en la barra lateral con los modelos de Miolo y «Editar con instrucciones», que enseña cada cambio para que lo aceptes o lo rechaces. Explica código, busca errores y escribe pruebas desde el botón derecho.
+- **Claves para programas** (Menú → ⚙ Configuración): cada persona crea las suyas y las borra cuando quiere. Sólo sirven para preguntar: no dan acceso a sesiones, memoria ni ajustes.
+- **API compatible con OpenAI** en `/api/v1`, con herramientas, para usar Miolo desde otras extensiones y programas. El manual explica cómo conectar Cline, que puede trabajar como agente.
+
 ## 2.0.15 (31 de diciembre de 2026)
 
 - **Spark tiene su propio apartado en 🤖 Modelos**, junto a Local, Nube gratis, MyNetwork y Miolo automático. Ahí se elige Spark Auto, Spark Consensus o un modelo concreto, se ve cuáles están cargados y se abre su configuración. Ya no está en la lista de proveedores de «Nube gratis». «Ver modelos» enseña cuáles usaría para cada tipo de pregunta, también las de medicina.

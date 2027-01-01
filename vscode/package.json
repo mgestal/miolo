@@ -1,0 +1,58 @@
+{
+  "name": "miolo-vscode",
+  "displayName": "Miolo",
+  "description": "Chat y edición de código con los modelos de tu servidor Miolo: locales, de casa y gratuitos en la nube.",
+  "version": "0.1.0",
+  "publisher": "mgestal",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "https://github.com/mgestal/miolo.git", "directory": "vscode"},
+  "engines": {"vscode": "^1.90.0"},
+  "categories": ["AI", "Chat"],
+  "icon": "media/icon.png",
+  "main": "./extension.js",
+  "extensionKind": ["ui", "workspace"],
+  "activationEvents": [],
+  "capabilities": {"untrustedWorkspaces": {"supported": true}, "virtualWorkspaces": true},
+  "scripts": {"test": "node --test test/"},
+  "contributes": {
+    "viewsContainers": {"activitybar": [{"id": "miolo", "title": "Miolo", "icon": "media/miolo.svg"}]},
+    "views": {"miolo": [{"type": "webview", "id": "miolo.chat", "name": "Chat", "icon": "media/miolo.svg"}]},
+    "commands": [
+      {"command": "miolo.connect", "category": "Miolo", "title": "Conectar con el servidor…"},
+      {"command": "miolo.disconnect", "category": "Miolo", "title": "Desconectar y olvidar la clave"},
+      {"command": "miolo.model", "category": "Miolo", "title": "Elegir modelo…", "icon": "$(hubot)"},
+      {"command": "miolo.newChat", "category": "Miolo", "title": "Conversación nueva", "icon": "$(add)"},
+      {"command": "miolo.ask", "category": "Miolo", "title": "Preguntar sobre esto…"},
+      {"command": "miolo.explain", "category": "Miolo", "title": "Explicar"},
+      {"command": "miolo.fix", "category": "Miolo", "title": "Buscar y corregir errores"},
+      {"command": "miolo.tests", "category": "Miolo", "title": "Escribir pruebas"},
+      {"command": "miolo.edit", "category": "Miolo", "title": "Editar con instrucciones…"},
+      {"command": "miolo.accept", "category": "Miolo", "title": "Aceptar el cambio", "icon": "$(check)", "enablement": "resourceScheme == miolo-propuesta"},
+      {"command": "miolo.reject", "category": "Miolo", "title": "Rechazar el cambio", "icon": "$(close)", "enablement": "resourceScheme == miolo-propuesta"}
+    ],
+    "submenus": [{"id": "miolo.menu", "label": "Miolo"}],
+    "menus": {
+      "editor/context": [{"submenu": "miolo.menu", "group": "1_modification@9", "when": "resourceScheme != miolo-propuesta"}],
+      "miolo.menu": [
+        {"command": "miolo.edit", "group": "1@1"},
+        {"command": "miolo.ask", "group": "2@1"},
+        {"command": "miolo.explain", "group": "2@2"},
+        {"command": "miolo.fix", "group": "2@3"},
+        {"command": "miolo.tests", "group": "2@4"}
+      ],
+      "editor/title": [
+        {"command": "miolo.accept", "group": "navigation@1", "when": "resourceScheme == miolo-propuesta"},
+        {"command": "miolo.reject", "group": "navigation@2", "when": "resourceScheme == miolo-propuesta"}
+      ],
+      "view/title": [
+        {"command": "miolo.newChat", "group": "navigation@1", "when": "view == miolo.chat"},
+        {"command": "miolo.model", "group": "navigation@2", "when": "view == miolo.chat"},
+        {"command": "miolo.connect", "group": "2@1", "when": "view == miolo.chat"},
+        {"command": "miolo.disconnect", "group": "2@2", "when": "view == miolo.chat"}
+      ]
+    },
+    "keybindings": [
+      {"command": "miolo.edit", "key": "ctrl+alt+m", "mac": "cmd+alt+m", "when": "editorTextFocus && resourceScheme != miolo-propuesta"}
+    ]
+  }
+}

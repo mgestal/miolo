@@ -1,0 +1,113 @@
+// Panel del chat. El texto del modelo se pone siempre con textContent: nunca se interpreta como HTML.
+"use strict";
+const vs = acquireVsCodeApi(), $ = id => document.getElementById(id);
+const post = (type, data) => vs.postMessage({type, ...data});
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let state = {messages: [], attached: []}, live = null, timer = 0;
+
+function inline(box, text) {  // **negrita** y `código`
+  for (const p of text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/))
+    if (/^`.+`$/.test(p)) box.append(el("code", "", p.slice(1, -1)));
+    else if (/^\*\*.+\*\*$/.test(p)) box.append(el("b", "", p.slice(2, -2)));
+    else if (p) box.append(p);
+}
+
+function prose(box, text) {
+  let list = null;
+  for (const block of text.split(/\n{2,}/)) {
+    let par = null;
+    for (const ln of block.split("\n")) {
+      const h = ln.match(/^#{1,6} +(.*)/), li = ln.match(/^\s*(?:[-*]|(\d+)[.)]) +(.*)/);
+      if (li) {
+        const tag = li[1] ? "OL" : "UL";
+        if (list?.tagName !== tag) { box.append(list = el(tag)); if (li[1]) list.start = li[1]; }
+        inline(list.appendChild(el("li")), li[2]);
+        par = null;
+      } else if (h) { inline(box.appendChild(el("h4")), h[1]); par = list = null; }
+      else if (ln.trim()) {
+        if (!par) box.append(par = el("p")); else par.append(el("br"));
+        inline(par, ln);
+        list = null;
+      }
+    }
+  }
+}
+
+function render(box, text, i) {
+  box.textContent = "";
+  const lines = text.split("\n");
+  let buf = [], code = null;
+  const flush = () => { prose(box, buf.join("\n")); buf = []; };
+  const close = () => {
+    const w = box.appendChild(el("div", "code")), bar = w.appendChild(el("div", "cbar")), src = code.lines.join("\n");
+    bar.append(el("span", "", code.lang || "código"));
+    const add = (t, title, fn) => { const b = bar.appendChild(el("button", "", t)); b.type = "button"; b.title = title; b.onclick = () => fn(b); };
+    add("Copiar", "Copiar el código", b => navigator.clipboard.writeText(src).then(() => { b.textContent = "Copiado"; setTimeout(() => b.textContent = "Copiar", 1500); }));
+    add("Insertar", "Insertar donde está el cursor", () => post("insert", {code: src}));
+    add("Aplicar…", "Ver como cambio de lo seleccionado o de lo que adjuntaste, y aceptarlo o rechazarlo", () => post("apply", {code: src, i}));
+    w.appendChild(el("pre")).append(el("code", "", src));
+    code = null;
+  };
+  for (const ln of lines) {
+    const f = ln.match(/^\s*(`{3,})\s*([\w+#.-]*)/);
+    if (code && f && f[1].length >= code.n && !f[2]) close();
+    else if (!code && f) { flush(); code = {n: f[1].length, lang: f[2], lines: []}; }
+    else (code ? code.lines : buf).push(ln);
+  }
+  if (code) close(); else flush();
+}
+
+function draw() {
+  const log = $("log");
+  log.textContent = "";
+  live = null;
+  if (!state.connected) {
+    const b = el("button", "primary", "Conectar…");
+    b.onclick = () => post("connect");
+    const box = log.appendChild(el("div", "hello"));
+    box.append(el("p", "", "Conecta VS Code con tu Miolo. Necesitas su dirección y una clave, que se crea en Miolo: Menú → Configuración → Claves para programas."), b);
+  } else if (!state.messages.length)
+    log.appendChild(el("div", "hello")).append(el("p", "", "Pregunta lo que quieras o selecciona código y usa el menú Miolo del botón derecho. «Editar con instrucciones…» propone los cambios para que los revises."));
+  state.messages.forEach((m, i) => {
+    const box = log.appendChild(el("section", m.role));
+    if (m.files?.length) box.append(el("div", "files", "📎 " + m.files.join(", ")));
+    const body = box.appendChild(el("div", "body"));
+    if (m.role === "user") body.textContent = m.text; else render(body, m.text, i);
+    if (m.role === "assistant") box.append(el("div", "who", m.model));
+    if (state.busy && i === state.messages.length - 1) { live = {body, i, text: m.text}; if (!m.text) body.append(el("i", "", "Esperando…")); }
+  });
+  const chips = $("chips");
+  chips.textContent = "";
+  state.attached.forEach((t, i) => {
+    const c = chips.appendChild(el("span", "chip", t)), x = c.appendChild(el("button", "", "✕"));
+    x.type = "button"; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar " + t);
+    x.onclick = () => post("detach", {i});
+  });
+  $("go").textContent = state.busy ? "Parar" : "Enviar";
+  $("model").textContent = `${state.model} · ${state.where}`;
+  log.scrollTop = log.scrollHeight;
+}
+
+window.addEventListener("message", ({data: m}) => {
+  const log = $("log"), end = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  if (m.type === "state") { state = m; draw(); }
+  else if (m.type === "chunk" && live) {
+    live.text += m.text;
+    timer = timer || setTimeout(() => { timer = 0; if (live) { render(live.body, live.text, live.i); if (end) log.scrollTop = log.scrollHeight; } }, 60);
+  } else if (m.type === "notice" && live && !live.text) { live.body.textContent = ""; live.body.append(el("i", "", m.text)); }
+  else if (m.type === "error") { log.append(el("div", "error", m.text)); log.scrollTop = log.scrollHeight; }
+  else if (m.type === "restore") { if (!$("q").value) $("q").value = m.text; }
+  else if (m.type === "focus") $("q").focus();
+});
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  if (state.busy) return post("stop");
+  const text = $("q").value;
+  if (text.trim()) { $("q").value = ""; post("send", {text}); }
+};
+$("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!state.busy) $("form").requestSubmit(); } };
+$("addSel").onclick = () => post("attach", {file: false});
+$("addFile").onclick = () => post("attach", {file: true});
+$("model").onclick = () => post("model");
+post("ready");

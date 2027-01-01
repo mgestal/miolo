@@ -96,7 +96,8 @@ details.faq > :last-child{margin-bottom:12px}
     <li><a href="#preferencias"><span class="n">11</span>Apariencia y preferencias</a></li>
     <li><a href="#admin"><span class="n">12</span>Administración</a></li>
     <li><a href="#escritorio"><span class="n">13</span>Versión de escritorio</a></li>
-    <li><a href="#faq"><span class="n">14</span>Problemas frecuentes</a></li>
+    <li><a href="#vscode"><span class="n">14</span>VS Code y otros programas</a></li>
+    <li><a href="#faq"><span class="n">15</span>Problemas frecuentes</a></li>
   </ol>
 </nav>
 
@@ -546,6 +547,7 @@ details.faq > :last-child{margin-bottom:12px}
 <div class="tablewrap"><table>
   <tr><th>Acción</th><th>Usuario</th><th>Admin</th></tr>
   <tr><td>Conversar, carpetas, plantillas propias, exportar</td><td>✔</td><td>✔</td></tr>
+  <tr><td>Crear y borrar sus claves para programas</td><td>✔</td><td>✔</td></tr>
   <tr><td>Arrancar/detener el modelo local</td><td>✔</td><td>✔</td></tr>
   <tr><td>Elegir su propio modelo (local o en la nube)</td><td>✔</td><td>✔</td></tr>
   <tr><td>Fijar el modelo por defecto y el archivo del modelo local</td><td></td><td>✔</td></tr>
@@ -608,8 +610,59 @@ details.faq > :last-child{margin-bottom:12px}
 </section>
 
 <!-- ============================================================ 14 -->
+<section id="vscode">
+<h2><span class="n">14</span>VS Code y otros programas</h2>
+<p>Los modelos de Miolo también se pueden usar para programar desde <b>Visual Studio Code</b>. Hay dos formas, que se pueden combinar:</p>
+<ul>
+  <li><b>El plugin de Miolo:</b> chat y cambios en un archivo, que revisas antes de aplicarlos. Es lo más sencillo y funciona con cualquier modelo.</li>
+  <li><b>Cline</b>, una extensión gratuita de otros autores: un <i>agente</i> que busca en el proyecto, cambia varios archivos y ejecuta órdenes. Necesita un modelo capaz.</li>
+</ul>
+<h3>Crear una clave</h3>
+<p>En <span class="ui">Menú → ⚙ Configuración</span> → <span class="ui">Claves para programas…</span> escribe un nombre (por ejemplo, <i>VS Code del portátil</i>) y pulsa <span class="ui">Crear</span>. Cópiala en ese momento, porque no se vuelve a mostrar. Ahí está también la dirección de tu Miolo.</p>
+<figure><img src="img/34-claves-programas.png" alt="Ventana Claves para programas, con la dirección de Miolo y una clave recién creada" loading="lazy"><figcaption>La clave sólo se ve al crearla.</figcaption></figure>
+<ul>
+  <li>Crea una para cada programa: así puedes <span class="ui">Borrar</span> una sin tocar las demás.</li>
+  <li>La clave sólo sirve para preguntar. No da acceso a tus sesiones, tu memoria ni los ajustes, y las notas de memoria no se envían.</li>
+  <li>Las preguntas cuentan en tus estadísticas y gastan los mismos cupos que en la web.</li>
+  <li>Si el administrador restablece tu contraseña, tus claves se borran.</li>
+  <li>En Miolo de escritorio también puedes crear claves, para usar VS Code en ese mismo equipo. Miolo tiene que estar abierto.</li>
+</ul>
+<h3>El plugin de Miolo</h3>
+<p>Todavía no está en la tienda de VS Code: el <a href="https://github.com/mgestal/miolo/tree/main/vscode" target="_blank" rel="noopener">README del plugin</a> explica cómo instalarlo. Después, pulsa el icono de Miolo en la barra lateral, <span class="ui">Conectar…</span>, y pega la dirección y la clave. Fuera de tu red local, la dirección tiene que empezar por <code>https://</code>.</p>
+<figure><img src="img/35-vscode-chat.png" alt="VS Code con el chat de Miolo a la izquierda, que explica una función seleccionada" loading="lazy"><figcaption>Una explicación de lo seleccionado, con los botones de cada bloque de código.</figcaption></figure>
+<ul>
+  <li><b>Elegir el modelo:</b> pulsa su nombre, debajo de la caja de texto. Cada proyecto recuerda el suyo. 🏠 y 💻 son modelos de tus equipos; con ☁ el código sale a internet.</li>
+  <li><b>Preguntar:</b> <span class="ui">+ Selección</span> y <span class="ui">+ Archivo</span> adjuntan código a la pregunta. El modelo sólo ve lo que adjuntas.</li>
+  <li><b>Botón derecho → Miolo:</b> <span class="ui">Explicar</span>, <span class="ui">Buscar y corregir errores</span>, <span class="ui">Escribir pruebas</span> o <span class="ui">Preguntar sobre esto…</span>.</li>
+  <li><b>En cada bloque de código:</b> <span class="ui">Insertar</span> lo pone donde está el cursor. <span class="ui">Aplicar…</span> propone cambiar por él lo que esté seleccionado o, si no hay nada, lo que adjuntaste.</li>
+  <li><b>Editar con instrucciones</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>, o <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> en el Mac): selecciona código y di qué hay que cambiar. Sin selección, trabaja sobre el archivo entero.</li>
+</ul>
+<figure><img src="img/36-vscode-cambio.png" alt="Diferencias entre el archivo y el cambio propuesto, con los botones Aceptar y Rechazar" loading="lazy"><figcaption>Nada cambia hasta que aceptas, con ✓ arriba o en el aviso.</figcaption></figure>
+<p>Un cambio aceptado se puede deshacer con <kbd>Ctrl</kbd>+<kbd>Z</kbd> y el archivo no se guarda solo. Si has tocado el archivo entretanto, el cambio no se aplica y hay que volver a pedirlo.</p>
+<h3 id="cline">Cline, para trabajar como agente</h3>
+<p>Instala <b>Cline</b> desde las extensiones de VS Code. En su ⚙, rellena:</p>
+<div class="tablewrap"><table><tr><th>Campo</th><th>Qué poner</th></tr>
+  <tr><td>API Provider</td><td><code>OpenAI Compatible</code></td></tr>
+  <tr><td>Base URL</td><td>La dirección de tu Miolo terminada en <code>/api/v1</code>, p. ej. <code>https://mi-servidor/miolo/api/v1</code></td></tr>
+  <tr><td>OpenAI Compatible API Key</td><td>La clave creada en Miolo (<code>miolo_…</code>)</td></tr>
+  <tr><td>Model ID</td><td>Un modelo concreto, con su prefijo: <code>sp:</code> y su nombre para Spark, <code>local</code> para el modelo local, <code>or:…</code> para OpenRouter</td></tr>
+  <tr><td>Model Configuration → Context Window Size</td><td>El contexto real del modelo, que sale en <a href="#detalles">Detalles de los modelos</a>. Cline supone 128.000</td></tr>
+  <tr><td>Model Configuration → Supports Images</td><td>Desmárcalo si el modelo no ve imágenes</td></tr>
+</table></div>
+<p>Para ver los nombres exactos de los modelos, abre una terminal:</p>
+<p><code>curl -H "Authorization: Bearer miolo_TU_CLAVE" https://mi-servidor/miolo/api/v1/models</code></p>
+<ul>
+  <li><b>Qué modelo elegir:</b> uno grande, bueno con código y que admita <i>herramientas</i> (<i>tools</i>). El modelo pequeño de una Raspberry no sirve para esto.</li>
+  <li><b>Mejor Spark o un modelo local grande que la nube gratuita:</b> un agente hace muchas preguntas en cada tarea y agota pronto los cupos. Además, con la nube tu código sale a internet.</li>
+  <li><b>Evita los modelos automáticos</b> (<code>auto:…</code>) con Cline: pueden cambiar de modelo a mitad de una tarea.</li>
+  <li><b>Permisos:</b> revisa <span class="ui">Auto-approve</span>, encima de su caja de texto. Decide qué puede hacer Cline sin preguntarte, y de entrada puede editar archivos. Úsalo en proyectos con control de versiones.</li>
+</ul>
+<p>Otros programas que admitan una API compatible con OpenAI se conectan igual, con esa dirección y esa clave. Cline es un proyecto independiente: sus pantallas pueden cambiar (probado con la versión 4.1.30).</p>
+</section>
+
+<!-- ============================================================ 15 -->
 <section id="faq">
-<h2><span class="n">14</span>Problemas frecuentes</h2>
+<h2><span class="n">15</span>Problemas frecuentes</h2>
 <details class="faq"><summary>«Saturado» o «demasiadas peticiones» (error 429)</summary>
 <p>Los modelos gratuitos se comparten con mucha gente y a veces se saturan o agotan su cupo diario. La aplicación ya reintenta sola con otro modelo; si aun así falla, pulsa <span class="ui">Reintentar</span> pasado un minuto, o <span class="ui">Probar con otro modelo</span>.</p></details>
 <details class="faq"><summary>Mi pregunta pone «En cola»</summary>

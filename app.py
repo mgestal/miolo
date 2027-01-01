@@ -37,6 +37,7 @@ from pathlib import Path
 
 import catalog  # noqa: E402  (modelos que se pueden descargar desde la web)
 import engine  # noqa: E402  (arrancar y parar llama-server)
+import extapi  # noqa: E402  (API para programas externos: VS Code…)
 import hostinfo  # noqa: E402  (datos del equipo)
 import home  # noqa: E402  (🏠 equipos de casa: un escritorio presta su modelo al servidor)
 import keystore  # noqa: E402  (claves de los servicios en la nube)
@@ -1059,6 +1060,14 @@ sync_batches = deque(maxlen=5000)  # lotes ya recibidos (por si un equipo reinte
 SYNC_FIELDS = {"t": int, "source": str, "cloud": str, "kind": str, "selected": str, "model": str, "provider": str,
                "prompt": int, "completion": int, "ok": bool, "amount": (int, float), "neurons": (int, float),
                "error": str, "auto": str, "kf": str, "ttft": int, "dur": int, "id": str}
+
+
+def _write_private(path, text):
+    write_atomic(path, text)
+    chmod600(path)
+
+
+extapi.init(DATA_DIR / "api_keys.json", _write_private)  # claves personales para programas (VS Code…)
 
 
 def load_devices():
@@ -2531,6 +2540,91 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(sync_keys(self.body_json()))
         return self.send_error(404)
 
+    # -------- programas externos (VS Code, Continue…): API compatible con OpenAI, con clave personal (ver extapi.py)
+    def key_auth(self):
+        """Contexto de la persona dueña de la clave, o None. Nunca se usa la cookie: así otra web no puede preguntar."""
+        k = extapi.find(self.headers.get("Authorization"))
+        if not k:
+            return None
+        if DESKTOP:
+            user, role = desktop_user(), "admin"
+        else:
+            user, u = k["user"], load_users().get(k["user"])
+            if not u or u.get("must_change"):
+                return None
+            role = u["role"]
+            if access_entry(k["key"], user):
+                log_access(user, "entry", self.display_ip(), "Programa: " + k["name"])
+            touch_seen(user)
+        providers.act_as(user, role == "admin")
+        return {"user": user, "role": role, "real": user, "real_role": role, "as": None}
+
+    def v1_routes(self, p):
+        fail = lambda code, msg: self.send_json(extapi.error_obj(code, msg), code)  # noqa: E731
+        ctx = self.key_auth()
+        if not ctx:
+            return fail(401, "Clave de Miolo no válida: créala en Menú → Configuración → Claves para programas.")
+        if p == ["models"] and self.command == "GET":
+            return self.send_json({"object": "list", "data": self.v1_models()})
+        if p != ["chat", "completions"] or self.command != "POST":
+            return fail(404, "No existe: Miolo ofrece /models y /chat/completions.")
+        if int(self.headers.get("Content-Length") or 0) > 64_000_000:
+            return fail(413, "Envío demasiado grande.")
+        try:
+            b = self.body_json()
+            payload = extapi.payload_of(b)
+        except (ValueError, AttributeError) as e:
+            return fail(400, "La petición no es JSON válido." if isinstance(e, (json.JSONDecodeError, AttributeError)) else str(e))
+        act = str(b.get("model") or user_active(ctx["user"]))
+        bad = self.active_error(act)
+        if bad:
+            return fail(404, f"{act}: {bad}")
+        if act == "local" and llm_health() != "ok":
+            return fail(503, "El modelo local está detenido: arráncalo en Miolo con «Arrancar modelo».")
+        out = extapi.Sink(self, act, bool(b.get("stream")), bool((b.get("stream_options") or {}).get("include_usage")),
+                          self.headers.get("X-Miolo-Events") == "1")
+        self.ctx, self.wfile, self.sse_started = ctx, out, True  # la cabecera HTTP la manda «out»
+        try:
+            self.chat_with(act, payload, ctx)
+            out.finish()
+        except OSError:
+            pass  # el programa cerró la conexión
+        finally:
+            self.wfile = out.raw
+
+    @staticmethod
+    def v1_models():
+        """Lo que se puede elegir en 🤖 Modelos. `where`: cloud (sale a internet), own (equipos propios) o local."""
+        out = [{"id": x["key"], "name": x["name"], "owned_by": "miolo", "where": "own" if x.get("home") or x.get("only") else "cloud"}
+               for x in (router.public(q["id"]) for q in router.PROFILES if router.usable(q))
+               if not (DESKTOP and x.get("home") and not sync.user())]
+        if list_models():
+            cfg = load_config()
+            out.append({"id": "local", "name": modelname_local(cfg["model"]), "owned_by": "local", "where": "local",
+                        "context_length": cfg["ctx"]})
+        for prov in providers.installed():
+            out += [{"id": prov.prefix + m["id"], "name": m.get("name") or m["id"], "owned_by": prov.name,
+                     "where": "own" if prov.id == "sp" else "cloud", "context_length": m.get("context")} for m in prov.models()]
+        return [dict(x, object="model", created=0) for x in out]
+
+    def apikey_routes(self, p, ctx):
+        """Claves personales para programas: ver, crear (se enseña una sola vez) y borrar las de uno mismo."""
+        me = DESKTOP_USER if DESKTOP else ctx["user"]  # en el escritorio, las del equipo, se entre o no en un servidor
+        if p == ["api", "apikeys"] and self.command == "GET":
+            return self.send_json({"keys": extapi.listing(me)})
+        if ctx["as"]:
+            return self.err(403, "Cada persona gestiona sus propias claves.")
+        if p == ["api", "apikeys"] and self.command == "POST":
+            if not self.keys_channel_ok():
+                return self.err(403, "Por seguridad, las claves sólo se pueden crear con https://, por Tailscale o desde la red local.")
+            try:
+                return self.send_json({"key": extapi.create(me, self.body_json().get("name"))}, 201)
+            except ValueError as e:
+                return self.err(400, str(e))
+        if len(p) == 3 and self.command == "DELETE":
+            return self.send_json({"ok": True}) if extapi.revoke(me, p[2]) else self.err(404, "no existe")
+        return self.send_error(404)
+
     def account_routes(self, p):
         if DESKTOP:  # sin cuentas: sólo «quién soy»
             if p == ["api", "me"]:
@@ -2685,6 +2779,7 @@ class Handler(BaseHTTPRequestHandler):
                     save_users(u)
                 if "password" in b:
                     revoke_devices(name)  # contraseña restablecida: sus equipos tienen que volver a entrar
+                    extapi.revoke(name)
                 return self.send_json({"ok": True})
             if self.command == "DELETE":
                 if name == ctx["real"]:
@@ -2707,6 +2802,7 @@ class Handler(BaseHTTPRequestHandler):
                     save_users(u)
                 forget_seen(name)
                 revoke_devices(name)
+                extapi.revoke(name)
                 memory.delete_user(name)
                 set_user_model(name, None)
                 with auth_lock:  # cerrar sus sesiones de login y suplantaciones
@@ -2745,6 +2841,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True, "app": "miolo"})
         if not DESKTOP and p[:2] in (["api", "device"], ["api", "sync"], ["api", "share"]):
             return self.device_routes(p)
+        if p[:2] == ["api", "v1"]:
+            return self.v1_routes(p[2:])
         if self.command == "GET" and (not p or p == ["index.html"]):
             return self.serve_index()
         if self.command == "GET" and p and p[0] == "manual":
@@ -2807,6 +2905,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.err(404, "No hay cuentas en la versión de escritorio.")
             r = self.users_routes(p, ctx)
             return self.send_error(404) if r is False else None
+        if p[:2] == ["api", "apikeys"]:
+            return self.apikey_routes(p, ctx)
         if p[:2] == ["api", "home"]:
             if DESKTOP:
                 return self.home_desktop_routes(p)
@@ -3378,6 +3478,19 @@ class Handler(BaseHTTPRequestHandler):
             save_store(d)
         self.send_json(obj if p[1] == "projects" else session_summary(obj))
 
+    @staticmethod
+    def active_error(act):
+        """Por qué no se puede usar ese modelo («local», «auto:…» o «<proveedor>:<id>»), o None."""
+        prov, rid = providers.of(act)
+        if prov:
+            if not prov.available():
+                return f"{prov.name} no está configurado."
+            if not prov.find(rid):
+                return f"Ese modelo de {prov.name} no está disponible o no es gratuito."
+        elif not (act == "local" or router.profile_of(act) and router.usable(router.profile_of(act))):
+            return "modelo no válido"
+        return None
+
     def put_config(self):
         """El modelo elegido es de cada usuario. El admin, además, fija el modelo por defecto (as_default),
         el archivo del modelo local, contexto, hilos y auto-parada, y puede reiniciarlo."""
@@ -3391,16 +3504,9 @@ class Handler(BaseHTTPRequestHandler):
         act = None
         if "active" in b:
             act = str(b["active"])
-            prov, rid = providers.of(act)
-            if prov:
-                if not prov.available():
-                    return self.err(400, f"{prov.name} no está configurado.")
-                if not prov.find(rid):
-                    return self.err(400, f"Ese modelo de {prov.name} no está disponible o no es gratuito.")
-            elif router.profile_of(act) and router.usable(router.profile_of(act)):
-                pass
-            elif act != "local":
-                return self.err(400, "modelo no válido")
+            bad = self.active_error(act)
+            if bad:
+                return self.err(400, bad)
         with config_lock:
             cfg = load_config()
             old = dict(cfg)
@@ -3558,7 +3664,10 @@ class Handler(BaseHTTPRequestHandler):
         think = (payload.pop("chat_template_kwargs", None) or {}).get("enable_thinking")
         if not model.get("vision"):
             payload["messages"] = self.strip_images(payload.get("messages") or [])
-        return prov.build_body(model, payload, think), model, None
+        body = prov.build_body(model, payload, think)
+        # herramientas y cortes: sólo los piden los programas externos (api/v1)
+        body.update({k: payload[k] for k in ("tools", "tool_choice", "parallel_tool_calls", "stop") if payload.get(k) is not None})
+        return body, model, None
 
     def open_upstream(self, req, prov=None, body=None, timeout=900):
         """Abre la conexión con llama-server o el proveedor. Devuelve (respuesta, None) o (None, (código, mensaje)).
@@ -3803,7 +3912,10 @@ class Handler(BaseHTTPRequestHandler):
         self.sse_started = False
         payload = self.body_json()
         ctx = getattr(self, "ctx", None) or {}
-        active = user_active(ctx.get("user"))  # el modelo elegido por ese usuario (o el por defecto), nunca el que mande el navegador
+        # el modelo elegido por ese usuario (o el por defecto), nunca el que mande el navegador
+        return self.chat_with(user_active(ctx.get("user")), payload, ctx)
+
+    def chat_with(self, active, payload, ctx):
         prof = router.profile_of(active)
         if prof and prof.get("home") and DESKTOP:
             return self.home_remote_chat(payload, ctx)
@@ -3817,7 +3929,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             has_images = self.prepare_messages(payload, ctx)
         except ValueError as e:
-            return self.err(400, str(e))
+            return self.chat_error(400, str(e))
         try:
             if remote:
                 m = prov.find(rid) or {}
@@ -3864,8 +3976,8 @@ class Handler(BaseHTTPRequestHandler):
                 prov.after_chat()
             else:
                 if has_images and not local_vision():
-                    return self.err(400, "El modelo local no admite imágenes: le falta el proyector de visión (mmproj). "
-                                         "Descárgalo en 🤖 Modelos o elige un modelo con visión 👁.")
+                    return self.chat_error(400, "El modelo local no admite imágenes: le falta el proyector de visión (mmproj). "
+                                                "Descárgalo en 🤖 Modelos o elige un modelo con visión 👁.")
                 rec["_t0"] = time.time()
                 upstream, error = self.open_local(payload)
         except (BrokenPipeError, ConnectionResetError):
@@ -3891,8 +4003,8 @@ class Handler(BaseHTTPRequestHandler):
         búsqueda y notas de memoria) y la manda al servidor, que la pasa a un equipo de casa. La respuesta llega tal
         cual al navegador. El uso lo apunta el servidor (con el usuario de este equipo), no este equipo."""
         if not sync.user():
-            return self.err(409, "Para usar MyNetwork, conecta este equipo a tu servidor Miolo en "
-                                 "Menú → ⚙ Configuración → Servidor y cuenta.")
+            return self.chat_error(409, "Para usar MyNetwork, conecta este equipo a tu servidor Miolo en "
+                                        "Menú → ⚙ Configuración → Servidor y cuenta.")
         web = payload.pop("web", None)
         mem = payload.pop("memory", None)
         read_links = payload.pop("links", True) is not False
@@ -3900,7 +4012,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.prepare_messages(payload, ctx)
         except ValueError as e:
-            return self.err(400, str(e))
+            return self.chat_error(400, str(e))
         try:
             if read_links:
                 self.add_link_pages(payload, ctx, 40000)
@@ -4107,7 +4219,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             has_images = self.prepare_messages(payload, ctx)
         except ValueError as e:
-            return self.err(400, str(e))
+            return self.chat_error(400, str(e))
         think = bool((payload.get("chat_template_kwargs") or {}).get("enable_thinking"))
         think = True if prof in ("think",) else False if prof == "fast" else think
         payload["chat_template_kwargs"] = {"enable_thinking": think}
@@ -4130,6 +4242,8 @@ class Handler(BaseHTTPRequestHandler):
                 ctx.get("mem") or ("", "", None, None)  # ctx["mem"]: las del escritorio, ya puestas en la pregunta
             if mem_blk_l:  # pero sí cuentan para el contexto que hace falta (las 🔒 sólo van al local)
                 a["need_ctx"] += int(len(mem_blk_l) / 3.2)
+            if payload.get("tools"):
+                a["need_ctx"] += len(json.dumps(payload["tools"])) // 3
             if router.BY_ID[prof].get("consensus"):
                 cands = self.consensus_step(a, payload, ctx, prof)
             elif prof == router.HOME:
@@ -4205,7 +4319,8 @@ class Handler(BaseHTTPRequestHandler):
             first_error = first_error or error
             rec.update(error=error[0], model=rec["selected"])
             self.log_chat(rec)
-            if not local and not dev and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410) and not only):  # Spark: puede ser cosa de una sola cuenta
+            no_tools = payload.get("tools") and error[0] == 404  # no admite herramientas: para lo demás sigue valiendo
+            if not local and not dev and not no_tools and (error[0] in providers.RETRY_CODES or error[0] in (403, 404, 410) and not only):  # Spark: puede ser cosa de una sola cuenta
                 router.penalize(c["pid"], c["id"], error[0])
             try:
                 self.sse_send({"llm_notice": {"type": "auto_retry", "from": c["name"], "code": error[0]}})

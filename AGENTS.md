@@ -30,6 +30,7 @@
 - **[Enlaces y documentos](docs/product/features/F0008.enlaces-y-documentos.feature):** una persona pregunta sobre una página o un fichero.
 - **[Sincronización](docs/product/features/F0009.sincronizacion.feature):** una persona tiene sus sesiones en el servidor y en el escritorio.
 - **[Claves y proveedores](docs/product/features/F0010.claves-y-proveedores.feature):** el administrador decide qué servicios se usan.
+- **[Programas externos](docs/product/features/F0011.programas-externos.feature):** una persona usa sus modelos desde VS Code u otro programa.
 - **Otras, sin Feature:** búsqueda en internet, dictado, lectura en voz alta, imágenes, plantillas, estadísticas y exportación. El [README](README.md#funciones) las describe.
 - **Fuera de alcance:** modelos de pago, porque Miolo no debe gastar dinero, y abrir puertos en los equipos de casa, porque es un riesgo.
 - **Previsto:** consulta el [ROADMAP](ROADMAP.md).
@@ -44,6 +45,7 @@
 - **MyNetwork:** los modelos locales de los equipos con Miolo de escritorio que se comparten. No incluye Spark ni la nube.
 - **Nota 🔒:** nota de memoria que sólo puede ir a un modelo local. Spark no cuenta como local.
 - **Sesión:** una conversación. No la confundas con la sesión de acceso, que es la cookie.
+- **Clave de programa:** la que crea una persona para que un programa pregunte en su nombre. No es la clave de un proveedor.
 - **Servidor y escritorio:** los dos modos del mismo código. El servidor tiene varias personas; el escritorio, una sola y sin contraseña.
 
 ## Programación
@@ -54,6 +56,7 @@
 - **Interfaz:** un único `index.html` con HTML, CSS y JavaScript, sin compilar, porque así se edita y se despliega copiando un fichero.
 - **Modelo local:** llama.cpp, y también MLX en Mac, porque aprovechan el procesador y la gráfica de cada equipo.
 - **Escritorio:** PyInstaller, con Inno Setup en Windows y un `.dmg` en Mac, porque la persona no debe instalar Python.
+- **Plugin de VS Code:** JavaScript sin dependencias ni compilación, en `vscode/`, porque así se mantiene como la interfaz.
 - **Comandos:** `python3 app.py` arranca el proyecto y `python3 -m unittest discover -s tests -v` lo verifica.
 
 ### Arquitectura
@@ -67,12 +70,13 @@
 - **`memory.py`:** pone las notas delante de la última pregunta, porque así llama.cpp conserva la caché de lo anterior.
 - **`links.py`:** descarga páginas. Trata su texto como datos, porque una página puede contener instrucciones maliciosas.
 - **`keystore.py`:** guarda las claves en ficheros con permiso 600 en el servidor, y cifradas en el escritorio.
+- **`extapi.py`:** claves de programa y traducción a la API de OpenAI. No acepta la cookie, porque así otra web no puede preguntar en nombre de la persona.
 - **Datos:** ficheros JSON en `DATA_DIR`, porque son pocos usuarios y la copia de seguridad es una carpeta.
 - **Los demás módulos:** el [README](README.md#arquitectura) tiene el esquema y la lista completa.
 
 ### Requisitos
 
-- `B1` The system SHALL NOT devolver una clave de API al navegador. **Comprobación:** guarda una clave y búscala en todas las respuestas de la API.
+- `B1` The system SHALL NOT devolver al navegador la clave de un proveedor. **Comprobación:** guarda una clave y búscala en todas las respuestas de la API.
 - `B2` WHEN una petición modifica datos, the system SHALL exigir la sesión de acceso y la cabecera `X-LLM: 1`. **Comprobación:** repite la petición sin la cabecera.
 - `B3` The system SHALL funcionar en el servidor sin instalar paquetes de `pip`. **Comprobación:** arranca `app.py` con un Python recién instalado.
 - `B4` The system SHALL NOT enviar una nota 🔒 a la nube, a Spark ni a un equipo de otra persona. **Comprobación:** lee lo que recibe un proveedor falso.
@@ -97,7 +101,7 @@
 
 ### Verificación
 
-- **Código:** `python3 -m unittest discover -s tests -v` pasa.
+- **Código:** `python3 -m unittest discover -s tests -v` pasa y, si cambia el plugin, también `node --test test/` en `vscode/`.
 - **Interfaz:** no tiene pruebas automáticas. Ábrela en un navegador con un `DATA_DIR` y un `MIOLO_KEY_DIR` temporales.
 - **Comportamiento:** cada Escenario que cambia está comprobado, y la evidencia nombra su ID.
 - **Documentos:** coinciden con el código, también el [manual](manual/index.html) y sus capturas.

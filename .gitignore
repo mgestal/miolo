@@ -7,6 +7,8 @@ __pycache__/
 *.pyc
 *.bak*
 desktop/version.txt
+# Paquete del plugin de VS Code
+*.vsix
 # Instrucciones y contexto para agentes (sólo locales)
 CLAUDE.md
 contexto/

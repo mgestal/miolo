@@ -15,4 +15,4 @@
 > [!TIP]
 > El último resultado de cada persona o agente.
 
-- `@claude`: Spark tiene su propio apartado en 🤖 Modelos, y el proyecto está documentado con [AIDDbook](https://github.com/AIDDlabs/AIDDbook).
+- `@claude`: La rama `vscode` tiene el plugin de VS Code, las claves para programas y la API compatible con OpenAI. Está probada con modelos simulados, instalada en la Raspberry y sin fusionar con `main`.

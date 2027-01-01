@@ -1,0 +1,341 @@
+// Plugin de Miolo para VS Code: chat en la barra lateral y cambios que se revisan como un diff antes de aplicarlos.
+"use strict";
+const vscode = require("vscode");
+const crypto = require("crypto");
+const api = require("./api");
+const E = require("./edits");
+
+const SCHEME = "miolo-propuesta";
+const WHERE = {cloud: ["☁", "sale a internet"], own: ["🏠", "en tus equipos"], local: ["💻", "en el equipo de Miolo"]};
+let ctx, view;
+
+// ------------------------------------------------------------------ conexión y modelo
+// La dirección se guarda junto a la clave, en el almacén de secretos: un proyecto no puede cambiar adónde se envía.
+async function connection(ask = true) {
+  const c = await ctx.secrets.get("conexion");
+  if (c) return JSON.parse(c);
+  return ask ? connect() : null;
+}
+
+async function connect() {
+  const old = await connection(false);
+  const check = v => { try { api.normalizeUrl(v); } catch (e) { return e.message; } };
+  const url = await vscode.window.showInputBox({title: "Conectar con Miolo (1/2)", prompt: "Dirección de tu Miolo, como sale en Menú → Configuración → Claves para programas",
+    placeHolder: "https://mi-servidor/miolo/", value: old?.url, ignoreFocusOut: true, validateInput: v => v && check(v)});
+  if (!url) return null;
+  const key = await vscode.window.showInputBox({title: "Conectar con Miolo (2/2)", prompt: "Clave para programas creada en Miolo", placeHolder: "miolo_…", password: true, ignoreFocusOut: true});
+  if (!key) return null;
+  const conn = {url: api.normalizeUrl(url), key: key.trim()};
+  try {
+    const n = (await api.models(conn)).length;
+    await ctx.secrets.store("conexion", JSON.stringify(conn));
+    vscode.window.showInformationMessage(`Miolo: conexión correcta, ${n} modelos.`);
+  } catch (e) {
+    vscode.window.showErrorMessage("Miolo: " + e.message);
+    return null;
+  }
+  chat.refresh();
+  return conn;
+}
+
+/** El modelo elegido en este proyecto o, si no se ha elegido, el último que se eligió. */
+const model = () => ctx.workspaceState.get("modelo") || ctx.globalState.get("modelo") || {id: "auto:code", name: "Miolo Code", where: "cloud"};
+
+async function pickModel() {
+  const conn = await connection();
+  if (!conn) return;
+  const cur = model().id;
+  const load = api.models(conn).then(ms => {
+    const out = [];
+    let owner;
+    for (const m of ms) {
+      if (m.owned_by !== owner) out.push({label: owner = m.owned_by, kind: vscode.QuickPickItemKind.Separator});
+      const [icon, text] = WHERE[m.where] || WHERE.cloud;
+      out.push({label: `${icon} ${m.name}`, description: m.id === cur ? "✓ elegido" : "", m,
+        detail: text + (m.context_length ? ` · contexto de ${Math.round(m.context_length / 1000)}k` : "")});
+    }
+    return out;
+  });
+  load.catch(e => vscode.window.showErrorMessage("Miolo: " + e.message));
+  const it = await vscode.window.showQuickPick(load, {title: "Modelo para este proyecto", matchOnDetail: true}).then(x => x, () => null);
+  if (!it) return;
+  const m = {id: it.m.id, name: it.m.name, where: it.m.where, context: it.m.context_length};
+  await ctx.workspaceState.update("modelo", m);
+  await ctx.globalState.update("modelo", m);
+  chat.refresh();
+}
+
+/** Caracteres de archivo que caben en la pregunta: la mitad del contexto del modelo. */
+const budget = () => Math.min(120000, Math.round((model().context || 32000) * 1.5));
+
+// ------------------------------------------------------------------ código del editor
+const pathOf = doc => vscode.workspace.asRelativePath(doc.uri);
+
+async function allowed(doc) {
+  if (!E.SECRET.test(doc.uri.path)) return true;
+  return await vscode.window.showWarningMessage(`«${pathOf(doc)}» parece tener claves o contraseñas. ¿Enviarlo a ${model().name}?`, {modal: true}, "Enviar") === "Enviar";
+}
+
+function editor() {
+  const ed = vscode.window.activeTextEditor;
+  if (ed && ed.document.uri.scheme !== SCHEME) return ed;
+  vscode.window.showInformationMessage("Miolo: abre primero un archivo.");
+}
+
+/** Lo seleccionado o el archivo entero, para adjuntarlo a una pregunta. */
+async function attachment(wholeFile = false) {
+  const ed = editor();
+  if (!ed || !await allowed(ed.document)) return;
+  const doc = ed.document, sel = !wholeFile && !ed.selection.isEmpty, text = doc.getText(sel ? ed.selection : undefined);
+  if (!text.trim()) return void vscode.window.showInformationMessage("Miolo: el archivo está vacío.");
+  if (text.length > budget()) return void vscode.window.showWarningMessage(`Miolo: es demasiado largo para ${model().name}. Selecciona una parte.`);
+  const a = ed.selection.start.line + 1, b = ed.selection.end.line + 1;
+  return {path: pathOf(doc), lines: sel ? (a === b ? `línea ${a}` : `líneas ${a}-${b}`) : "", lang: doc.languageId, text, uri: doc.uri.toString()};
+}
+
+const attachmentText = a => `Archivo ${a.path}${a.lines ? ` (${a.lines})` : ""}:\n${E.fence(a.text, a.lang)}`;
+
+// ------------------------------------------------------------------ propuestas: un diff que se acepta o se rechaza
+const proposals = new Map();  // dirección del texto propuesto -> {doc, before, after}
+
+async function propose(doc, before, after) {
+  if (before === after) return void vscode.window.showInformationMessage("Miolo: el modelo no propone ningún cambio.");
+  const uri = vscode.Uri.from({scheme: SCHEME, path: "/" + doc.uri.path.split("/").pop(), query: crypto.randomUUID()});
+  proposals.set(uri.toString(), {doc: doc.uri, before, after});
+  await vscode.commands.executeCommand("vscode.diff", doc.uri, uri, `${pathOf(doc)}: cambio propuesto por Miolo`, {preview: false});
+  const pick = await vscode.window.showInformationMessage(`Miolo propone un cambio en ${pathOf(doc)}.`, "Aceptar", "Rechazar");
+  if (pick) await resolve(uri, pick === "Aceptar");
+}
+
+const diffTabs = key => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.input instanceof vscode.TabInputTextDiff && t.input.modified.toString() === key);
+
+async function resolve(uri, accept) {
+  uri = uri || vscode.window.activeTextEditor?.document.uri;
+  const key = uri?.toString(), p = proposals.get(key);
+  if (!p) return;
+  if (accept) {
+    const doc = await vscode.workspace.openTextDocument(p.doc);
+    if (doc.getText() !== p.before) return void vscode.window.showWarningMessage("Miolo: el archivo ha cambiado desde que se hizo la propuesta, así que no se aplica. Vuelve a pedirla.");
+    const we = new vscode.WorkspaceEdit();
+    we.replace(p.doc, new vscode.Range(doc.positionAt(0), doc.positionAt(p.before.length)), p.after);
+    if (!await vscode.workspace.applyEdit(we)) return void vscode.window.showErrorMessage("Miolo: no se pudo cambiar el archivo.");
+  }
+  proposals.delete(key);
+  await vscode.window.tabGroups.close(diffTabs(key));
+  if (accept) await vscode.window.showTextDocument(p.doc);
+}
+
+// ------------------------------------------------------------------ editar con instrucciones
+async function edit() {
+  const ed = editor();
+  if (!ed || !await connection() || !await allowed(ed.document)) return;
+  const doc = ed.document, before = doc.getText(), whole = ed.selection.isEmpty;
+  let range;
+  if (!whole) {  // líneas enteras, para que el modelo vea la sangría
+    const {start, end} = ed.selection, last = end.character === 0 && end.line > start.line ? end.line - 1 : end.line;
+    range = new vscode.Range(start.line, 0, last, doc.lineAt(last).text.length);
+  }
+  if ((whole ? before : doc.getText(range)).length > budget()) return void vscode.window.showWarningMessage(`Miolo: es demasiado largo para ${model().name}. Selecciona una parte.`);
+  const m = model();
+  const what = await vscode.window.showInputBox({title: whole ? `Editar ${pathOf(doc)}` : `Editar ${range.end.line - range.start.line + 1} líneas de ${pathOf(doc)}`,
+    prompt: `¿Qué hay que cambiar? Responde ${m.name} (${(WHERE[m.where] || WHERE.cloud)[1]}).`, placeHolder: "p. ej. Añade control de errores", ignoreFocusOut: true});
+  if (!what?.trim()) return;
+  let question;
+  if (whole) question = `Archivo ${pathOf(doc)}:\n${E.fence(before, doc.languageId)}\n\nCambio: ${what}`;
+  else {
+    const code = doc.getText(range), lines = before.split(/\r?\n/), c = E.around(lines, range.start.line, range.end.line, Math.min(12000, budget() - code.length));
+    question = `Archivo ${pathOf(doc)}.\n` + (c.before.trim() ? `\nAntes del fragmento (sólo como contexto):\n${E.fence(c.before, doc.languageId)}\n` : "") +
+      (c.after.trim() ? `\nDespués del fragmento (sólo como contexto):\n${E.fence(c.after, doc.languageId)}\n` : "") +
+      `\nFragmento que debes cambiar:\n${E.fence(code, doc.languageId)}\n\nCambio: ${what}`;
+  }
+  try {
+    const answer = await ask([{role: "system", content: whole ? E.EDIT_FILE : E.EDIT_SELECTION}, {role: "user", content: question}]);
+    if (answer == null) return;
+    const after = whole ? E.applyBlocks(before, E.blocksOf(answer))
+      : splice(doc, before, range, E.codeOf(answer, doc.languageId === "markdown"));
+    await propose(doc, before, after);
+  } catch (e) {
+    vscode.window.showErrorMessage("Miolo: " + e.message);
+  }
+}
+
+/** El texto del archivo con ese rango cambiado, con sus mismos finales de línea. */
+function splice(doc, before, range, code) {
+  code = code.replace(/\r?\n/g, doc.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n");
+  return before.slice(0, doc.offsetAt(range.start)) + code + before.slice(doc.offsetAt(range.end));
+}
+
+/** Pregunta con un aviso que se puede cancelar. Devuelve el texto, o null si se cancela. */
+async function ask(messages) {
+  const conn = await connection(), m = model();
+  return vscode.window.withProgress({location: vscode.ProgressLocation.Notification, title: `Miolo (${m.name})`, cancellable: true}, async (progress, token) => {
+    const ac = new AbortController();
+    token.onCancellationRequested(() => ac.abort());
+    let n = 0, t = 0;
+    const say = message => progress.report({message});
+    say("preguntando…");
+    try {
+      const r = await api.chat(conn, {model: m.id, messages, temperature: 0.2}, {notice: say, thinking: () => say("pensando…"),
+        text: s => { n += s.length; if (Date.now() - t > 300) { t = Date.now(); say(`escribiendo… ${n} caracteres`); } }}, ac.signal);
+      if (r.cut) throw new Error("La respuesta ha llegado cortada: no se propone ningún cambio. Selecciona menos código o usa otro modelo.");
+      return r.text;
+    } catch (e) {
+      if (ac.signal.aborted) return null;
+      throw e;
+    }
+  });
+}
+
+// ------------------------------------------------------------------ chat
+const chat = {
+  messages: [],     // {role, content (lo que se envía), text (lo que se ve), files, model, target}
+  attached: [],
+  abort: null,
+
+  post(type, data) { view?.webview.postMessage({type, ...data}); },
+
+  async refresh() {
+    const m = model(), [icon, where] = WHERE[m.where] || WHERE.cloud;
+    this.post("state", {connected: !!await connection(false), model: `${icon} ${m.name}`, where, busy: !!this.abort,
+      attached: this.attached.map(a => a.path + (a.lines ? ` (${a.lines})` : "")),
+      messages: this.messages.map(({role, text, files, model}) => ({role, text, files, model}))});
+  },
+
+  save() { ctx.workspaceState.update("chat", this.messages.slice(-40)); },
+
+  async attach(wholeFile) {
+    const a = await attachment(wholeFile);
+    if (a && !this.attached.some(x => x.uri === a.uri && x.text === a.text)) this.attached.push(a);
+    this.refresh();
+    return a;
+  },
+
+  async send(text) {
+    text = text.trim();
+    if (!text || this.abort) return;
+    const ac = this.abort = new AbortController();
+    const conn = await connection();
+    if (!conn) { this.abort = null; this.post("restore", {text}); return this.refresh(); }
+    const files = this.attached, m = model(), q = {role: "user", text, files: files.map(a => a.path + (a.lines ? ` (${a.lines})` : "")),
+      content: [...files.map(attachmentText), text].join("\n\n")};
+    const last = files[files.length - 1];
+    const answer = {role: "assistant", text: "", content: "", model: m.name, target: last && {uri: last.uri, text: last.text}};
+    this.attached = [];
+    this.messages.push(q, answer);
+    await this.refresh();
+    let error;
+    try {
+      const r = await api.chat(conn, {model: m.id, messages: [{role: "system", content: E.SYSTEM}, ...this.messages.slice(0, -1).map(({role, content}) => ({role, content}))]}, {
+        notice: t => this.post("notice", {text: t}), thinking: () => this.post("notice", {text: "Pensando…"}),
+        text: t => { answer.text += t; this.post("chunk", {text: t}); }}, ac.signal);
+      if (r.model) answer.model = `${m.name}: ${r.model}`;
+      if (r.cut) error = "La respuesta ha llegado cortada.";
+    } catch (e) {
+      if (!ac.signal.aborted) error = e.message;
+    }
+    if (this.messages[this.messages.length - 1] === answer) {  // si no, se ha empezado otra conversación
+      answer.content = answer.text;
+      if (!answer.text) {  // sin respuesta: la pregunta vuelve a la caja
+        this.messages.splice(-2);
+        this.attached = files;
+        this.post("restore", {text});
+      }
+      this.abort = null;
+      this.save();
+      await this.refresh();
+      if (error) this.post("error", {text: error});
+    }
+  },
+
+  stop() { this.abort?.abort(); },
+
+  clear() { this.stop(); this.abort = null; this.messages = []; this.attached = []; this.save(); this.refresh(); },
+
+  insert(code) {
+    const ed = editor();
+    if (ed) ed.edit(b => b.insert(ed.selection.active, code)).then(() => vscode.window.showTextDocument(ed.document, ed.viewColumn));
+  },
+
+  /** Propone cambiar por ese código lo que esté seleccionado o, si no hay nada, lo que se adjuntó a la pregunta. */
+  async apply(code, i) {
+    const ed = vscode.window.activeTextEditor, t = this.messages[i]?.target;
+    if (ed && ed.document.uri.scheme !== SCHEME && !ed.selection.isEmpty)
+      return propose(ed.document, ed.document.getText(), splice(ed.document, ed.document.getText(), ed.selection, code));
+    if (t) {
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.parse(t.uri)), before = doc.getText(), at = before.indexOf(t.text);
+      if (at >= 0 && before.indexOf(t.text, at + 1) < 0) {
+        const end = t.text.match(/\r?\n$/)?.[0] || "";
+        return propose(doc, before, splice(doc, before, new vscode.Range(doc.positionAt(at), doc.positionAt(at + t.text.length)), code.replace(/\r?\n$/, "") + end));
+      }
+    }
+    vscode.window.showInformationMessage("Miolo: selecciona en el editor el código que hay que cambiar y pulsa otra vez «Aplicar…».");
+  },
+
+  resolveWebviewView(v) {
+    view = v;
+    const media = vscode.Uri.joinPath(ctx.extensionUri, "media"), nonce = crypto.randomBytes(16).toString("hex"), w = v.webview;
+    w.options = {enableScripts: true, localResourceRoots: [media]};
+    w.onDidReceiveMessage(async m => {
+      try {
+        if (m.type === "ready") await this.refresh();
+        else if (m.type === "send") await this.send(String(m.text));
+        else if (m.type === "stop") this.stop();
+        else if (m.type === "attach") await this.attach(m.file);
+        else if (m.type === "detach") { this.attached.splice(m.i, 1); this.refresh(); }
+        else if (m.type === "model") await pickModel();
+        else if (m.type === "connect") await connect();
+        else if (m.type === "insert") this.insert(String(m.code));
+        else if (m.type === "apply") await this.apply(String(m.code), m.i);
+      } catch (e) { vscode.window.showErrorMessage("Miolo: " + e.message); }
+    });
+    v.onDidDispose(() => { view = null; });
+    const src = f => w.asWebviewUri(vscode.Uri.joinPath(media, f));
+    w.html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${w.cspSource}; script-src 'nonce-${nonce}'">
+<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="${src("chat.css")}"></head><body>
+<main id="log" aria-live="polite"></main>
+<form id="form"><div id="chips"></div>
+<textarea id="q" rows="3" placeholder="Pregunta a Miolo… (Intro envía, Mayús+Intro cambia de línea)" aria-label="Pregunta"></textarea>
+<div class="bar"><button type="button" id="addSel" title="Adjuntar lo seleccionado o, si no hay nada, el archivo abierto">+ Selección</button><button type="button" id="addFile" title="Adjuntar el archivo abierto entero">+ Archivo</button><button type="submit" id="go" class="primary">Enviar</button></div>
+<button type="button" id="model" class="link" title="Cambiar de modelo"></button></form>
+<script nonce="${nonce}" src="${src("chat.js")}"></script></body></html>`;
+  },
+};
+
+/** Órdenes del menú: adjuntan el código y hacen la pregunta. */
+const quick = question => async () => {
+  if (!await connection()) return;
+  if (chat.abort) return void vscode.window.showInformationMessage("Miolo: espera a que termine la respuesta en curso.");
+  const a = await attachment();
+  if (!a) return;
+  await vscode.commands.executeCommand("miolo.chat.focus");
+  if (question) chat.attached = [a];
+  else if (!chat.attached.some(x => x.uri === a.uri && x.text === a.text)) chat.attached.push(a);
+  if (question) return chat.send(question);
+  await chat.refresh();
+  chat.post("focus");
+};
+
+function activate(context) {
+  ctx = context;
+  chat.messages = ctx.workspaceState.get("chat") || [];
+  const cmd = (id, fn) => vscode.commands.registerCommand("miolo." + id, fn);
+  ctx.subscriptions.push(
+    vscode.window.registerWebviewViewProvider("miolo.chat", chat, {webviewOptions: {retainContextWhenHidden: true}}),
+    vscode.workspace.registerTextDocumentContentProvider(SCHEME, {provideTextDocumentContent: uri => proposals.get(uri.toString())?.after ?? ""}),
+    vscode.window.tabGroups.onDidChangeTabs(e => e.closed.forEach(t => { if (t.input instanceof vscode.TabInputTextDiff) proposals.delete(t.input.modified.toString()); })),
+    cmd("connect", connect),
+    cmd("disconnect", async () => { await ctx.secrets.delete("conexion"); chat.refresh(); }),
+    cmd("model", pickModel),
+    cmd("newChat", () => chat.clear()),
+    cmd("ask", quick()),
+    cmd("explain", quick("Explica qué hace este código y lo que no sea evidente.")),
+    cmd("fix", quick("Busca errores en este código. Explica cada uno en una línea y devuelve el código corregido completo en un solo bloque. Si no hay ninguno, dilo.")),
+    cmd("tests", quick("Escribe pruebas para este código con la biblioteca de pruebas habitual de su lenguaje. Cubre los casos límite.")),
+    cmd("edit", edit),
+    cmd("accept", uri => resolve(uri instanceof vscode.Uri && uri.scheme === SCHEME ? uri : null, true)),
+    cmd("reject", uri => resolve(uri instanceof vscode.Uri && uri.scheme === SCHEME ? uri : null, false)));
+  return {chat, proposals, setConnection: ctx.extensionMode === vscode.ExtensionMode.Test ? c => ctx.secrets.store("conexion", JSON.stringify(c)) : undefined};
+}
+
+module.exports = {activate, deactivate() { chat.stop(); }};

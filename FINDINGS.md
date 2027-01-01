@@ -12,6 +12,16 @@
 - **Encontrado por:** revisión de un agente.
 - **Efecto:** LM Studio, vLLM y un Ollama independiente pueden fallar. Sólo se han probado un Open WebUI real y servidores simulados.
 
+### Las herramientas de los programas externos no se han probado con proveedores reales
+
+- **Encontrado por:** pruebas de un agente con Cline y un modelo simulado.
+- **Efecto:** un modelo gratuito puede no admitir herramientas o usarlas mal. Gemini 3 puede fallar en el segundo paso, porque exige que el programa le devuelva una firma.
+
+### Los enlaces a un apartado del manual no llegan a su sitio
+
+- **Encontrado por:** abrir `manual/#vscode`, `#faq` y `#escritorio` en Chromium.
+- **Efecto:** la página se queda muy por encima del apartado. Puede deberse a las imágenes, que se cargan al bajar y no tienen su tamaño puesto.
+
 ### La interfaz no tiene pruebas automáticas
 
 - **Encontrado por:** revisión de un agente.

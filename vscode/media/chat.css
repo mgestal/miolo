@@ -1,0 +1,25 @@
+html,body{height:100%}
+body{display:flex;flex-direction:column;margin:0;padding:0;color:var(--vscode-foreground);font:var(--vscode-font-size)/1.45 var(--vscode-font-family)}
+#log{flex:1;overflow-y:auto;padding:8px 12px}
+section{margin:0 0 14px;overflow-wrap:anywhere}
+section.user .body{white-space:pre-wrap;background:var(--vscode-input-background);border-radius:6px;padding:6px 9px}
+p,ul,ol,h4{margin:0 0 8px}ul,ol{padding-left:20px}
+.who,.files,.hello{color:var(--vscode-descriptionForeground)}.who,.files{font-size:.88em}
+.code{border:1px solid var(--vscode-panel-border);border-radius:5px;margin:0 0 9px;overflow:hidden}
+.cbar{display:flex;flex-wrap:wrap;gap:2px;align-items:center;padding:2px 4px 2px 8px;background:var(--vscode-editorWidget-background);font-size:.88em}
+.cbar span{flex:1}
+pre{margin:0;padding:8px;overflow-x:auto;background:var(--vscode-textCodeBlock-background)}
+code{font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}
+pre code{background:none;padding:0}
+.error{color:var(--vscode-errorForeground);margin:0 0 10px}
+form{padding:8px 12px 10px;border-top:1px solid var(--vscode-panel-border)}
+textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border,transparent);border-radius:4px;padding:6px}
+.bar{display:flex;gap:6px;margin:6px 0}.bar .primary{margin-left:auto}
+button{font:inherit;cursor:pointer;border:0;border-radius:3px;padding:3px 8px;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
+.cbar button,.chip button{background:none;color:inherit;padding:2px 6px}
+.cbar button:hover,.chip button:hover{background:var(--vscode-toolbar-hoverBackground)}
+button.primary{color:var(--vscode-button-foreground);background:var(--vscode-button-background)}
+button.link{background:none;color:var(--vscode-descriptionForeground);padding:0;text-align:left}
+button.link:hover{color:var(--vscode-textLink-foreground)}
+button:focus-visible,textarea:focus{outline:1px solid var(--vscode-focusBorder);outline-offset:0}
+.chip{display:inline-block;margin:0 4px 5px 0;padding:1px 2px 1px 7px;border-radius:9px;font-size:.88em;color:var(--vscode-badge-foreground);background:var(--vscode-badge-background)}

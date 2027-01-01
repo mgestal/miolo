@@ -46,6 +46,7 @@ Siguen la estructura de [AIDDbook](https://github.com/AIDDlabs/AIDDbook). Tambi�
 - Límites de cada proveedor visibles en la web, una cola cuando se alcanza el límite por minuto y un modelo de reserva si el elegido está saturado.
 - Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas del equipo en el que se ejecuta (sistema, procesador, gráfica, RAM, uso de CPU y, según el equipo, temperatura o uso de la gráfica).
 - ⬇ Descarga de modelos locales desde la web: catálogo de GGUF de Hugging Face (0,8B a 35B) con una estimación de si cada uno irá fluido en ese equipo; la descarga se comprueba con SHA-256.
+- 🧩 **VS Code y otros programas**: un [plugin propio](vscode/README.md) con chat y cambios que se revisan antes de aplicarlos, y una API compatible con OpenAI (`/api/v1`) para extensiones como Cline. Cada persona crea sus claves y las borra cuando quiere.
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
 - 📦 **Exportar / importar la configuración** (memoria, carpetas, sesiones con sus imágenes, plantillas y, según quién exporte, las claves) en un fichero cifrado con contraseña; al importar se combina con lo que ya hay.
@@ -80,6 +81,8 @@ Navegador ──► Apache (/miolo/) ──► app.py (127.0.0.1:8090, servicio 
 | `router.py` | Miolo automático: perfiles, análisis de la pregunta y puntuación de los modelos (capacidad, velocidad aprendida, cupos) |
 | `links.py` | Lectura de enlaces: descarga segura (solo IP públicas, también tras redirecciones), texto de HTML/PDF y recorte por relevancia |
 | `memory.py` | Memoria personal: notas de cada usuario (`data/memory/<usuario>.json`), selección por relevancia y sugerencias |
+| `extapi.py` | API para programas externos: claves personales y traducción de las respuestas al formato de OpenAI |
+| `vscode/` | Plugin de VS Code (JavaScript, sin compilar). Tiene su propio [README](vscode/README.md) |
 | `index.html` | La aplicación web completa (HTML, CSS y JS en un solo fichero) |
 | `modelos.html` | Página «Detalles de los modelos» |
 | `manual/` | Manual de usuario con capturas |
@@ -327,6 +330,26 @@ python3 -m unittest discover -s tests -v
 ```
 
 Sólo usan la biblioteca estándar (también las ejecuta `pytest`, si está instalado) y no tocan nada real: carpeta de claves vacía y temporal, sin conexión a los proveedores. Cubren la memoria personal (notas que se envían, 🔒 locales, límite de tokens, sugerencias repetidas), los estados de cada proveedor, la elección de Miolo automático (cupo, enfriamiento tras un error) el inicio de sesión (contraseña, cookie y bloqueo tras 8 fallos) lo que llega al modelo local (las notas de memoria, delante de la última pregunta) y Miolo MyNetwork (un servidor y varios escritorios: permisos, notas 🔒, cola, arranque del modelo al llegar una pregunta y preguntas desde otro escritorio), con un Miolo aparte en un puerto libre y un llama.cpp falso. Las compilaciones de Windows y Mac las ejecutan antes de empaquetar: si alguna falla, no se publica la versión.
+
+Las del plugin de VS Code van aparte y necesitan Node.js:
+
+```bash
+cd vscode && node --test test/
+```
+
+## API para programas
+
+Compatible con la de OpenAI, en `https://TU-SERVIDOR/miolo/api/v1`. La clave se crea en Menú → ⚙ Configuración → Claves para programas y va en `Authorization: Bearer miolo_…`.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /models` | Modelos que puede usar esa persona. `where` dice dónde están: `local`, `own` (equipos propios) o `cloud` |
+| `POST /chat/completions` | Pregunta, con o sin `stream`. Admite `messages` (también con imágenes), `max_tokens`, `temperature`, `top_p`, `stop`, `tools`, `tool_choice`, `parallel_tool_calls` y `reasoning_effort`. Lo demás se ignora |
+
+- El modelo es uno de `/models`: `auto:code`, `local`, `sp:…`, `or:…`. Sin `model`, el que la persona tenga elegido en la web.
+- No se usan la memoria, las carpetas, los enlaces ni la búsqueda en internet (salvo el perfil `auto:research`, que siempre busca).
+- Con la cabecera `X-Miolo-Events: 1` se reciben también los avisos de Miolo (`llm_notice`, `llm_auto`…).
+- El uso cuenta en las estadísticas y los cupos, como en la web.
 
 ## Añadir otro proveedor
 

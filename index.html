@@ -238,6 +238,7 @@ dialog.mid{width:min(620px,96vw)}
 #spModels .spm{display:flex;gap:10px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:13px}#spModels .spm:first-child{border-top:0}
 #spModels .spm>b{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:400}#spModels label{font-weight:400;display:flex;gap:5px;align-items:center;white-space:nowrap;margin:0}#spModels input{width:auto;margin:0}
 #spTest.ok,#spMineMsg.ok,#spOptMsg.ok{color:var(--ok,#2e7d32)}
+.appk{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.appk span{min-width:0;overflow-wrap:anywhere}.appk small{display:block}
 .kf{display:flex;gap:6px}.kf input{flex:1;min-width:0}
 #keyState{font-size:12.5px;margin-left:6px}#keyState.on{color:var(--ok)}
 #profBtn.hasupd::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:2px}
@@ -695,6 +696,7 @@ footer .tools{gap:4px}
         <div id="mCfgSub" class="msub" hidden>
           <button id="mKeys" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves de servicios…</button>
           <button id="mSpark" hidden><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg><span id="mSparkTxt">Spark…</span></button>
+          <button id="mApps"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Claves para programas…</button>
           <button id="mSrv" hidden><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg>Servidor y cuenta…</button>
           <button id="mTg" hidden><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Avisos por Telegram…</button>
           <button id="mImp"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Importar configuración…</button>
@@ -879,6 +881,15 @@ footer .tools{gap:4px}
   <p class="help" id="keyHelp" style="margin-top:-6px"></p>
   <div class="kf"><input id="keyVal" type="password" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave" aria-label="Clave">
     <button type="button" class="primary" id="keySave">Guardar</button><button type="button" class="danger" id="keyDel">Borrar</button></div>
+  <div class="btns"><button value="close">Cerrar</button></div>
+</form></dialog>
+<dialog id="appsDlg" class="mid"><form method="dialog">
+  <h2>🧩 Claves para programas</h2>
+  <p class="help" style="margin-top:0">Con una clave, un programa como VS Code usa tus modelos de Miolo. Sólo sirve para preguntar: no da acceso a tus sesiones, tu memoria ni los ajustes. Crea una para cada programa. <a href="manual/#vscode" target="_blank" rel="noopener">Cómo se usa ↗</a></p>
+  <div class="row"><label for="appUrl">Dirección de Miolo</label><div class="kf"><input id="appUrl" readonly><button type="button" id="appUrlCopy">Copiar</button></div></div>
+  <div class="row"><label for="appName">Clave nueva</label><div class="kf"><input id="appName" maxlength="60" autocomplete="off" placeholder="Nombre, p. ej. VS Code del portátil"><button type="button" class="primary" id="appAdd">Crear</button></div></div>
+  <div class="row" id="appNew" hidden><label for="appKey">Cópiala ahora: no se vuelve a mostrar</label><div class="kf"><input id="appKey" readonly spellcheck="false"><button type="button" class="primary" id="appKeyCopy">Copiar</button></div></div>
+  <div id="appList"></div>
   <div class="btns"><button value="close">Cerrar</button></div>
 </form></dialog>
 <dialog id="sparkDlg" class="mid"><form method="dialog">
@@ -3313,6 +3324,7 @@ function applyRole(){
   $("mTg").hidden = me.role!=="admin" || !!me.desktop || !!me.as;
   $("mKeys").hidden = me.role!=="admin" || !!me.as;  // en el servidor, las claves de toda la web: sólo el administrador
   $("mSpark").hidden = !me.spark || !!me.as; $("mSparkTxt").textContent = (me.spark || "Spark") + "…";
+  $("mApps").hidden = !!me.as;
   $("mBack").hidden = !me.as;
   $("impbar").classList.toggle("show", !!me.as);
   $("impUser").textContent = me.as || ""; $("impReal").textContent = me.real;
@@ -3368,6 +3380,36 @@ $("keyDel").onclick = async () => {
   const r = await api("keys/" + encodeURIComponent(id), "DELETE");
   if (r.error) return uiAlert(r.error);
   await openKeys(id); refresh(); loadOrNames?.();
+};
+
+/* ---------- claves personales para programas (VS Code, Continue…) ---------- */
+$("mApps").onclick = () => { $("profDd").classList.remove("open"); openApps(); };
+async function openApps(){
+  const r = await api("apikeys");
+  if (r.error) return uiAlert(r.error);
+  $("appUrl").value = location.origin + location.pathname.replace(/[^/]*$/, "");
+  $("appList").innerHTML = r.keys.length ? r.keys.map(k => `<div class="appk"><span><b>${esc(k.name)}</b><small class="muted">Creada el ${new Date(k.created).toLocaleDateString("es-ES")} · ${k.seen ? "usada el " + new Date(k.seen).toLocaleDateString("es-ES") : "sin usar"}</small></span><button type="button" class="danger" data-k="${esc(k.id)}" data-n="${esc(k.name)}">Borrar</button></div>`).join("")
+    : '<p class="help">Todavía no has creado ninguna clave.</p>';
+  if (!$("appsDlg").open) $("appsDlg").showModal();
+}
+$("appsDlg").addEventListener("close", () => { $("appKey").value = ""; $("appNew").hidden = true; });
+$("appAdd").onclick = async () => {
+  const name = $("appName").value.trim();
+  if (!name) return $("appName").focus();
+  const r = await api("apikeys", "POST", {name});
+  if (r.error) return uiAlert(r.error);
+  $("appName").value = ""; $("appKey").value = r.key; $("appNew").hidden = false; $("appKey").select();
+  openApps();
+};
+$("appName").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); $("appAdd").click(); } });
+for (const [b, i] of [["appUrlCopy", "appUrl"], ["appKeyCopy", "appKey"]])
+  $(b).onclick = async () => { if (await copyText($(i).value)){ $(b).textContent = "Copiada ✓"; setTimeout(() => $(b).textContent = "Copiar", 1500); } else $(i).select(); };
+$("appList").onclick = async e => {
+  const b = e.target.closest("button[data-k]"); if (!b) return;
+  if (!await uiConfirm(`¿Borrar la clave «${b.dataset.n}»? El programa que la use dejará de funcionar.`, "Borrar", true)) return;
+  const r = await api("apikeys/" + encodeURIComponent(b.dataset.k), "DELETE");
+  if (r.error) return uiAlert(r.error);
+  openApps();
 };
 
 /* ---------- Spark: conexión (administrador o escritorio) y cuenta de cada persona ---------- */
