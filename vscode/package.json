@@ -2,7 +2,7 @@
   "name": "miolo-vscode",
   "displayName": "Miolo",
   "description": "Chat y edición de código con los modelos de tu servidor Miolo: locales, de casa y gratuitos en la nube.",
-  "version": "0.2.1",
+  "version": "0.5.0",
   "publisher": "mgestal",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/mgestal/miolo.git", "directory": "vscode"},
@@ -25,6 +25,7 @@
       {"command": "miolo.disconnect", "category": "Miolo", "title": "Desconectar y olvidar la clave"},
       {"command": "miolo.model", "category": "Miolo", "title": "Elegir modelo…", "icon": "$(hubot)"},
       {"command": "miolo.newChat", "category": "Miolo", "title": "Conversación nueva", "icon": "$(add)"},
+      {"command": "miolo.history", "category": "Miolo", "title": "Conversaciones anteriores…", "icon": "$(history)"},
       {"command": "miolo.ask", "category": "Miolo", "title": "Preguntar sobre esto…"},
       {"command": "miolo.explain", "category": "Miolo", "title": "Explicar"},
       {"command": "miolo.fix", "category": "Miolo", "title": "Buscar y corregir errores"},
@@ -49,7 +50,8 @@
       ],
       "view/title": [
         {"command": "miolo.newChat", "group": "navigation@1", "when": "view == miolo.chat"},
-        {"command": "miolo.model", "group": "navigation@2", "when": "view == miolo.chat"},
+        {"command": "miolo.history", "group": "navigation@2", "when": "view == miolo.chat"},
+        {"command": "miolo.model", "group": "navigation@3", "when": "view == miolo.chat"},
         {"command": "miolo.connect", "group": "2@1", "when": "view == miolo.chat"},
         {"command": "miolo.disconnect", "group": "2@2", "when": "view == miolo.chat"}
       ]

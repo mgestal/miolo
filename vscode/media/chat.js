@@ -65,6 +65,22 @@ function review() {
   return box;
 }
 
+const pic = src => { const i = el("img"); i.src = src; i.alt = "Imagen pegada"; return i; };
+
+/** La imagen en JPEG, con `max` píxeles de lado como mucho. */
+function shrink(img, max, quality) {
+  const k = Math.min(1, max / Math.max(img.width, img.height)), c = el("canvas"), g = c.getContext("2d");
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", quality);
+}
+
+function limits(l) {
+  const box = $("limits");
+  box.hidden = !l?.text;
+  box.textContent = l?.text || ""; box.title = l?.title || ""; box.className = l?.low ? "low" : "";
+}
+
 function draw() {
   const log = $("log");
   log.textContent = "";
@@ -79,18 +95,21 @@ function draw() {
   state.messages.forEach((m, i) => {
     const box = log.appendChild(el("section", m.role));
     if (m.files?.length) box.append(el("div", "files", "📎 " + m.files.join(", ")));
+    if (m.images?.length) { const p = box.appendChild(el("div", "pics")); for (const t of m.images) p.append(pic(t)); }
     const steps = m.role === "assistant" && box.appendChild(el("ul", "steps"));
     for (const t of m.steps || []) steps.append(el("li", "", t));
     const body = box.appendChild(el("div", "body"));
-    if (m.role === "user") body.textContent = m.text; else render(body, m.text, i);
-    if (m.role === "assistant") box.append(el("div", "who", m.model));
+    if (m.role === "user") { body.textContent = m.text; body.hidden = !m.text; } else render(body, m.text, i);
+    if (m.role === "assistant") box.append(el("div", "who", m.model + (m.requests > 1 ? ` · ${m.requests} peticiones` : "")));
     if (state.busy && i === state.messages.length - 1) { live = {body, steps, i, text: m.text, note: el("i", "", "Esperando…")}; body.after(live.note); if (state.review) live.note.replaceWith(review()); }
   });
   const chips = $("chips");
   chips.textContent = "";
   state.attached.forEach((t, i) => {
-    const c = chips.appendChild(el("span", "chip", t)), x = c.appendChild(el("button", "", "✕"));
-    x.type = "button"; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar " + t);
+    const name = t.thumb ? "la imagen" : t, c = chips.appendChild(el("span", "chip", t.thumb ? null : t));
+    if (t.thumb) c.append(pic(t.thumb));
+    const x = c.appendChild(el("button", "", "✕"));
+    x.type = "button"; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar " + name);
     x.onclick = () => post("detach", {i});
   });
   $("go").textContent = state.busy ? "Parar" : "Enviar";
@@ -98,6 +117,7 @@ function draw() {
   $("openFolder").hidden = !!state.folder;
   $("proj").checked = !!state.project;
   $("model").textContent = `${state.model} · ${state.where}`;
+  limits(state.limits);
   log.scrollTop = log.scrollHeight;
 }
 
@@ -112,6 +132,7 @@ window.addEventListener("message", ({data: m}) => {
   else if (m.type === "step" && live) { live.steps.append(el("li", "", m.text)); live.note.textContent = "Pensando…"; if (end) log.scrollTop = log.scrollHeight; }
   else if (m.type === "error") { log.append(el("div", "error", m.text)); log.scrollTop = log.scrollHeight; }
   else if (m.type === "restore") { if (!$("q").value) $("q").value = m.text; }
+  else if (m.type === "limits") { state.limits = m.limits; limits(m.limits); }
   else if (m.type === "focus") $("q").focus();
 });
 
@@ -119,9 +140,18 @@ $("form").onsubmit = e => {
   e.preventDefault();
   if (state.busy) return post("stop");
   const text = $("q").value;
-  if (text.trim()) { $("q").value = ""; post("send", {text}); }
+  if (text.trim() || state.attached.some(a => a.thumb)) { $("q").value = ""; post("send", {text}); }
 };
 $("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!state.busy) $("form").requestSubmit(); } };
+$("q").onpaste = async e => {
+  const pics = [...e.clipboardData.files].filter(f => f.type.startsWith("image/"));
+  if (!pics.length || e.clipboardData.getData("text/plain")) return;  // Word y Excel copian texto y, además, su imagen
+  e.preventDefault();
+  for (const f of pics) {
+    const img = await createImageBitmap(f).catch(() => null);
+    post("image", img ? {url: shrink(img, 1600, 0.85), thumb: shrink(img, 240, 0.7)} : {});
+  }
+};
 $("addSel").onclick = () => post("attach", {file: false});
 $("addFile").onclick = () => post("attach", {file: true});
 $("proj").onchange = () => post("project", {on: $("proj").checked});

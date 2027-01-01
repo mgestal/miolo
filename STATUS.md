@@ -15,4 +15,4 @@
 > [!TIP]
 > El último resultado de cada persona o agente.
 
-- `@claude`: La 2.0.16 lleva el plugin de VS Code, las claves para programas y la API compatible con OpenAI. El plugin 0.2.1 trabaja con el proyecto entero (SC0039 a SC0044), probado en VS Code para Linux con un modelo simulado y con `gemma4:31b` de Spark. La parte del servidor está instalada en la Raspberry.
+- `@claude`: La 2.0.16 lleva el plugin de VS Code, las claves para programas y la API compatible con OpenAI. El plugin trabaja con el proyecto entero (SC0039 a SC0044), probado en VS Code para Linux con un modelo simulado y con `gemma4:31b` de Spark. La parte del servidor está instalada en la Raspberry. El plugin 0.4.0 añade el historial de conversaciones (SC0045 y SC0046) y pegar imágenes (SC0047 a SC0049), y la 0.5.0 enseña las peticiones que quedan (SC0050 a SC0052), todo probado en VS Code para Linux y sin publicar.

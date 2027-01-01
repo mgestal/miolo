@@ -633,6 +633,9 @@ details.faq > :last-child{margin-bottom:12px}
 <ul>
   <li><b>Elegir el modelo:</b> pulsa su nombre, debajo de la caja de texto. Cada proyecto recuerda el suyo. 🏠 y 💻 son modelos de tus equipos; con ☁ el código sale a internet.</li>
   <li><b>Preguntar:</b> <span class="ui">+ Selección</span> y <span class="ui">+ Archivo</span> adjuntan código a la pregunta. Sin <span class="ui">Proyecto</span> marcado, el modelo sólo ve lo que adjuntas.</li>
+  <li><b>Imágenes:</b> pega una captura en la caja de texto con <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Cmd</kbd>+<kbd>V</kbd> en el Mac), hasta 4 por pregunta. El modelo tiene que ver imágenes: los automáticos buscan uno que pueda y, si el que has elegido no las ve, el plugin avisa. Al guardar la conversación queda sólo la miniatura: si la retomas otro día, pégala otra vez.</li>
+  <li><b>Peticiones que quedan:</b> salen debajo del modelo, y en otro color cuando quedan pocas. Pasa el ratón por encima para ver el límite por minuto y cuándo se renueva. Con «unas», la cifra la cuenta Miolo porque el proveedor no la da. Con un automático, es el cupo del modelo que respondió la última vez. Spark y los modelos de tus equipos no tienen límite. Más en <a href="#limites">límites de los modelos</a>.</li>
+  <li><b>Conversaciones:</b> <span class="ui">+</span>, arriba, empieza otra, y el reloj enseña las anteriores de esa carpeta. Elige una para seguir con ella o bórrala con la papelera. Se guardan en VS Code y no salen en la web: las 30 últimas, o menos si son muy largas.</li>
   <li><b>Botón derecho → Miolo:</b> <span class="ui">Explicar</span>, <span class="ui">Buscar y corregir errores</span>, <span class="ui">Escribir pruebas</span> o <span class="ui">Preguntar sobre esto…</span>.</li>
   <li><b>En cada bloque de código:</b> <span class="ui">Insertar</span> lo pone donde está el cursor. <span class="ui">Aplicar…</span> propone cambiar por él lo que esté seleccionado o, si no hay nada, lo que adjuntaste.</li>
   <li><b>Editar con instrucciones</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>, o <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> en el Mac): selecciona código y di qué hay que cambiar. Sin selección, trabaja sobre el archivo entero.</li>
@@ -661,6 +664,7 @@ details.faq > :last-child{margin-bottom:12px}
 </table></div>
 <p>Para ver los nombres exactos de los modelos, abre una terminal:</p>
 <p><code>curl -H "Authorization: Bearer miolo_TU_CLAVE" https://mi-servidor/miolo/api/v1/models</code></p>
+<p><code>/api/v1/limits?model=…</code>, con el identificador de un modelo, dice cuántas peticiones le quedan.</p>
 <ul>
   <li><b>Qué modelo elegir:</b> uno grande, bueno con código y que admita <i>herramientas</i> (<i>tools</i>). El modelo pequeño de una Raspberry no sirve para esto.</li>
   <li><b>Mejor Spark o un modelo local grande que la nube gratuita:</b> un agente hace muchas preguntas en cada tarea y agota pronto los cupos. Además, con la nube tu código sale a internet.</li>

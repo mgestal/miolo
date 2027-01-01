@@ -3,11 +3,14 @@
 Chat y edición de código con los modelos de tu [Miolo](https://github.com/mgestal/miolo): los de tus equipos, Spark y los gratuitos en la nube. Las claves de los proveedores se quedan en Miolo.
 
 - **Chat** en la barra lateral, con el código que adjuntes. Cada bloque de la respuesta se puede copiar, insertar o aplicar.
+- **Imágenes:** pégalas en la caja de texto, hasta 4 por pregunta. El modelo tiene que verlas; los automáticos buscan uno que pueda. En las conversaciones guardadas queda sólo la miniatura.
+- **Límites:** debajo del modelo sale lo que queda de su cupo, si Miolo lo sabe. Con «Proyecto», cada paso es una petición.
+- **Historial:** **+** empieza otra conversación y el reloj enseña las anteriores de esa carpeta, para retomarlas o borrarlas. Se guardan en VS Code, no en Miolo: las 30 últimas, o menos si son muy largas.
 - **Proyecto:** con esa casilla marcada, el modelo busca y lee en la carpeta abierta, propone cambios en varios archivos y ejecuta órdenes. El chat enseña cada paso. Aceptas o rechazas cada cambio y cada orden. Si no hay ninguna carpeta abierta, en su lugar sale **Abrir carpeta…**.
 - **Botón derecho → Miolo:** explicar, buscar errores, escribir pruebas o preguntar sobre lo seleccionado.
 - **Editar con instrucciones** (`Ctrl+Alt+M`, `Cmd+Alt+M` en Mac): dices qué cambiar y ves las diferencias. Nada cambia hasta que pulsas **Aceptar**.
 
-Cómo se conecta y se usa: [manual de Miolo, «VS Code y otros programas»](https://github.com/mgestal/miolo/blob/main/manual/index.html). Necesita Miolo 2.0.16 o posterior.
+Cómo se conecta y se usa: [manual de Miolo, «VS Code y otros programas»](https://github.com/mgestal/miolo/blob/main/manual/index.html). Necesita Miolo 2.0.16 o posterior; los límites y el aviso de modelos que no ven imágenes, la 2.0.17.
 
 ## Instalar
 
@@ -30,7 +33,7 @@ Si trabajas por SSH, instálalo también en el equipo remoto: VS Code lo ofrece 
 
 ## Qué se envía
 
-Sin «Proyecto», sólo el código que adjuntas o seleccionas, tu pregunta y el nombre del archivo. Con «Proyecto», además, la lista de archivos, lo que el modelo lea y lo que escriban las órdenes. Si el modelo está en internet, pide permiso la primera vez en cada proyecto. «Editar con instrucciones» añade las líneas de alrededor. Debajo de la caja de texto pone si el modelo elegido está en tus equipos o sale a internet. Con archivos que suelen tener contraseñas (`.env`, `*.key`…) pregunta antes.
+Sin «Proyecto», sólo el código y las imágenes que adjuntas o seleccionas, tu pregunta y el nombre del archivo. Con «Proyecto», además, la lista de archivos, lo que el modelo lea y lo que escriban las órdenes. Si el modelo está en internet, pide permiso la primera vez en cada proyecto. «Editar con instrucciones» añade las líneas de alrededor. Debajo de la caja de texto pone si el modelo elegido está en tus equipos o sale a internet. Con archivos que suelen tener contraseñas (`.env`, `*.key`…) pregunta antes.
 
 La dirección y la clave se guardan en el almacén de secretos de VS Code. La conversación, en el espacio de trabajo.
 

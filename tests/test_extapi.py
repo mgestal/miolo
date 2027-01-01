@@ -161,6 +161,18 @@ class ExtApi(unittest.TestCase):
         ms = {m["id"]: m for m in json.loads(call("v1/models", Authorization="Bearer " + self.key)[1])["data"]}
         self.assertEqual(ms["auto:code"]["where"], "cloud")
         self.assertEqual(ms["sp:coder-30b"]["where"], "own")
+        self.assertIs(ms["sp:coder-30b"]["vision"], False)
+        self.assertNotIn("vision", ms["auto:code"])  # un automático elige uno que las vea
+
+    def test_limits(self):
+        get = lambda m: call("v1/limits?model=" + m, Authorization="Bearer " + self.key)  # noqa: E731
+        self.assertEqual(call("v1/limits?model=local")[0], 401)
+        self.assertEqual(get("no-existe")[0], 404)
+        self.assertEqual(get("kl:x")[0], 404)  # desinstalado
+        self.assertTrue(json.loads(get("local")[1])["unlimited"])
+        self.assertTrue(json.loads(get("sp:coder-30b")[1])["unlimited"])
+        self.assertTrue(json.loads(get("auto:spark")[1])["unlimited"])
+        self.assertEqual(json.loads(get("auto:code")[1]), {"object": "limits", "model": "auto:code", "auto": True})
 
     def test_stream_is_pure_openai(self):
         code, raw, ctype = self.ask(stream=True)

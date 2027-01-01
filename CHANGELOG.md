@@ -2,6 +2,13 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
+## 2.0.17
+
+- **Historial en el plugin de VS Code**: al empezar una conversación, la anterior ya no se pierde. El reloj de arriba del chat enseña las de esa carpeta, hasta 30, para retomarlas o borrarlas. Se guardan en VS Code, no en el servidor.
+- **Pegar imágenes en el plugin de VS Code**: con Ctrl+V (Cmd+V en el Mac) en la caja de texto, hasta 4 por pregunta. Hace falta un modelo que vea imágenes: los automáticos buscan uno y, si el que has elegido no las ve, el plugin avisa.
+- **Peticiones que quedan, en el plugin de VS Code**: debajo del modelo se ve lo que queda de su cupo, y cambia de color cuando queda poco. Al pasar el ratón salen el límite por minuto y cuándo se renueva. Con Miolo automático es el del modelo que respondió. Cada respuesta dice cuántas peticiones ha gastado, si es más de una.
+- **API para programas**: `/api/v1/models` dice qué modelos ven imágenes (`vision`) y `/api/v1/limits?model=…` cuántas peticiones quedan.
+
 ## 2.0.16 (1 de enero de 2027)
 
 - **Plugin de VS Code** (carpeta `vscode/`): chat en la barra lateral con los modelos de Miolo y «Editar con instrucciones», que enseña cada cambio para que lo aceptes o lo rechaces. Explica código, busca errores y escribe pruebas desde el botón derecho.

@@ -13,12 +13,14 @@ disponibles según:
 Devuelve una lista ordenada de candidatos: si el primero falla antes de empezar a responder, se prueba el
 siguiente. No es sólo un mecanismo de reserva: la elección se hace para cada pregunta.
 """
+import datetime
 import json
 import math
 import re
 import statistics
 import threading
 import time
+from zoneinfo import ZoneInfo
 
 import keystore
 import providers
@@ -489,6 +491,36 @@ def quota(prov, mid):
     except Exception as e:
         print("router quota:", type(e).__name__, e)
     return None
+
+
+def _next_midnight(tz):
+    """Cuándo empieza el día siguiente en esa zona horaria (segundos), o None si no se conoce la zona."""
+    try:
+        z = ZoneInfo(tz)
+    except Exception:  # Windows sin tzdata
+        if tz != "UTC":
+            return None
+        z = datetime.timezone.utc
+    d = datetime.datetime.now(z).date() + datetime.timedelta(days=1)
+    return int(datetime.datetime(d.year, d.month, d.day, tzinfo=z).timestamp())
+
+
+def limits(prov, mid):
+    """Límites de peticiones de un modelo de la nube, para los programas externos. Lo que no se sabe va como None.
+    `estimated`: lo cuenta Miolo, porque el proveedor no lo dice; lo gastado fuera de Miolo no se ve.
+    `used_today` sólo va si no se conoce el cupo de ese modelo (Gemini, mientras nadie lo escriba)."""
+    q = quota(prov, mid)
+    out = {"remaining": None, "limit": None, "unit": "requests", "window": None, "resets_at": None, "estimated": False,
+           "per_minute": prov.rpm_limit_for(mid)}
+    if q:
+        window = "hour" if q.get("hourly") else "24h" if q.get("rolling") or prov.id == "gq" else "day"  # Groq: 24 h, también antes de que lo diga
+        out.update(remaining=round(q["rem"]), limit=q["lim"], window=window,
+                   unit={"neuronas": "neurons", "tokens": "tokens"}.get(q["unit"], "requests"),
+                   resets_at=_next_midnight(prov.daily_reset_tz) if window == "day" else None,
+                   estimated=prov.id in ("cf", "kl") or not prov.usage(mid=mid))
+    elif prov.limits_per_model:
+        out["used_today"] = Ctx.daily_count(prov.id, mid, prov.daily_reset_tz)
+    return out
 
 
 def quota_left(prov, mid):

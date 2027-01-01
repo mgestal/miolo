@@ -1,5 +1,6 @@
 """☁️ Proveedores (automático / sólo a mano / desinstalado) y elección de Miolo automático."""
 import json
+import time
 import unittest
 
 import _env  # noqa: F401  (debe ir antes que los módulos de Miolo)
@@ -35,6 +36,29 @@ def setUpModule():
     for p in providers.PROVIDERS.values():  # los reales no cuentan (ni se conectan): Kilo, p. ej., no necesita clave
         p.available = lambda: False
     router.init(lambda: [], lambda pid, mid, tz: 0, lambda: None, lambda: {"ready": False})
+
+
+class Limits(unittest.TestCase):
+    """Lo que se dice a los programas externos de los límites de un modelo."""
+    def test_told_by_the_provider(self):
+        d = router.limits(Fake("zz", left=4), "modelo-a")
+        self.assertEqual((d["remaining"], d["limit"], d["window"], d["estimated"], d["per_minute"]), (4, 15, "day", False, None))
+        self.assertTrue(0 < d["resets_at"] - time.time() <= 86400)
+
+    def test_counted_by_miolo(self):
+        p = Fake("zz")
+        p.limits_per_model, p.limits = True, {"modelo-a": {"rpd": 250, "rpm": 10}}
+        d = router.limits(p, "modelo-a")
+        self.assertEqual((d["remaining"], d["limit"], d["estimated"], d["per_minute"]), (250, 250, True, 10))
+
+    def test_unknown(self):
+        p = Fake("zz")
+        p.rpm_limit = 40
+        d = router.limits(p, "modelo-a")
+        self.assertEqual((d["remaining"], d["limit"], d["resets_at"], d["per_minute"]), (None, None, None, 40))
+        self.assertNotIn("used_today", d)
+        p.limits_per_model = True
+        self.assertEqual(router.limits(p, "modelo-a")["used_today"], 0)
 
 
 def keys(a):

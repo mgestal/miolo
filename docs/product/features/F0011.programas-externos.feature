@@ -103,3 +103,61 @@ Característica: Programas externos
       Cuando el modelo quiere ejecutar una orden
       Entonces la persona la ve entera y decide si se ejecuta
       Y se ejecuta en el equipo donde está el código
+
+  Regla: Las imágenes pegadas en VS Code sólo deben ir a modelos que las vean
+
+    @SC0047
+    Escenario: Pegar una imagen
+      Dado una imagen en el portapapeles
+      Cuando la persona la pega en la caja de texto
+      Entonces ve una miniatura que puede quitar
+      Y el modelo recibe la imagen con la pregunta
+
+    @SC0048
+    Escenario: Modelo que no ve imágenes
+      Dado una imagen adjunta y un modelo que no admite imágenes
+      Cuando la persona envía la pregunta
+      Entonces el plugin avisa y no la envía
+
+    @SC0049
+    Escenario: Imagen de una conversación guardada
+      Dado una conversación con una imagen
+      Cuando se guarda
+      Entonces queda la miniatura y no la imagen entera
+      Y al retomarla el modelo sabe que ya no la tiene
+
+  Regla: El chat de VS Code debe decir cuántas peticiones quedan, si se sabe
+
+    @SC0050
+    Escenario: Modelo con cupo
+      Dado un modelo de la nube con un cupo conocido
+      Cuando la persona lo elige o termina una respuesta
+      Entonces ve cuántas peticiones quedan y si la cifra es aproximada
+      Y el aviso cambia de color cuando quedan pocas
+
+    @SC0051
+    Escenario: Modelo automático
+      Dado un modelo automático de la nube
+      Cuando responde
+      Entonces el cupo que se ve es el del modelo que ha respondido
+
+    @SC0052
+    Escenario: Modelo sin cupo
+      Dado un modelo de Spark o de los equipos de la persona
+      Cuando la persona lo elige
+      Entonces ve que no tiene límite de peticiones
+
+  Regla: El plugin de VS Code no debe perder conversaciones al empezar otra
+
+    @SC0045
+    Escenario: Volver a una conversación anterior
+      Dado una conversación en el chat de una carpeta
+      Cuando la persona empieza otra
+      Entonces la anterior queda en el historial de esa carpeta
+      Y puede retomarla o borrarla
+
+    @SC0046
+    Escenario: Historial lleno
+      Dado 30 conversaciones en el historial de una carpeta
+      Cuando se guarda otra
+      Entonces se quita la más antigua

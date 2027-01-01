@@ -5,6 +5,9 @@ const crypto = require("crypto");
 const api = require("./api");
 const E = require("./edits");
 const agent = require("./agent");
+const H = require("./history");
+const I = require("./images");
+const L = require("./limits");
 const P = require("./project");
 
 const SCHEME = "miolo-propuesta";
@@ -37,6 +40,7 @@ async function connect() {
     return null;
   }
   chat.refresh();
+  chat.updateLimits();
   return conn;
 }
 
@@ -65,6 +69,7 @@ async function pickModel() {
   await ctx.workspaceState.update("modelo", m);
   await ctx.globalState.update("modelo", m);
   chat.refresh();
+  chat.updateLimits();
 }
 
 /** Caracteres de archivo que caben en la pregunta: la mitad del contexto del modelo. */
@@ -208,16 +213,20 @@ async function ask(messages) {
     } catch (e) {
       if (ac.signal.aborted) return null;
       throw e;
+    } finally {
+      chat.updateLimits();
     }
   });
 }
 
 // ------------------------------------------------------------------ chat
 const chat = {
-  messages: [],     // {role, content (lo que se envía), text (lo que se ve), files, model, target, steps (lo que ha hecho en el proyecto)}
+  messages: [],     // {role, content (lo que se envía), text (lo que se ve), files, images, model, target, steps (lo que ha hecho en el proyecto), requests (peticiones gastadas)}
   attached: [],
   abort: null,
   review: null,     // {uri, text}: cambio que espera una decisión; en el chat salen los botones
+  limits: null,     // {id, text, title, low}: lo que queda del cupo de ese modelo
+  picked: null,     // {id, key}: el último modelo que eligió ese automático
   secrets: new Set(), commands: new Set(),  // permisos dados en esta conversación
 
   /** ¿Puede usar el proyecto? Un consenso no: cada modelo pediría cosas distintas. */
@@ -236,12 +245,21 @@ const chat = {
 
   async refresh() {
     const m = model(), [icon, where] = WHERE[m.where] || WHERE.cloud;
-    this.post("state", {connected: !!await connection(false), model: `${icon} ${m.name}`, where, busy: !!this.abort, folder: agent.available(), project: this.project(), review: this.review?.text,
-      attached: this.attached.map(a => a.path + (a.lines ? ` (${a.lines})` : "")),
-      messages: this.messages.map(({role, text, files, model, steps}) => ({role, text, files, model, steps}))});
+    this.post("state", {connected: !!await connection(false), model: `${icon} ${m.name}`, where, limits: this.limits?.id === m.id ? this.limits : null, busy: !!this.abort, folder: agent.available(), project: this.project(), review: this.review?.text,
+      attached: this.attached.map(a => a.thumb ? {thumb: a.thumb} : a.path + (a.lines ? ` (${a.lines})` : "")),
+      messages: this.messages.map(({role, text, files, images, model, steps, requests}) => ({role, text, files, requests, images: images?.map(i => i.thumb), model, steps}))});
   },
 
-  save() { ctx.workspaceState.update("chat", this.messages.slice(-40)); },
+  /** Pregunta a Miolo cuánto queda del cupo. Si falla no se avisa: es sólo un dato más. */
+  async updateLimits() {
+    const m = model(), key = this.picked?.id === m.id ? this.picked.key : null, conn = await connection(false);
+    const d = conn && await api.limits(conn, key || m.id, AbortSignal.timeout(10000)).catch(() => null);
+    if (model().id !== m.id) return;  // mientras tanto se ha elegido otro
+    this.limits = {id: m.id, ...L.describe(d, !!key && key !== m.id)};
+    this.post("limits", {limits: this.limits});
+  },
+
+  save() { ctx.workspaceState.update("chat", I.stored(this.messages.slice(-40))); },
 
   async attach(wholeFile) {
     const a = await attachment(wholeFile);
@@ -255,7 +273,8 @@ const chat = {
     const messages = [{role: "system", content: E.SYSTEM + (tools ? agent.system() : "")}];
     let steps = "";
     for (const x of this.messages.slice(0, -1)) {  // lo que hizo antes va con la pregunta: en su respuesta, el modelo lo imitaría sin hacerlo
-      messages.push({role: x.role, content: (x.role === "user" && steps ? `(En la respuesta anterior hiciste esto:\n${steps})\n\n` : "") + (x.content || "(Sin texto.)")});
+      const text = (x.role === "user" && steps ? `(En la respuesta anterior hiciste esto:\n${steps})\n\n` : "") + (x.content || (x.images ? "" : "(Sin texto.)"));
+      messages.push({role: x.role, content: I.content(text, x.images)});
       if (x.role === "assistant") steps = (x.steps || []).join("\n");
     }
     const act = tools && agent.session({model: m, budget: budget(), secrets: this.secrets, commands: this.commands, signal,
@@ -267,6 +286,7 @@ const chat = {
     for (let n = 0; ; n++) {
       let r;
       const q = {messages, tools: tools ? agent.tools() : undefined};
+      answer.requests = n + 1;
       try {
         r = await api.chat(conn, {...q, model: id}, on, signal);
       } catch (e) {
@@ -275,6 +295,7 @@ const chat = {
         id = m.id;  // el que había elegido el automático ya no responde: que elija otro
         r = await api.chat(conn, {...q, model: id}, on, signal);
       }
+      if (r.key) this.picked = {id: m.id, key: r.key};
       if (r.model) answer.model = `${m.name}: ${r.model}`;
       if (!r.calls.length || !tools) return r.cut ? "La respuesta ha llegado cortada." : answer.text ? "" : "El modelo ha terminado sin escribir una respuesta.";
       if (n + 1 >= agent.STEPS) return `Me he parado tras ${agent.STEPS} pasos. Escribe «sigue» para continuar.`;
@@ -292,11 +313,19 @@ const chat = {
 
   async send(text, project = this.project()) {
     text = text.trim();
-    if (!text || this.abort) return;
+    const images = this.attached.filter(a => a.thumb);
+    if (!text && !images.length || this.abort) return;
     const ac = this.abort = new AbortController();
     const conn = await connection();
     if (!conn) { this.abort = null; this.post("restore", {text}); return this.refresh(); }
-    const files = this.attached, m = model(), q = {role: "user", text, files: files.map(a => a.path + (a.lines ? ` (${a.lines})` : "")),
+    const all = this.attached, files = all.filter(a => !a.thumb), m = model();
+    if (images.length && (await api.models(conn, ac.signal).catch(() => [])).find(x => x.id === m.id)?.vision === false) {
+      this.abort = null;
+      this.post("restore", {text});
+      await this.refresh();
+      return this.post("error", {text: `${m.name} no ve imágenes: elige otro modelo o quita la imagen.`});
+    }
+    const q = {role: "user", text, when: Date.now(), ...(images.length && {images}), files: files.map(a => a.path + (a.lines ? ` (${a.lines})` : "")),
       content: [...files.map(attachmentText), text].join("\n\n")};
     const last = files[files.length - 1];
     const answer = {role: "assistant", text: "", content: "", model: m.name, steps: [], target: last && {uri: last.uri, text: last.text}};
@@ -313,7 +342,7 @@ const chat = {
       answer.content = answer.text = answer.text.trimEnd();
       if (!answer.text && !answer.steps.length) {  // sin respuesta: la pregunta vuelve a la caja
         this.messages.splice(-2);
-        this.attached = files;
+        this.attached = all;
         this.post("restore", {text});
       }
       this.abort = null;
@@ -321,11 +350,53 @@ const chat = {
       await this.refresh();
       if (error) this.post("error", {text: error});
     }
+    this.updateLimits();
+    if (m.where === "cloud") setTimeout(() => this.updateLimits(), 7000);  // OpenRouter tarda unos segundos en contarla
   },
 
   stop() { this.abort?.abort(); },
 
-  clear() { this.stop(); this.abort = null; this.messages = []; this.attached = []; this.secrets.clear(); this.commands.clear(); this.save(); this.refresh(); },
+  /** Guarda la conversación actual en el historial y abre otra: vacía o una de las anteriores. */
+  async change(messages = []) {
+    const old = this.messages, last = old[old.length - 1];
+    this.stop();
+    if (this.abort && last) last.content = last.text = last.text.trimEnd();  // respuesta a medias
+    this.abort = null; this.messages = messages; this.attached = [];
+    this.secrets.clear(); this.commands.clear();
+    await ctx.workspaceState.update("historial", H.add(this.without(messages), I.stored(old.slice(-40))));
+    this.save();
+    this.refresh();
+  },
+
+  /** El historial sin esa conversación. Se compara la fecha: VS Code devuelve copias. */
+  without(messages) { return (ctx.workspaceState.get("historial") || []).filter(x => H.when(x) !== H.when(messages) || !messages.length); },
+
+  /** Lista de conversaciones anteriores, para abrirlas o borrarlas. */
+  history() {
+    const list = () => ctx.workspaceState.get("historial") || [];
+    if (!list().length) return void vscode.window.showInformationMessage("Miolo: no hay conversaciones anteriores en esta carpeta.");
+    const pick = vscode.window.createQuickPick(), trash = {iconPath: new vscode.ThemeIcon("trash"), tooltip: "Borrar"};
+    const fill = () => {
+      pick.items = list().map(messages => ({label: H.title(messages), messages, buttons: [trash],
+        description: H.when(messages) ? new Date(H.when(messages)).toLocaleString("es", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit"}) : ""}));
+    };
+    pick.title = "Conversaciones anteriores";
+    pick.placeholder = "Elige una para seguir con ella";
+    pick.onDidTriggerItemButton(async ({item}) => {
+      await ctx.workspaceState.update("historial", this.without(item.messages));
+      if (list().length) fill(); else pick.hide();
+    });
+    pick.onDidAccept(async () => {
+      const it = pick.selectedItems[0];
+      pick.hide();
+      if (!it) return;
+      await this.change(it.messages);
+      await vscode.commands.executeCommand("miolo.chat.focus");
+    });
+    pick.onDidHide(() => pick.dispose());
+    fill();
+    pick.show();
+  },
 
   insert(code) {
     const ed = editor();
@@ -353,11 +424,16 @@ const chat = {
     w.options = {enableScripts: true, localResourceRoots: [media]};
     w.onDidReceiveMessage(async m => {
       try {
-        if (m.type === "ready") await this.refresh();
+        if (m.type === "ready") { await this.refresh(); this.updateLimits(); }
         else if (m.type === "send") await this.send(String(m.text));
         else if (m.type === "stop") this.stop();
         else if (m.type === "attach") await this.attach(m.file);
-        else if (m.type === "detach") { this.attached.splice(m.i, 1); this.refresh(); }
+        else if (m.type === "image") {
+          if (!I.valid(m)) throw new Error("no se ha podido usar esa imagen.");
+          if (this.attached.filter(a => a.thumb).length >= I.MAX) throw new Error(`caben ${I.MAX} imágenes por pregunta.`);
+          this.attached.push({url: m.url, thumb: m.thumb});
+          this.refresh();
+        } else if (m.type === "detach") { this.attached.splice(m.i, 1); this.refresh(); }
         else if (m.type === "project") { await ctx.workspaceState.update("proyecto", !!m.on); this.refresh(); }
         else if (m.type === "folder") await vscode.commands.executeCommand("vscode.openFolder");
         else if (m.type === "decide") { if (this.review) await resolve(this.review.uri, !!m.ok); }
@@ -370,13 +446,13 @@ const chat = {
     v.onDidDispose(() => { view = null; });
     const src = f => w.asWebviewUri(vscode.Uri.joinPath(media, f));
     w.html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${w.cspSource}; script-src 'nonce-${nonce}'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${w.cspSource}; script-src 'nonce-${nonce}'">
 <meta name="viewport" content="width=device-width"><link rel="stylesheet" href="${src("chat.css")}"></head><body>
 <main id="log" aria-live="polite"></main>
 <form id="form"><div id="chips"></div>
-<textarea id="q" rows="3" placeholder="Pregunta a Miolo… (Intro envía, Mayús+Intro cambia de línea)" aria-label="Pregunta"></textarea>
+<textarea id="q" rows="3" placeholder="Pregunta a Miolo o pega una imagen… (Intro envía, Mayús+Intro cambia de línea)" aria-label="Pregunta"></textarea>
 <div class="bar"><button type="button" id="addSel" title="Adjuntar lo seleccionado o, si no hay nada, el archivo abierto">+ Selección</button><button type="button" id="addFile" title="Adjuntar el archivo abierto entero">+ Archivo</button><label id="projBox" title="Dejar que el modelo busque y lea en la carpeta abierta, y que proponga cambios y órdenes" hidden><input type="checkbox" id="proj">Proyecto</label><button type="button" id="openFolder" title="Para que el modelo trabaje con tu proyecto, abre su carpeta" hidden>Abrir carpeta…</button><button type="submit" id="go" class="primary">Enviar</button></div>
-<button type="button" id="model" class="link" title="Cambiar de modelo"></button></form>
+<button type="button" id="model" class="link" title="Cambiar de modelo"></button><div id="limits" hidden></div></form>
 <script nonce="${nonce}" src="${src("chat.js")}"></script></body></html>`;
   },
 };
@@ -407,7 +483,8 @@ function activate(context) {
     cmd("connect", connect),
     cmd("disconnect", async () => { await ctx.secrets.delete("conexion"); chat.refresh(); }),
     cmd("model", pickModel),
-    cmd("newChat", () => chat.clear()),
+    cmd("newChat", () => chat.change()),
+    cmd("history", () => chat.history()),
     cmd("ask", quick()),
     cmd("explain", quick("Explica qué hace este código y lo que no sea evidente.")),
     cmd("fix", quick("Busca errores en este código. Explica cada uno en una línea y devuelve el código corregido completo en un solo bloque. Si no hay ninguno, dilo.")),

@@ -2566,8 +2566,12 @@ class Handler(BaseHTTPRequestHandler):
             return fail(401, "Clave de Miolo no válida: créala en Menú → Configuración → Claves para programas.")
         if p == ["models"] and self.command == "GET":
             return self.send_json({"object": "list", "data": self.v1_models()})
+        if p == ["limits"] and self.command == "GET":
+            act = (self.query().get("model") or [""])[0]
+            bad = self.active_error(act)
+            return fail(404, f"{act}: {bad}") if bad else self.send_json(self.v1_limits(act))
         if p != ["chat", "completions"] or self.command != "POST":
-            return fail(404, "No existe: Miolo ofrece /models y /chat/completions.")
+            return fail(404, "No existe: Miolo ofrece /models, /limits y /chat/completions.")
         if int(self.headers.get("Content-Length") or 0) > 64_000_000:
             return fail(413, "Envío demasiado grande.")
         try:
@@ -2593,18 +2597,32 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile = out.raw
 
     @staticmethod
+    def v1_limits(act):
+        """Cuántas peticiones quedan de un modelo. `unlimited`: no tiene cupo (local, Spark y los de casa); un automático
+        de la nube sólo lleva `auto`: su cupo es el del modelo que elija (`llm_auto.key`)."""
+        prov, mid = providers.of(act)
+        out = {"object": "limits", "model": act}
+        if not prov:
+            prof = router.profile_of(act)
+            return dict(out, auto=True) if prof and not (prof.get("home") or prof.get("only")) else dict(out, unlimited=True)
+        if prov.id == "sp":
+            return dict(out, unlimited=True)
+        return dict(out, name=(prov.find(mid) or {}).get("name") or mid, provider=prov.name, **router.limits(prov, mid))
+
+    @staticmethod
     def v1_models():
-        """Lo que se puede elegir en 🤖 Modelos. `where`: cloud (sale a internet), own (equipos propios) o local."""
+        """Lo que se puede elegir en 🤖 Modelos. `where`: cloud (sale a internet), own (equipos propios) o local.
+        `vision`: si ve imágenes; un automático no lo lleva, porque elige uno que las vea."""
         out = [{"id": x["key"], "name": x["name"], "owned_by": "miolo", "where": "own" if x.get("home") or x.get("only") else "cloud"}
                for x in (router.public(q["id"]) for q in router.PROFILES if router.usable(q))
                if not (DESKTOP and x.get("home") and not sync.user())]
         if list_models():
             cfg = load_config()
             out.append({"id": "local", "name": modelname_local(cfg["model"]), "owned_by": "local", "where": "local",
-                        "context_length": cfg["ctx"]})
+                        "context_length": cfg["ctx"], "vision": bool(local_vision(cfg))})
         for prov in providers.installed():
             out += [{"id": prov.prefix + m["id"], "name": m.get("name") or m["id"], "owned_by": prov.name,
-                     "where": "own" if prov.id == "sp" else "cloud", "context_length": m.get("context")} for m in prov.models()]
+                     "where": "own" if prov.id == "sp" else "cloud", "context_length": m.get("context"), "vision": bool(m.get("vision"))} for m in prov.models()]
         return [dict(x, object="model", created=0) for x in out]
 
     def apikey_routes(self, p, ctx):

@@ -58,6 +58,12 @@ async function models(conn, signal) {
   return d.data;
 }
 
+/** Cuántas peticiones quedan de un modelo, o null si no se sabe (también con un Miolo anterior a la 2.0.17). */
+async function limits(conn, model, signal) {
+  const res = await open(conn, "limits?model=" + encodeURIComponent(model), null, signal), body = await readAll(res);
+  return res.statusCode === 200 ? JSON.parse(body) : null;
+}
+
 /** Separa un SSE que llega a trozos en objetos JSON. */
 class SSE {
   constructor() { this.buf = ""; }
@@ -126,4 +132,4 @@ function noticeText(n) {
   }
 }
 
-module.exports = {normalizeUrl, models, chat, addCalls, SSE, noticeText};
+module.exports = {normalizeUrl, models, limits, chat, addCalls, SSE, noticeText};
