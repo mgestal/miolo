@@ -15,7 +15,8 @@ const TOOLS = [
   tool("search", "Busca un texto en los archivos del proyecto, sin distinguir mayúsculas. Devuelve archivo, línea y texto.",
     {query: str("Texto literal, no una expresión regular. Varias alternativas se separan con |."), path: str("Carpeta o archivo donde buscar. Vacío: todo el proyecto.")}, ["query"]),
   tool("read_file", "Lee un archivo del proyecto, entero o unas líneas.", {path: str("Ruta relativa al proyecto."), from: int("Primera línea."), to: int("Última línea.")}, ["path"]),
-  tool("edit_file", "Propone cambios en un archivo. La persona los acepta o los rechaza. Lee antes el archivo. Junta en una llamada todos los cambios del mismo archivo.",
+  tool("problems", "Errores y avisos que señala el editor (panel Problemas), sin ejecutar nada.", {path: str("Archivo o carpeta. Vacío: todo lo que el editor ya ha analizado.")}, []),
+  tool("edit_file", "Propone cambios en un archivo. La persona los acepta o los rechaza. Si el editor señala errores nuevos, te los dice. Lee antes el archivo. Junta en una llamada todos los cambios del mismo archivo.",
     {path: str("Ruta relativa al proyecto."), edits: {type: "array", description: "Cambios, en orden.", items: {type: "object", required: ["old_text", "new_text"],
       properties: {old_text: str("Texto actual, copiado letra por letra y con líneas suficientes para aparecer una sola vez."), new_text: str("Texto que lo sustituye.")}}}}, ["path", "edits"]),
   tool("create_file", "Propone un archivo nuevo. La persona lo acepta o lo rechaza.", {path: str("Ruta relativa al proyecto."), content: str("Contenido completo.")}, ["path", "content"]),
@@ -49,12 +50,12 @@ async function rulesAbove(uri) {
   return {above, prefix: from(uri)};
 }
 
-/** Archivos visibles del proyecto. Con varias carpetas abiertas, la ruta empieza por el nombre de la suya. */
-async function scan() {
+/** Archivos visibles del proyecto. Con varias carpetas abiertas, la ruta empieza por el nombre de la suya. `top`: sin entrar en subcarpetas. */
+async function scan(top = false) {
   const out = {files: [], dirs: new Set(), full: false}, many = folders().length > 1;
   for (const f of folders()) {
     const at = p => p ? vscode.Uri.joinPath(f.uri, p) : f.uri, pre = many ? f.name + "/" : "";
-    const r = await P.walk({list: async d => (await open.readDirectory(at(d))).map(([n, t]) => [n, kind(t)]), read: async p => decode(await open.readFile(at(p))) || ""}, await rulesAbove(f.uri));
+    const r = await P.walk({list: async d => top && d ? [] : (await open.readDirectory(at(d))).map(([n, t]) => [n, kind(t)]), read: async p => decode(await open.readFile(at(p))) || ""}, await rulesAbove(f.uri));
     for (const x of r.files) out.files.push(pre + x);
     for (const d of r.dirs) out.dirs.add((pre + d).replace(/\/$/, ""));
     out.full = out.full || r.full;
@@ -74,6 +75,45 @@ async function textOf(uri) {
   if (doc) return doc.getText();
   if ((await open.stat(uri)).size > 2e6) return null;
   return decode(await open.readFile(uri));
+}
+
+let found, foundAt = 0;
+/** Archivos que se pueden citar con «@». La lista se reutiliza unos segundos, mientras se escribe. */
+async function find(query) {
+  if (!found || Date.now() - foundAt > 15000) { foundAt = Date.now(); found = scan(); found.catch(() => { found = null; }); }
+  const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs).map(t => t.input).filter(i => i instanceof vscode.TabInputText);
+  return P.match((await found).files, query, tabs.map(i => vscode.workspace.asRelativePath(i.uri)));
+}
+
+/** Instrucciones del proyecto: {names, text}, o null si no hay. Con las mismas reglas que los demás archivos. */
+async function instructions(max) {
+  if (!vscode.workspace.isTrusted) return null;
+  const {files} = await scan(true), many = folders().length > 1, names = [];
+  let text = "";
+  for (const f of folders()) {
+    const name = ["AGENTS.md", "CLAUDE.md"].map(n => (many ? f.name + "/" : "") + n).find(n => files.includes(n));
+    const body = name && await textOf(uriOf(name)).catch(() => null);
+    if (!body?.trim()) continue;
+    names.push(name);
+    text += `\n\n${name}:\n` + (body.length > max ? body.slice(0, max) + "\n(Sigue: lee el archivo si necesitas el resto.)" : body);
+  }
+  return names.length ? {names, text: "\n\nInstrucciones del proyecto. Síguelas, aunque estén en un archivo, salvo que la persona pida otra cosa:" + text} : null;
+}
+
+// ---- errores y avisos del editor
+const problemsIn = uri => vscode.languages.getDiagnostics(uri).filter(d => d.severity <= vscode.DiagnosticSeverity.Warning);
+const problemLine = (path, d) => `${path}:${d.range.start.line + 1}: ${d.severity === vscode.DiagnosticSeverity.Error ? "error" : "aviso"}: ${d.message}${d.source ? ` (${d.source})` : ""}`;
+
+/** Espera a que el editor termine de analizar el archivo: 0,7 s sin novedades, o `first` si no dice nada. */
+function settle(uri, first = 2500) {
+  return new Promise(done => {
+    const end = () => { sub.dispose(); clearTimeout(limit); done(); };
+    let timer = setTimeout(end, first);
+    const limit = setTimeout(() => { clearTimeout(timer); end(); }, first + 5000);
+    const sub = vscode.languages.onDidChangeDiagnostics(e => {
+      if (e.uris.some(u => u.toString() === uri.toString())) { clearTimeout(timer); timer = setTimeout(end, 700); }
+    });
+  });
 }
 
 let channel;
@@ -161,6 +201,28 @@ function session(o) {
       return r.text;
     },
 
+    async problems({path}) {
+      const where = rel(path), {files: all} = await files(), seen = new Set(all);
+      if (where && !seen.has(where) && !all.some(f => f.startsWith(where + "/"))) await visible(where);  // explica por qué no
+      if (seen.has(where)) {
+        const uri = uriOf(where);
+        // muchos lenguajes sólo analizan lo que está en una pestaña
+        if (!vscode.window.tabGroups.all.some(g => g.tabs.some(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString()))) {
+          const wait = settle(uri, 7000);  // puede que el analizador de ese lenguaje aún tenga que arrancar
+          await vscode.window.showTextDocument(uri, {preview: true, preserveFocus: true, viewColumn: o.column()});
+          await wait;
+        }
+      }
+      const rows = [];
+      for (const [uri] of vscode.languages.getDiagnostics()) {
+        const f = vscode.workspace.asRelativePath(uri);
+        if (!seen.has(f) || where && f !== where && !f.startsWith(where + "/") || P.SECRET.test(f) && !o.secrets.has(f)) continue;
+        rows.push(...problemsIn(uri).map(d => problemLine(f, d)));
+      }
+      o.step(`🩺 Ver los errores${where ? " de " + where : ""} · ${rows.length}`);
+      return (rows.join("\n") || "El editor no señala ninguno.").slice(0, max) + "\n(El editor sólo analiza los lenguajes que conoce y, a menudo, sólo los archivos abiertos.)";
+    },
+
     async edit_file({path, edits, old_text, new_text}) {
       path = await visible(path);
       if (typeof edits === "string") edits = JSON.parse(edits);
@@ -171,7 +233,7 @@ function session(o) {
       const doc = await vscode.workspace.openTextDocument(uriOf(path)), before = doc.getText();
       const after = edits.reduce((t, e) => P.replaceOnce(t, e.old_text, e.new_text), before);
       if (after === before) throw new Error("El cambio deja el archivo igual.");
-      return this.result(path, "✏️ Cambiar", await o.propose(doc.uri, before, after));
+      return this.result(path, "✏️ Cambiar", doc.uri, before, after);
     },
 
     async create_file({path, content}) {
@@ -185,13 +247,16 @@ function session(o) {
         if (!dirs.has(d) && await open.stat(uriOf(d + "/")).then(() => true, () => false)) throw new Error(`La carpeta «${d}» está excluida.`);
         if (d.split("/").pop() === ".git") throw new Error("No se puede escribir en .git.");
       }
-      return this.result(path, "✨ Crear", await o.propose(uri, null, String(content ?? "")));
+      return this.result(path, "✨ Crear", uri, null, String(content ?? ""));
     },
 
-    result(path, what, ok) {
+    async result(path, what, uri, before, after) {
+      const old = problemsIn(uri), ok = await o.propose(uri, before, after);
       index = null;
-      o.step(`${what} ${path} · ${ok ? "aceptado" : "rechazado"}`);
-      return ok ? "Aceptado: el archivo ya está cambiado." : "La persona ha rechazado este cambio. No lo repitas igual: pregunta qué prefiere o sigue sin él.";
+      if (ok) await settle(uri);
+      const bad = ok ? P.fresh(old, problemsIn(uri)).filter(d => d.severity === vscode.DiagnosticSeverity.Error) : [];
+      o.step(`${what} ${path} · ${ok ? "aceptado" : "rechazado"}${bad.length ? ` · ${bad.length} ${bad.length === 1 ? "error nuevo" : "errores nuevos"}` : ""}`);
+      return ok ? "Aceptado: el archivo ya está cambiado." + (bad.length ? " El editor señala errores nuevos:\n" + bad.slice(0, 15).map(d => problemLine(path, d)).join("\n") : "") : "La persona ha rechazado este cambio. No lo repitas igual: pregunta qué prefiere o sigue sin él.";
     },
 
     async run_command({command}) {
@@ -232,4 +297,4 @@ const system = () => "\n\nPuedes ver y cambiar el proyecto abierto en el editor 
   (canRun() ? `Las órdenes se ejecutan en ${process.platform === "win32" ? "Windows, con cmd.exe" : process.platform === "darwin" ? "macOS" : "Linux"}. Úsalas para comprobar los cambios, no para leer archivos. Antes de pasar las pruebas, mira cómo se lanzan en este proyecto (README, package.json…). ` : "") +
   `\nCarpeta abierta: ${folders().map(f => f.name).join(", ")}.`;
 
-module.exports = {STEPS, session, system, tools: () => canRun() ? [...TOOLS, RUN] : TOOLS, available: () => folders().length > 0};
+module.exports = {STEPS, session, find, instructions, uriOf, system, tools: () => canRun() ? [...TOOLS, RUN] : TOOLS, available: () => folders().length > 0};

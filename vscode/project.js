@@ -128,4 +128,32 @@ function trim(messages, max) {
   }
 }
 
-module.exports = {rulesOf, ignored, walk, relative, listing, grep, excerpt, replaceOnce, trim, SECRET, MAX_HITS};
+/** Archivos para citar con «@»: primero los que empiezan así, luego los que lo contienen en el nombre o en la ruta.
+ *  `first`: los abiertos en el editor, que van delante de los demás de su grupo. */
+function match(files, query, first = [], max = 12) {
+  const q = query.toLowerCase(), groups = [[], [], []], set = new Set(files);
+  for (const f of new Set([...first.filter(x => set.has(x)), ...files])) {
+    const path = f.toLowerCase(), name = path.slice(path.lastIndexOf("/") + 1);
+    const g = name.startsWith(q) ? 0 : name.includes(q) ? 1 : path.includes(q) ? 2 : -1;
+    if (g >= 0) groups[g].push(f);
+  }
+  return groups.flat().slice(0, max);
+}
+
+/** Problemas de `after` que no estaban en `before`. La línea no cuenta, porque el cambio la puede mover. */
+function fresh(before, after) {
+  const key = d => `${d.source}|${d.message}`, old = before.map(key);
+  return after.filter(d => { const i = old.indexOf(key(d)); if (i >= 0) old.splice(i, 1); return i < 0; });
+}
+
+/** Deshace los cambios de un archivo, del último al primero. Devuelve su texto de antes, null si no existía,
+ *  o undefined si alguien lo ha tocado y no se puede deshacer entero. */
+function unwind(text, changes) {
+  for (const c of [...changes].reverse()) {
+    if (text !== c.after) return undefined;
+    text = c.before;
+  }
+  return text;
+}
+
+module.exports = {match, fresh, unwind, rulesOf, ignored, walk, relative, listing, grep, excerpt, replaceOnce, trim, SECRET, MAX_HITS};

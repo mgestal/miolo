@@ -88,6 +88,26 @@ Característica: Programas externos
       Cuando pide por primera vez algo del proyecto
       Entonces el plugin pide permiso antes de enviarlo
 
+    @SC0053
+    Escenario: Instrucciones del proyecto
+      Dado una carpeta de confianza con «AGENTS.md» o «CLAUDE.md» y «Proyecto» marcado
+      Cuando la persona pregunta
+      Entonces el modelo recibe esas instrucciones
+      Y la respuesta dice qué archivo ha usado
+
+    @SC0054
+    Escenario: Instrucciones que no se pueden enviar
+      Dado un archivo de instrucciones excluido por «.gitignore», o un modelo en internet sin permiso para ver el proyecto
+      Cuando la persona pregunta
+      Entonces el plugin no envía las instrucciones
+
+    @SC0055
+    Escenario: Citar un archivo
+      Dado una carpeta abierta en VS Code
+      Cuando la persona escribe «@» y elige un archivo
+      Entonces el archivo queda adjunto a la pregunta
+      Y la lista sólo enseña los archivos que el modelo puede ver
+
   Regla: El modelo no debe cambiar archivos ni ejecutar órdenes sin permiso
 
     @SC0042
@@ -103,6 +123,33 @@ Característica: Programas externos
       Cuando el modelo quiere ejecutar una orden
       Entonces la persona la ve entera y decide si se ejecuta
       Y se ejecuta en el equipo donde está el código
+
+    @SC0056
+    Escenario: Deshacer los cambios de una respuesta
+      Dado una respuesta con cambios aceptados en varios archivos
+      Cuando la persona pulsa «Deshacer los cambios» y lo confirma
+      Entonces esos archivos vuelven a como estaban y los que creó se borran
+      Y el modelo lo sabe en la pregunta siguiente
+
+    @SC0057
+    Escenario: Deshacer un archivo que ha cambiado después
+      Dado un archivo que se ha modificado después de aceptar el cambio
+      Cuando la persona deshace los cambios de la respuesta
+      Entonces ese archivo no se toca y el plugin lo dice
+
+  Regla: El modelo debe conocer los errores que señala el editor
+
+    @SC0058
+    Escenario: Un cambio produce un error
+      Dado un archivo de un lenguaje que VS Code sabe analizar
+      Cuando la persona acepta un cambio que produce un error
+      Entonces el modelo recibe el error nuevo sin pedirlo
+
+    @SC0059
+    Escenario: Corregir desde la bombilla
+      Dado un error o un aviso señalado en el editor
+      Cuando la persona elige «Corregir con Miolo» en la bombilla
+      Entonces ve el cambio propuesto y puede aceptarlo o rechazarlo
 
   Regla: Las imágenes pegadas en VS Code sólo deben ir a modelos que las vean
 
@@ -146,6 +193,21 @@ Característica: Programas externos
       Dado un modelo de Spark o de los equipos de la persona
       Cuando la persona lo elige
       Entonces ve que no tiene límite de peticiones
+
+  Regla: El chat de VS Code debe poder usarse en la zona del editor
+
+    @SC0061
+    Escenario: Abrir el chat en el editor
+      Dado una conversación en la barra lateral
+      Cuando la persona pulsa «Abrir en el editor»
+      Entonces la misma conversación sale en una pestaña
+      Y lo que pregunta en un sitio se ve en los dos
+
+    @SC0062
+    Escenario: Cambio propuesto con el chat en el editor
+      Dado el chat abierto en una pestaña
+      Cuando el modelo propone un cambio
+      Entonces las diferencias se abren al lado, sin tapar el chat
 
   Regla: El plugin de VS Code no debe perder conversaciones al empezar otra
 

@@ -7,6 +7,12 @@ Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y
 - **Historial en el plugin de VS Code**: al empezar una conversación, la anterior ya no se pierde. El reloj de arriba del chat enseña las de esa carpeta, hasta 30, para retomarlas o borrarlas. Se guardan en VS Code, no en el servidor.
 - **Pegar imágenes en el plugin de VS Code**: con Ctrl+V (Cmd+V en el Mac) en la caja de texto, hasta 4 por pregunta. Hace falta un modelo que vea imágenes: los automáticos buscan uno y, si el que has elegido no las ve, el plugin avisa.
 - **Peticiones que quedan, en el plugin de VS Code**: debajo del modelo se ve lo que queda de su cupo, y cambia de color cuando queda poco. Al pasar el ratón salen el límite por minuto y cuándo se renueva. Con Miolo automático es el del modelo que respondió. Cada respuesta dice cuántas peticiones ha gastado, si es más de una.
+- **Abrir en el editor, en el plugin de VS Code**: el chat se puede ver en una pestaña grande, con la misma conversación que en la barra lateral. Los cambios propuestos salen al lado.
+- **Citar archivos con `@` en el plugin de VS Code**: escribe `@` y parte del nombre, y el archivo queda adjunto a la pregunta.
+- **Errores del editor, en el plugin de VS Code**: la bombilla tiene «Corregir con Miolo». Con «Proyecto», el modelo ve los errores que señala el editor y se entera de los que produce cada cambio suyo.
+- **Instrucciones del proyecto, en el plugin de VS Code**: con «Proyecto», el modelo sigue lo que diga el `AGENTS.md` o el `CLAUDE.md` de la carpeta.
+- **Deshacer una respuesta, en el plugin de VS Code**: un botón deja como estaban todos los archivos que cambió.
+- **Botones más pequeños en el plugin de VS Code**: «Enviar» cabe en la misma línea. Con «Proyecto» ya no sale «+ Archivo», porque el modelo puede leerlos.
 - **API para programas**: `/api/v1/models` dice qué modelos ven imágenes (`vision`) y `/api/v1/limits?model=…` cuántas peticiones quedan.
 - **Spark dice por qué no carga la lista**: si «Actualizar lista» falla, el aviso explica el motivo (clave rechazada, equipo apagado, tipo de servidor equivocado…) en vez de «Prueba más tarde». Además, el botón consulta siempre al momento, también justo después de un fallo.
 

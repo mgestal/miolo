@@ -76,3 +76,26 @@ test("peticiones de herramientas a trozos", () => {
   assert.deepEqual(c.map(x => [x.id, x.function.name, x.function.arguments]), [["1", "search", '{"query":"x"}'], ["2", "list_files", "{}"]]);
   assert.equal(c[0].extra_content.google.thought_signature, "f");
 });
+
+test("SC0055: archivos que se pueden citar, por orden", () => {
+  const files = ["app.py", "docs/router.md", "router.py", "router/otro.js", "tests/test_router.py"];
+  assert.deepEqual(P.match(files, "Router"), ["docs/router.md", "router.py", "tests/test_router.py", "router/otro.js"]);
+  assert.deepEqual(P.match(files, "router", ["router.py", "../fuera.py"]).slice(0, 2), ["router.py", "docs/router.md"]);
+  assert.deepEqual(P.match(files, "", [], 2), ["app.py", "docs/router.md"]);
+  assert.deepEqual(P.match(files, "nada"), []);
+});
+
+test("SC0056 y SC0057: deshacer los cambios de un archivo", () => {
+  const two = [{before: "a", after: "b"}, {before: "b", after: "c"}];
+  assert.equal(P.unwind("c", two), "a");
+  assert.equal(P.unwind("otro", two), undefined);
+  assert.equal(P.unwind(undefined, two), undefined);  // se ha borrado
+  assert.equal(P.unwind("c", [{before: "a", after: "b"}, {before: "b, tocado", after: "c"}]), undefined);
+  assert.equal(P.unwind("b", [{before: null, after: "a"}, {before: "a", after: "b"}]), null);  // lo creó Miolo
+});
+
+test("SC0058: sólo los errores nuevos", () => {
+  const d = (message, line) => ({source: "js", message, line});
+  assert.deepEqual(P.fresh([d("x", 1)], [d("x", 5), d("x", 9), d("y", 2)]), [d("x", 9), d("y", 2)]);
+  assert.deepEqual(P.fresh([d("x", 1)], []), []);
+});

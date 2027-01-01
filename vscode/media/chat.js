@@ -100,7 +100,11 @@ function draw() {
     for (const t of m.steps || []) steps.append(el("li", "", t));
     const body = box.appendChild(el("div", "body"));
     if (m.role === "user") { body.textContent = m.text; body.hidden = !m.text; } else render(body, m.text, i);
-    if (m.role === "assistant") box.append(el("div", "who", m.model + (m.requests > 1 ? ` · ${m.requests} peticiones` : "")));
+    if (m.role === "assistant") box.append(el("div", "who", m.model + (m.requests > 1 ? ` · ${m.requests} peticiones` : "") + (m.guide ? ` · con ${m.guide}` : "")));
+    if (m.undo && !state.busy) {
+      const b = box.appendChild(el("button", "undo", `↶ Deshacer los cambios (${m.undo} ${m.undo === 1 ? "archivo" : "archivos"})`));
+      b.type = "button"; b.title = "Dejar los archivos como estaban antes de esta respuesta"; b.onclick = () => post("undo", {i});
+    }
     if (state.busy && i === state.messages.length - 1) { live = {body, steps, i, text: m.text, note: el("i", "", "Esperando…")}; body.after(live.note); if (state.review) live.note.replaceWith(review()); }
   });
   const chips = $("chips");
@@ -113,12 +117,50 @@ function draw() {
     x.onclick = () => post("detach", {i});
   });
   $("go").textContent = state.busy ? "Parar" : "Enviar";
+  $("addFile").hidden = !!state.project;  // el modelo puede leerlo solo, o se cita con @
   $("projBox").hidden = !state.folder;
   $("openFolder").hidden = !!state.folder;
   $("proj").checked = !!state.project;
   $("model").textContent = `${state.model} · ${state.where}`;
   limits(state.limits);
   log.scrollTop = log.scrollHeight;
+}
+
+// ---- citar archivos con «@»
+let found = [], pick = 0, asked = 0;
+/** Lo que se está escribiendo detrás de una «@», o null. */
+function citing() {
+  const q = $("q");
+  return state.folder && q.selectionStart === q.selectionEnd ? q.value.slice(0, q.selectionStart).match(/(?:^|[\s(])@([^\s@]*)$/)?.[1] ?? null : null;
+}
+function suggest(files) {
+  found = files; pick = 0;
+  const box = $("found");
+  box.textContent = "";
+  box.hidden = !files.length;
+  files.forEach((f, i) => {
+    const li = box.appendChild(el("li", "", f.split("/").pop()));
+    li.id = "found" + i; li.title = f; li.setAttribute("role", "option");
+    if (f.includes("/")) li.append(el("span", "", f.slice(0, f.lastIndexOf("/"))));
+    li.onmousedown = e => { e.preventDefault(); cite(i); };  // sin quitar el foco a la caja
+  });
+  mark();
+}
+function mark() {
+  [...$("found").children].forEach((li, i) => { li.setAttribute("aria-selected", i === pick); if (i === pick) li.scrollIntoView({block: "nearest"}); });
+  if (found.length) $("q").setAttribute("aria-activedescendant", "found" + pick); else $("q").removeAttribute("aria-activedescendant");
+}
+function cite(i) {
+  const q = $("q"), word = citing(), path = found[i], at = q.selectionStart;
+  hideFound();
+  if (word == null) return;
+  q.setRangeText(`@${path} `, at - word.length - 1, at, "end");
+  post("mention", {path});
+}
+function hideFound() { asked++; suggest([]); }
+function look() {
+  const query = citing();
+  if (query == null) hideFound(); else post("find", {query, n: ++asked});
 }
 
 window.addEventListener("message", ({data: m}) => {
@@ -133,6 +175,7 @@ window.addEventListener("message", ({data: m}) => {
   else if (m.type === "error") { log.append(el("div", "error", m.text)); log.scrollTop = log.scrollHeight; }
   else if (m.type === "restore") { if (!$("q").value) $("q").value = m.text; }
   else if (m.type === "limits") { state.limits = m.limits; limits(m.limits); }
+  else if (m.type === "found") { if (m.n === asked) suggest(m.files); }
   else if (m.type === "focus") $("q").focus();
 });
 
@@ -140,9 +183,21 @@ $("form").onsubmit = e => {
   e.preventDefault();
   if (state.busy) return post("stop");
   const text = $("q").value;
+  hideFound();
   if (text.trim() || state.attached.some(a => a.thumb)) { $("q").value = ""; post("send", {text}); }
 };
-$("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!state.busy) $("form").requestSubmit(); } };
+$("q").oninput = look;
+$("q").onclick = look;
+$("q").onblur = hideFound;
+$("q").onkeydown = e => {
+  if (found.length && !e.isComposing) {
+    const move = {ArrowDown: 1, ArrowUp: -1}[e.key];
+    if (move) { e.preventDefault(); pick = (pick + move + found.length) % found.length; return mark(); }
+    if (e.key === "Enter" && !e.shiftKey || e.key === "Tab") { e.preventDefault(); return cite(pick); }
+    if (e.key === "Escape") { e.preventDefault(); return hideFound(); }
+  }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!state.busy) $("form").requestSubmit(); }
+};
 $("q").onpaste = async e => {
   const pics = [...e.clipboardData.files].filter(f => f.type.startsWith("image/"));
   if (!pics.length || e.clipboardData.getData("text/plain")) return;  // Word y Excel copian texto y, además, su imagen
