@@ -71,6 +71,7 @@
 - **`links.py`:** descarga páginas. Trata su texto como datos, porque una página puede contener instrucciones maliciosas.
 - **`keystore.py`:** guarda las claves en ficheros con permiso 600 en el servidor, y cifradas en el escritorio.
 - **`extapi.py`:** claves de programa y traducción a la API de OpenAI. No acepta la cookie, porque así otra web no puede preguntar en nombre de la persona.
+- **`vscode/`:** el plugin hace lo que pide el modelo con sus herramientas, y no el servidor, porque el código está en el equipo de la persona. Cambiar y ejecutar piden permiso cada vez.
 - **Datos:** ficheros JSON en `DATA_DIR`, porque son pocos usuarios y la copia de seguridad es una carpeta.
 - **Los demás módulos:** el [README](README.md#arquitectura) tiene el esquema y la lista completa.
 

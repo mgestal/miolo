@@ -3,6 +3,7 @@
 Chat y edición de código con los modelos de tu [Miolo](https://github.com/mgestal/miolo): los de tus equipos, Spark y los gratuitos en la nube. Las claves de los proveedores se quedan en Miolo.
 
 - **Chat** en la barra lateral, con el código que adjuntes. Cada bloque de la respuesta se puede copiar, insertar o aplicar.
+- **Proyecto:** con esa casilla marcada, el modelo busca y lee en la carpeta abierta, propone cambios en varios archivos y ejecuta órdenes. El chat enseña cada paso. Aceptas o rechazas cada cambio y cada orden. Si no hay ninguna carpeta abierta, en su lugar sale **Abrir carpeta…**.
 - **Botón derecho → Miolo:** explicar, buscar errores, escribir pruebas o preguntar sobre lo seleccionado.
 - **Editar con instrucciones** (`Ctrl+Alt+M`, `Cmd+Alt+M` en Mac): dices qué cambiar y ves las diferencias. Nada cambia hasta que pulsas **Aceptar**.
 
@@ -15,9 +16,21 @@ Todavía no está en el Marketplace:
 1. Descarga [`miolo-vscode.vsix`](miolo-vscode.vsix).
 2. En VS Code, abre Extensiones, pulsa `⋯` y elige **Instalar desde VSIX…**.
 
+Si trabajas por SSH, instálalo también en el equipo remoto: VS Code lo ofrece en Extensiones. Al actualizar, hazlo en los dos sitios. Así las órdenes se ejecutan donde está el código. La dirección de Miolo tiene que funcionar desde ese equipo.
+
+## Trabajar con el proyecto
+
+- **Modelo:** tiene que admitir *herramientas*. Si no las admite, desmarca «Proyecto». Los de consenso nunca las usan.
+- **Qué ve:** los archivos de la carpeta abierta, sin los que excluye `.gitignore`, `node_modules`, `.git` ni los enlaces simbólicos.
+- **Cambios:** se abre la comparación de cada archivo y decides con los botones del chat o con ✓ y ✗. Al aceptar, el archivo se guarda, salvo que ya tuviera cambios tuyos sin guardar.
+- **Órdenes:** ves la orden entera antes de que se ejecute. «Ejecutar siempre» vale para esa misma orden en esa conversación. Lo que escribe sale en Salida → Miolo: órdenes. A los 5 minutos se para. No hay órdenes en carpetas que no sean de confianza.
+- **Límite:** 30 pasos por respuesta. Escribe «sigue» para continuar.
+
+> Una orden permitida puede hacer lo mismo que tú en una terminal, también fuera de la carpeta. Léela antes de aceptarla.
+
 ## Qué se envía
 
-Sólo el código que adjuntas o seleccionas, tu pregunta y el nombre del archivo. «Editar con instrucciones» añade las líneas de alrededor. Debajo de la caja de texto pone si el modelo elegido está en tus equipos o sale a internet. Con archivos que suelen tener contraseñas (`.env`, `*.key`…) pregunta antes.
+Sin «Proyecto», sólo el código que adjuntas o seleccionas, tu pregunta y el nombre del archivo. Con «Proyecto», además, la lista de archivos, lo que el modelo lea y lo que escriban las órdenes. Si el modelo está en internet, pide permiso la primera vez en cada proyecto. «Editar con instrucciones» añade las líneas de alrededor. Debajo de la caja de texto pone si el modelo elegido está en tus equipos o sale a internet. Con archivos que suelen tener contraseñas (`.env`, `*.key`…) pregunta antes.
 
 La dirección y la clave se guardan en el almacén de secretos de VS Code. La conversación, en el espacio de trabajo.
 
@@ -29,6 +42,8 @@ Es JavaScript sin dependencias ni compilación. `F5` en VS Code, con esta carpet
 |---|---|
 | `extension.js` | Órdenes, chat y propuestas de cambio |
 | `api.js` | Conexión con Miolo (`/api/v1`) |
+| `agent.js` | Herramientas del modelo: leer, cambiar y ejecutar, con sus permisos |
+| `project.js` | Qué archivos puede ver (`.gitignore`) y cómo se le enseñan |
 | `edits.js` | De la respuesta del modelo al texto nuevo del archivo |
 | `media/` | Panel del chat e iconos |
 

@@ -614,7 +614,7 @@ details.faq > :last-child{margin-bottom:12px}
 <h2><span class="n">14</span>VS Code y otros programas</h2>
 <p>Los modelos de Miolo también se pueden usar para programar desde <b>Visual Studio Code</b>. Hay dos formas, que se pueden combinar:</p>
 <ul>
-  <li><b>El plugin de Miolo:</b> chat y cambios en un archivo, que revisas antes de aplicarlos. Es lo más sencillo y funciona con cualquier modelo.</li>
+  <li><b>El plugin de Miolo:</b> chat, búsquedas en el proyecto, cambios y órdenes, que revisas antes de aplicarlos. Es lo más sencillo. El chat funciona con cualquier modelo; el trabajo con el proyecto necesita uno que admita <i>herramientas</i>.</li>
   <li><b>Cline</b>, una extensión gratuita de otros autores: un <i>agente</i> que busca en el proyecto, cambia varios archivos y ejecuta órdenes. Necesita un modelo capaz.</li>
 </ul>
 <h3>Crear una clave</h3>
@@ -632,13 +632,23 @@ details.faq > :last-child{margin-bottom:12px}
 <figure><img src="img/35-vscode-chat.png" alt="VS Code con el chat de Miolo a la izquierda, que explica una función seleccionada" loading="lazy"><figcaption>Una explicación de lo seleccionado, con los botones de cada bloque de código.</figcaption></figure>
 <ul>
   <li><b>Elegir el modelo:</b> pulsa su nombre, debajo de la caja de texto. Cada proyecto recuerda el suyo. 🏠 y 💻 son modelos de tus equipos; con ☁ el código sale a internet.</li>
-  <li><b>Preguntar:</b> <span class="ui">+ Selección</span> y <span class="ui">+ Archivo</span> adjuntan código a la pregunta. El modelo sólo ve lo que adjuntas.</li>
+  <li><b>Preguntar:</b> <span class="ui">+ Selección</span> y <span class="ui">+ Archivo</span> adjuntan código a la pregunta. Sin <span class="ui">Proyecto</span> marcado, el modelo sólo ve lo que adjuntas.</li>
   <li><b>Botón derecho → Miolo:</b> <span class="ui">Explicar</span>, <span class="ui">Buscar y corregir errores</span>, <span class="ui">Escribir pruebas</span> o <span class="ui">Preguntar sobre esto…</span>.</li>
   <li><b>En cada bloque de código:</b> <span class="ui">Insertar</span> lo pone donde está el cursor. <span class="ui">Aplicar…</span> propone cambiar por él lo que esté seleccionado o, si no hay nada, lo que adjuntaste.</li>
   <li><b>Editar con instrucciones</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>, o <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> en el Mac): selecciona código y di qué hay que cambiar. Sin selección, trabaja sobre el archivo entero.</li>
 </ul>
 <figure><img src="img/36-vscode-cambio.png" alt="Diferencias entre el archivo y el cambio propuesto, con los botones Aceptar y Rechazar" loading="lazy"><figcaption>Nada cambia hasta que aceptas, con ✓ arriba o en el aviso.</figcaption></figure>
-<p>Un cambio aceptado se puede deshacer con <kbd>Ctrl</kbd>+<kbd>Z</kbd> y el archivo no se guarda solo. Si has tocado el archivo entretanto, el cambio no se aplica y hay que volver a pedirlo.</p>
+<p>Un cambio aceptado se puede deshacer con <kbd>Ctrl</kbd>+<kbd>Z</kbd>. El archivo no se guarda solo, salvo en los cambios del apartado siguiente. Si has tocado el archivo entretanto, el cambio no se aplica y hay que volver a pedirlo.</p>
+<h3>Trabajar con el proyecto entero</h3>
+<p>Abre la carpeta en VS Code (si no hay ninguna, el chat tiene el botón <span class="ui">Abrir carpeta…</span>) y deja marcada la casilla <span class="ui">Proyecto</span>. Puedes preguntar «¿dónde se valida el login?» o pedir «corrige las pruebas que fallan»: el modelo busca y lee lo que necesita, y el chat enseña cada paso.</p>
+<figure><img src="img/37-vscode-proyecto.png" alt="El chat de Miolo con los archivos que ha leído el modelo y un cambio propuesto, con los botones Aceptar y Rechazar" loading="lazy"><figcaption>Los pasos del modelo y un cambio que espera tu decisión.</figcaption></figure>
+<ul>
+  <li><b>Modelo:</b> mejor uno grande de Spark o de tus equipos. Cada tarea hace muchas preguntas y los cupos gratuitos de la nube se agotan pronto. Si el modelo no admite herramientas, desmarca <span class="ui">Proyecto</span>.</li>
+  <li><b>Qué ve:</b> sólo la carpeta abierta, sin lo que excluye <code>.gitignore</code>. Pide permiso para los archivos que suelen tener contraseñas y, si el modelo está en internet, la primera vez en cada proyecto.</li>
+  <li><b>Cambios:</b> los aceptas o rechazas archivo por archivo. Al aceptar, el archivo se guarda, salvo que ya tuviera cambios tuyos sin guardar.</li>
+  <li><b>Órdenes</b> (pruebas, git…): ves cada una entera y decides. <span class="ui">Ejecutar siempre</span> no vuelve a preguntar por esa misma orden en esa conversación. Una orden puede hacer lo mismo que tú en una terminal: léela antes de aceptarla.</li>
+  <li><b>Por SSH:</b> instala el plugin también en el equipo remoto, para que las órdenes se ejecuten donde está el código. Al actualizarlo, hazlo en los dos sitios. La dirección de Miolo tiene que funcionar desde ese equipo.</li>
+</ul>
 <h3 id="cline">Cline, para trabajar como agente</h3>
 <p>Instala <b>Cline</b> desde las extensiones de VS Code. En su ⚙, rellena:</p>
 <div class="tablewrap"><table><tr><th>Campo</th><th>Qué poner</th></tr>

@@ -71,23 +71,37 @@ class SSE {
   }
 }
 
-/** Pregunta y va llamando a on.text(trozo), on.thinking() y on.notice(texto). Devuelve {text, model, cut}. */
-async function chat(conn, {model, messages, temperature}, on = {}, signal) {
-  const res = await open(conn, "chat/completions", {model, messages, temperature, stream: true}, signal);
+/** Junta los trozos de una petición de herramientas. Guarda también lo que no conoce: Gemini exige que se le devuelva su firma. */
+function addCalls(calls, parts) {
+  for (const {index, function: f = {}, ...rest} of parts) {
+    const last = calls[calls.length - 1];
+    let c = index != null ? calls.find(x => x.index === index) : rest.id && rest.id !== last?.id ? null : last;
+    if (!c) calls.push(c = {index, type: "function", function: {name: "", arguments: ""}});
+    for (const k in rest) if (rest[k]) c[k] = rest[k];
+    c.function.name += f.name || "";
+    c.function.arguments += f.arguments || "";
+  }
+}
+
+/** Pregunta y va llamando a on.text(trozo), on.thinking() y on.notice(texto).
+ *  Devuelve {text, model, key, cut, calls}: «key» es el modelo que ha elegido un automático; «calls», las herramientas que pide. */
+async function chat(conn, {model, messages, temperature, tools}, on = {}, signal) {
+  const res = await open(conn, "chat/completions", {model, messages, temperature, tools, stream: true}, signal);
   if (res.statusCode !== 200) throw await fail(res);
-  const sse = new SSE(), r = {text: "", model: null, cut: false};
+  const sse = new SSE(), r = {text: "", model: null, key: null, cut: false, calls: []};
   let ended = false;
   res.setEncoding("utf8");
   try {
     for await (const chunk of res)
       for (const j of sse.feed(chunk)) {
         if (j.error) throw Object.assign(new Error(j.error.message || "Error del modelo."), {code: j.error.code});
-        if (j.llm_auto) r.model = `${j.llm_auto.name} (${j.llm_auto.provider})`;
+        if (j.llm_auto) { r.model = `${j.llm_auto.name} (${j.llm_auto.provider})`; r.key = j.llm_auto.key || null; }
         if (j.llm_notice) { const t = noticeText(j.llm_notice); if (t) on.notice?.(t); }
         const ch = j.choices?.[0];
         if (!ch) continue;
         if (ch.delta?.reasoning_content || ch.delta?.reasoning) on.thinking?.();
         if (ch.delta?.content) { r.text += ch.delta.content; on.text?.(ch.delta.content); }
+        if (ch.delta?.tool_calls) { addCalls(r.calls, ch.delta.tool_calls); on.thinking?.(); }
         if (ch.finish_reason) { ended = true; r.cut = ch.finish_reason === "length"; }
       }
   } catch (e) {
@@ -95,6 +109,7 @@ async function chat(conn, {model, messages, temperature}, on = {}, signal) {
     throw e;
   }
   if (!ended) r.cut = true;
+  r.calls = r.calls.map(({index, ...c}, i) => ({...c, id: c.id || `llamada_${Date.now()}_${i}`}));
   return r;
 }
 
@@ -111,4 +126,4 @@ function noticeText(n) {
   }
 }
 
-module.exports = {normalizeUrl, models, chat, SSE, noticeText};
+module.exports = {normalizeUrl, models, chat, addCalls, SSE, noticeText};

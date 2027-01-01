@@ -2,10 +2,11 @@
 
 Cada versión tiene aquí su sección («## X.Y.Z»). Al subir la etiqueta `vX.Y.Z`, GitHub Actions copia la sección de esa versión al principio de la release; si falta, la release no se publica.
 
-## 2.0.16
+## 2.0.16 (1 de enero de 2027)
 
 - **Plugin de VS Code** (carpeta `vscode/`): chat en la barra lateral con los modelos de Miolo y «Editar con instrucciones», que enseña cada cambio para que lo aceptes o lo rechaces. Explica código, busca errores y escribe pruebas desde el botón derecho.
-- **Claves para programas** (Menú → ⚙ Configuración): cada persona crea las suyas y las borra cuando quiere. Sólo sirven para preguntar: no dan acceso a sesiones, memoria ni ajustes.
+- **El plugin trabaja con el proyecto entero**: con «Proyecto» marcado, el modelo busca y lee en la carpeta abierta (sin lo que excluye `.gitignore`), propone cambios en varios archivos y ejecuta órdenes como las pruebas. Cada cambio y cada orden necesitan tu permiso. Hace falta un modelo que admita herramientas. Si no hay ninguna carpeta abierta, el chat ofrece «Abrir carpeta…».
+- **Claves para programas** (tu nombre, arriba a la derecha → ⚙ Configuración): cada persona crea las suyas y las borra cuando quiere. Sólo sirven para preguntar: no dan acceso a sesiones, memoria ni ajustes.
 - **API compatible con OpenAI** en `/api/v1`, con herramientas, para usar Miolo desde otras extensiones y programas. El manual explica cómo conectar Cline, que puede trabajar como agente.
 
 ## 2.0.15 (31 de diciembre de 2026)

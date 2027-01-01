@@ -2,7 +2,7 @@
   "name": "miolo-vscode",
   "displayName": "Miolo",
   "description": "Chat y edición de código con los modelos de tu servidor Miolo: locales, de casa y gratuitos en la nube.",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "publisher": "mgestal",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/mgestal/miolo.git", "directory": "vscode"},
@@ -10,7 +10,7 @@
   "categories": ["AI", "Chat"],
   "icon": "media/icon.png",
   "main": "./extension.js",
-  "extensionKind": ["ui", "workspace"],
+  "extensionKind": ["workspace", "ui"],
   "activationEvents": [],
   "capabilities": {"untrustedWorkspaces": {"supported": true}, "virtualWorkspaces": true},
   "scripts": {

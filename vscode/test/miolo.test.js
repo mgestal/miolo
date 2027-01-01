@@ -54,7 +54,7 @@ test("contexto y archivos con claves", () => {
   assert.ok(E.fence("```\n").startsWith("````"));
 });
 
-test("chat: texto, avisos, corte y errores", async () => {
+test("chat: texto, avisos, corte y errores", async t => {
   const srv = http.createServer((req, res) => {
     let b = "";
     req.on("data", c => b += c).on("end", () => {
@@ -62,7 +62,7 @@ test("chat: texto, avisos, corte y errores", async () => {
       if (q === "mal") { res.writeHead(401); return res.end(JSON.stringify({error: {message: "Clave no válida"}})); }
       assert.equal(req.headers.authorization, "Bearer k");
       d({llm_notice: {type: "loading", name: "X", provider: "Spark"}});
-      d({llm_auto: {name: "X", provider: "Spark"}});
+      d({llm_auto: {name: "X", provider: "Spark", key: "sp:x"}});
       d({choices: [{delta: {content: "ho"}}]});
       if (q === "roto") { d({error: {message: "se rompió"}}); return res.end(); }
       if (q === "medias") return res.end();
@@ -71,9 +71,10 @@ test("chat: texto, avisos, corte y errores", async () => {
     });
   });
   await new Promise(r => srv.listen(0, "127.0.0.1", r));
+  t.after(() => srv.close());
   const conn = {url: `http://127.0.0.1:${srv.address().port}`, key: "k"}, ask = (q, on) => api.chat(conn, {model: "m", messages: [{role: "user", content: q}]}, on);
   const seen = [];
-  assert.deepEqual(await ask("bien", {notice: t => seen.push(t), text: t => seen.push(t)}), {text: "hola", model: "X (Spark)", cut: false});
+  assert.deepEqual(await ask("bien", {notice: t => seen.push(t), text: t => seen.push(t)}), {text: "hola", model: "X (Spark)", key: "sp:x", cut: false, calls: []});
   assert.deepEqual(seen, ["Cargando X en Spark…", "ho", "la"]);
   assert.equal((await ask("medias")).cut, true);
   await assert.rejects(ask("mal"), /Clave no válida/);

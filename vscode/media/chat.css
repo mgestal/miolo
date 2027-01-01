@@ -4,17 +4,19 @@ body{display:flex;flex-direction:column;margin:0;padding:0;color:var(--vscode-fo
 section{margin:0 0 14px;overflow-wrap:anywhere}
 section.user .body{white-space:pre-wrap;background:var(--vscode-input-background);border-radius:6px;padding:6px 9px}
 p,ul,ol,h4{margin:0 0 8px}ul,ol{padding-left:20px}
-.who,.files,.hello{color:var(--vscode-descriptionForeground)}.who,.files{font-size:.88em}
+.who,.files,.steps,.hello{color:var(--vscode-descriptionForeground)}.who,.files,.steps{font-size:.88em}
+.steps{list-style:none;padding:0}.steps:empty{display:none}.steps li{margin:0 0 2px}
 .code{border:1px solid var(--vscode-panel-border);border-radius:5px;margin:0 0 9px;overflow:hidden}
 .cbar{display:flex;flex-wrap:wrap;gap:2px;align-items:center;padding:2px 4px 2px 8px;background:var(--vscode-editorWidget-background);font-size:.88em}
 .cbar span{flex:1}
 pre{margin:0;padding:8px;overflow-x:auto;background:var(--vscode-textCodeBlock-background)}
 code{font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}
 pre code{background:none;padding:0}
+.review{margin:0 0 8px}.review button{margin:4px 4px 0 0}
 .error{color:var(--vscode-errorForeground);margin:0 0 10px}
 form{padding:8px 12px 10px;border-top:1px solid var(--vscode-panel-border)}
 textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border,transparent);border-radius:4px;padding:6px}
-.bar{display:flex;gap:6px;margin:6px 0}.bar .primary{margin-left:auto}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}#projBox{display:flex;align-items:center;gap:3px;cursor:pointer}#projBox[hidden]{display:none}#proj{margin:0;accent-color:var(--vscode-button-background)}.bar .primary{margin-left:auto}
 button{font:inherit;cursor:pointer;border:0;border-radius:3px;padding:3px 8px;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
 .cbar button,.chip button{background:none;color:inherit;padding:2px 6px}
 .cbar button:hover,.chip button:hover{background:var(--vscode-toolbar-hoverBackground)}

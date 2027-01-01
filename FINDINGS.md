@@ -12,10 +12,15 @@
 - **Encontrado por:** revisión de un agente.
 - **Efecto:** LM Studio, vLLM y un Ollama independiente pueden fallar. Sólo se han probado un Open WebUI real y servidores simulados.
 
-### Las herramientas de los programas externos no se han probado con proveedores reales
+### Las herramientas de los programas externos sólo se han probado con un modelo real
 
-- **Encontrado por:** pruebas de un agente con Cline y un modelo simulado.
-- **Efecto:** un modelo gratuito puede no admitir herramientas o usarlas mal. Gemini 3 puede fallar en el segundo paso, porque exige que el programa le devuelva una firma.
+- **Encontrado por:** pruebas de un agente: el plugin con `gemma4:31b` en Spark (bien) y Cline con un modelo simulado.
+- **Efecto:** un modelo gratuito de la nube puede no admitir herramientas o usarlas mal. Con Cline, Gemini 3 puede fallar en el segundo paso, porque exige que el programa le devuelva una firma. El plugin la devuelve, pero no se ha probado con Gemini.
+
+### Las órdenes del plugin de VS Code no se han probado en Windows, en Mac ni por SSH
+
+- **Encontrado por:** revisión de un agente. Por SSH sólo se ha usado el chat.
+- **Efecto:** ejecutar y parar órdenes usa código distinto en Windows. En una orden de Windows, las letras con tilde pueden salir mal.
 
 ### Los enlaces a un apartado del manual no llegan a su sitio
 

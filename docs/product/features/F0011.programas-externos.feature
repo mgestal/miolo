@@ -60,3 +60,46 @@ Característica: Programas externos
       Dado un archivo que suele guardar contraseñas, como «.env»
       Cuando la persona lo envía
       Entonces el plugin pide confirmación antes de enviarlo
+
+  Regla: El plugin de VS Code sólo debe ver la carpeta abierta
+
+    @SC0039
+    Escenario: Preguntar por el proyecto
+      Dado una carpeta abierta en VS Code y «Proyecto» marcado
+      Cuando la persona pregunta dónde está algo
+      Entonces el modelo busca y lee los archivos que necesita
+      Y el chat enseña cuáles ha leído
+
+    @SC0044
+    Escenario: Ninguna carpeta abierta
+      Dado VS Code sin ninguna carpeta abierta
+      Cuando la persona abre el chat
+      Entonces en lugar de «Proyecto» sale «Abrir carpeta…»
+
+    @SC0040
+    Escenario: Archivo fuera del alcance
+      Dado un archivo que está fuera de la carpeta, excluido por «.gitignore» o detrás de un enlace simbólico
+      Cuando el modelo pide leerlo o cambiarlo
+      Entonces el plugin no se lo da
+
+    @SC0041
+    Escenario: Modelo en internet
+      Dado un modelo que no está en los equipos de la persona
+      Cuando pide por primera vez algo del proyecto
+      Entonces el plugin pide permiso antes de enviarlo
+
+  Regla: El modelo no debe cambiar archivos ni ejecutar órdenes sin permiso
+
+    @SC0042
+    Escenario: Cambiar varios archivos
+      Dado una petición que afecta a varios archivos
+      Cuando el modelo propone los cambios
+      Entonces la persona acepta o rechaza las diferencias de cada archivo
+      Y el modelo sabe cuáles ha aceptado
+
+    @SC0043
+    Escenario: Ejecutar una orden
+      Dado un proyecto de confianza
+      Cuando el modelo quiere ejecutar una orden
+      Entonces la persona la ve entera y decide si se ejecuta
+      Y se ejecuta en el equipo donde está el código

@@ -46,7 +46,7 @@ Siguen la estructura de [AIDDbook](https://github.com/AIDDlabs/AIDDbook). Tambi�
 - Límites de cada proveedor visibles en la web, una cola cuando se alcanza el límite por minuto y un modelo de reserva si el elegido está saturado.
 - Estadísticas de uso por usuario y modelo (por periodo, por día y «Hoy»), y métricas del equipo en el que se ejecuta (sistema, procesador, gráfica, RAM, uso de CPU y, según el equipo, temperatura o uso de la gráfica).
 - ⬇ Descarga de modelos locales desde la web: catálogo de GGUF de Hugging Face (0,8B a 35B) con una estimación de si cada uno irá fluido en ese equipo; la descarga se comprueba con SHA-256.
-- 🧩 **VS Code y otros programas**: un [plugin propio](vscode/README.md) con chat y cambios que se revisan antes de aplicarlos, y una API compatible con OpenAI (`/api/v1`) para extensiones como Cline. Cada persona crea sus claves y las borra cuando quiere.
+- 🧩 **VS Code y otros programas**: un [plugin propio](vscode/README.md) que busca y lee en el proyecto, propone cambios en varios archivos y ejecuta órdenes, siempre con tu permiso, y una API compatible con OpenAI (`/api/v1`) para extensiones como Cline. Cada persona crea sus claves y las borra cuando quiere.
 - Manual de usuario incluido (`/manual/`).
 - Avisos opcionales de inicio de sesión por Telegram.
 - 📦 **Exportar / importar la configuración** (memoria, carpetas, sesiones con sus imágenes, plantillas y, según quién exporte, las claves) en un fichero cifrado con contraseña; al importar se combina con lo que ya hay.

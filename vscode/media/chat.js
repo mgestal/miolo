@@ -57,6 +57,14 @@ function render(box, text, i) {
   if (code) close(); else flush();
 }
 
+function review() {
+  const box = el("div", "review"), b = (t, cls, ok) => { const x = box.appendChild(el("button", cls, t)); x.type = "button"; x.onclick = () => post("decide", {ok}); };
+  box.append(el("div", "", state.review));
+  b("Aceptar", "primary", true);
+  b("Rechazar", "", false);
+  return box;
+}
+
 function draw() {
   const log = $("log");
   log.textContent = "";
@@ -65,16 +73,18 @@ function draw() {
     const b = el("button", "primary", "Conectar…");
     b.onclick = () => post("connect");
     const box = log.appendChild(el("div", "hello"));
-    box.append(el("p", "", "Conecta VS Code con tu Miolo. Necesitas su dirección y una clave, que se crea en Miolo: Menú → Configuración → Claves para programas."), b);
+    box.append(el("p", "", "Conecta VS Code con tu Miolo. Necesitas su dirección y una clave, que se crea en Miolo: tu nombre (arriba a la derecha) → Configuración → Claves para programas."), b);
   } else if (!state.messages.length)
-    log.appendChild(el("div", "hello")).append(el("p", "", "Pregunta lo que quieras o selecciona código y usa el menú Miolo del botón derecho. «Editar con instrucciones…» propone los cambios para que los revises."));
+    log.appendChild(el("div", "hello")).append(el("p", "", "Pregunta lo que quieras o selecciona código y usa el menú Miolo del botón derecho. «Editar con instrucciones…» propone los cambios para que los revises." + (state.folder ? " Con «Proyecto» marcado, el modelo busca y lee lo que necesita en la carpeta abierta." : " Para que el modelo trabaje con tu proyecto, pulsa «Abrir carpeta…».")));
   state.messages.forEach((m, i) => {
     const box = log.appendChild(el("section", m.role));
     if (m.files?.length) box.append(el("div", "files", "📎 " + m.files.join(", ")));
+    const steps = m.role === "assistant" && box.appendChild(el("ul", "steps"));
+    for (const t of m.steps || []) steps.append(el("li", "", t));
     const body = box.appendChild(el("div", "body"));
     if (m.role === "user") body.textContent = m.text; else render(body, m.text, i);
     if (m.role === "assistant") box.append(el("div", "who", m.model));
-    if (state.busy && i === state.messages.length - 1) { live = {body, i, text: m.text}; if (!m.text) body.append(el("i", "", "Esperando…")); }
+    if (state.busy && i === state.messages.length - 1) { live = {body, steps, i, text: m.text, note: el("i", "", "Esperando…")}; body.after(live.note); if (state.review) live.note.replaceWith(review()); }
   });
   const chips = $("chips");
   chips.textContent = "";
@@ -84,6 +94,9 @@ function draw() {
     x.onclick = () => post("detach", {i});
   });
   $("go").textContent = state.busy ? "Parar" : "Enviar";
+  $("projBox").hidden = !state.folder;
+  $("openFolder").hidden = !!state.folder;
+  $("proj").checked = !!state.project;
   $("model").textContent = `${state.model} · ${state.where}`;
   log.scrollTop = log.scrollHeight;
 }
@@ -93,8 +106,10 @@ window.addEventListener("message", ({data: m}) => {
   if (m.type === "state") { state = m; draw(); }
   else if (m.type === "chunk" && live) {
     live.text += m.text;
+    live.note.textContent = "";
     timer = timer || setTimeout(() => { timer = 0; if (live) { render(live.body, live.text, live.i); if (end) log.scrollTop = log.scrollHeight; } }, 60);
-  } else if (m.type === "notice" && live && !live.text) { live.body.textContent = ""; live.body.append(el("i", "", m.text)); }
+  } else if (m.type === "notice" && live) { live.note.textContent = m.text; if (end) log.scrollTop = log.scrollHeight; }
+  else if (m.type === "step" && live) { live.steps.append(el("li", "", m.text)); live.note.textContent = "Pensando…"; if (end) log.scrollTop = log.scrollHeight; }
   else if (m.type === "error") { log.append(el("div", "error", m.text)); log.scrollTop = log.scrollHeight; }
   else if (m.type === "restore") { if (!$("q").value) $("q").value = m.text; }
   else if (m.type === "focus") $("q").focus();
@@ -109,5 +124,7 @@ $("form").onsubmit = e => {
 $("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!state.busy) $("form").requestSubmit(); } };
 $("addSel").onclick = () => post("attach", {file: false});
 $("addFile").onclick = () => post("attach", {file: true});
+$("proj").onchange = () => post("project", {on: $("proj").checked});
+$("openFolder").onclick = () => post("folder");
 $("model").onclick = () => post("model");
 post("ready");
